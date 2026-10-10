@@ -25,6 +25,7 @@ class CrashLogFilesTest {
 
     @Before
     fun setUp() {
+        AppLog.clear()
         folder = File(context.externalCacheDir, "crash").apply {
             mkdirs()
             listFiles()?.forEach { it.delete() }
@@ -34,6 +35,7 @@ class CrashLogFilesTest {
     @After
     fun tearDown() {
         CrashLogFiles.clear(context)
+        AppLog.clear()
     }
 
     @Test
@@ -62,6 +64,9 @@ class CrashLogFilesTest {
         val file = File(folder, "crash-x.log").apply { writeText("崩溃详情") }
         assertEquals("崩溃详情", CrashLogFiles.read(file))
         assertTrue(CrashLogFiles.read(File(folder, "不存在的.log")).startsWith("读取失败"))
+        val failure = AppLog.logs.single()
+        assertTrue(failure.second.contains("读取崩溃日志失败"))
+        assertTrue(failure.third is java.io.IOException)
     }
 
     @Test

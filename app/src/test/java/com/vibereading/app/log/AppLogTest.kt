@@ -42,6 +42,20 @@ class AppLogTest {
     }
 
     @Test
+    fun `toast failure records a diagnostic without losing or retrying the original message`() {
+        val field = LogContext::class.java.getDeclaredField("app").apply { isAccessible = true }
+        val originalContext = field.get(null)
+        field.set(null, null)
+        try {
+            AppLog.putNotSave("原始消息", toast = true)
+            assertEquals(listOf("原始消息", "显示日志提示失败"), AppLog.logs.map { it.second })
+            assertTrue(AppLog.logs[1].third is IllegalStateException)
+        } finally {
+            field.set(null, originalContext)
+        }
+    }
+
+    @Test
     fun `null message is ignored`() {
         AppLog.put(null)
         assertTrue(AppLog.logs.isEmpty())

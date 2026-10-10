@@ -1,230 +1,258 @@
 #!/usr/bin/env python3
 """
-检查「catch / runCatching 后必须落日志」约定的静态脚本（AGENTS.md 编码约定）。
+检查 catch / runCatching 错误路径的日志约定（AGENTS.md）。
 
-规则：错误路径（catch / Result.exceptionOrNull()）除了写 UI 状态外应调用
-`AppLog.put`（或 LogUtils / logger / android.util.Log）落日志，便于用户在
-「设置 → 调试 → 日志」中定位 bug；不要散落 printStackTrace 或静默吞掉异常。
+启发式检查，不替代代码审查：catch 与 onFailure 应落日志或重新抛出；
+直接 getOrNull 的可空探测保留为合法用法。特殊的正常回退或日志设施自身失败，
+可在对应块内写 `// log-check: ignore 原因`，必须说明理由且只豁免该块。
 
-本脚本是启发式（文本 + 花括号配对），定位以下疑似点供人工确认：
-  1. `catch (e: X) { ... }`：catch 块体内既没有 AppLog/Log/logger/LogUtils、
-     也没有 rethrow（throw）时，标记为「疑似吞异常」。
-  2. `runCatching { ... }`：整条链上没有 .onFailure{...} 且内层没有落日志时，
-     标记为「疑似吞异常」（注意：返回可空值/默认值的 runCatching 是合法用法，
-     需人工甄别）。
-
-不是错误、只是需要人看一眼的清单；用法：
-    python tools/check_log_convention.py            # 扫 app/src/main/java
-    python tools/check_log_convention.py --dir 路径   # 扫指定目录
-退出码：有疑似点返回 1，干净返回 0。
+用法：python tools/check_log_convention.py [--dir app/src/main/java]
+有疑似点返回 1，干净返回 0。
 """
 from __future__ import annotations
 
 import argparse
-import os
+from dataclasses import dataclass
+from pathlib import Path
 import re
 import sys
 
-# 出现在 catch 块/onFailure 里即视为「已落日志/有处理」的关键词
-LOG_MARKERS = (
-    "AppLog", "LogUtils", "logger", ".put(", "printStackTrace",
-    "android.util.Log",
+
+LOG_CALL = re.compile(
+    r"\b(?:AppLog\s*\.\s*(?:put|putNotSave)|LogUtils\s*\.\s*(?:d|e|logDeviceInfo)|"
+    r"logger\s*\.\s*(?:log|warning|severe|info)|"
+    r"android\s*\.\s*util\s*\.\s*Log\s*\.\s*[vdiew]|"
+    r"Log\s*\.\s*[vdiew])\s*\("
 )
-RETHROW_MARKERS = ("throw",)
-# 同一行内出现即忽略的常见非日志误报（合法吞并从上下文恢复）
-IGNORE_INLINE = ("//",)
+SUPPRESSION = re.compile(r"//\s*log-check:\s*ignore[ \t]+\S[^\r\n]*$")
+
+
+@dataclass(frozen=True)
+class Finding:
+    line: int
+    kind: str
+    snippet: tuple[str, ...]
+
+
+def _blank(text: str) -> str:
+    return "".join(char if char in "\r\n" else " " for char in text)
+
+
+def _mask_non_code(code: str) -> tuple[str, list[tuple[int, int]]]:
+    out = []
+    comments = []
+    index = 0
+    while index < len(code):
+        end = index
+        if code.startswith('//', index):
+            end = code.find('\n', index)
+            if end < 0:
+                end = len(code)
+            comments.append((index, end))
+        elif code.startswith('/*', index):
+            end = index + 2
+            depth = 1
+            while end < len(code) and depth:
+                if code.startswith('/*', end):
+                    depth += 1
+                    end += 2
+                elif code.startswith('*/', end):
+                    depth -= 1
+                    end += 2
+                else:
+                    end += 1
+        elif code.startswith('"""', index):
+            close = code.find('"""', index + 3)
+            end = len(code) if close < 0 else close + 3
+        elif code[index] in ('"', "'"):
+            quote = code[index]
+            end = index + 1
+            while end < len(code):
+                if code[end] == '\\':
+                    end += 2
+                elif code[end] == quote:
+                    end += 1
+                    break
+                else:
+                    end += 1
+            end = min(end, len(code))
+        if end > index:
+            out.append(_blank(code[index:end]))
+            index = end
+        else:
+            out.append(code[index])
+            index += 1
+    return "".join(out), comments
+
 
 def strip_strings_code(code: str) -> str:
-    """把字符串/注释内容替换为空格，避免括号匹配被字符串里的花括号干扰。"""
-    out = []
-    i = 0
-    n = len(code)
-    while i < n:
-        c = code[i]
-        if c == '"':
-            j = i + 1
-            while j < n:
-                if code[j] == '\\':
-                    j += 2
-                    continue
-                if code[j] == '"':
-                    j += 1
-                    break
-                j += 1
-            out.append(" " * (j - i))
-            i = j
-        elif c == "'" :
-            out.append("'")
-            i += 1
-        elif c == '/' and i + 1 < n and code[i + 1] == '/':
-            j = code.find('\n', i)
-            j = n if j < 0 else j
-            out.append(" " * (j - i))
-            i = j
-        elif c == '/' and i + 1 < n and code[i + 1] == '*':
-            j = code.find('*/', i + 2)
-            j = n - 2 if j < 0 else j
-            out.append(" " * (j - i + 2))
-            i = j + 2
+    """屏蔽字符串、字符字面量与注释，同时保持原文坐标和换行。"""
+    return _mask_non_code(code)[0]
+
+
+def _skip_space(src: str, index: int) -> int:
+    while index < len(src) and src[index].isspace():
+        index += 1
+    return index
+
+
+def _closing(src: str, start: int) -> int | None:
+    close = {'(': ')', '{': '}', '[': ']'}.get(src[start])
+    if close is None:
+        return None
+    depth = 0
+    for index in range(start, len(src)):
+        if src[index] == src[start]:
+            depth += 1
+        elif src[index] == close:
+            depth -= 1
+            if depth == 0:
+                return index
+    return None
+
+
+def _lambda_body(src: str, index: int) -> tuple[int, int] | None:
+    index = _skip_space(src, index)
+    if index < len(src) and src[index] == '(':
+        close = _closing(src, index)
+        if close is None:
+            return None
+        if not src[index + 1:close].strip():
+            index = _skip_space(src, close + 1)
         else:
-            out.append(c)
-            i += 1
-    return "".join(out)
+            body_start = _skip_space(src, index + 1)
+            if body_start < close and src[body_start] == '{':
+                body_end = _closing(src, body_start)
+                if body_end is not None and body_end < close:
+                    return body_start, body_end
+            return None
+    if index < len(src) and src[index] == '{':
+        close = _closing(src, index)
+        if close is not None:
+            return index, close
+    return None
 
-def find_catch_blocks(code: str, stripp: bool = True):
-    """返回 catch 块的 (body_start, body_end) 区间列表（基于剥离字符串后的文本）。"""
-    src = strip_strings_code(code) if stripp else code
-    blocks = []
-    i = 0
-    n = len(src)
-    while i < n:
-        m = re.match(r'catch\b', src[i:])
-        if m:
-            # 跳过 catch (…) 参数
-            j = i + m.end()
-            while j < n and src[j] != '{':
-                j += 1
-            if j >= n:
-                i += m.end()
-                continue
-            # 匹配 body
-            start = j
-            depth = 0
-            k = j
-            while k < n:
-                if src[k] == '{':
-                    depth += 1
-                elif src[k] == '}':
-                    depth -= 1
-                    if depth == 0:
-                        blocks.append((start, k))
-                        break
-                k += 1
-            i = k + 1
+
+def _catch_blocks(src: str):
+    for match in re.finditer(r'\bcatch\s*\(', src):
+        params_start = src.find('(', match.start(), match.end())
+        params_end = _closing(src, params_start)
+        if params_end is None:
+            continue
+        body = _lambda_body(src, params_end + 1)
+        if body is not None:
+            yield match.start(), body
+
+
+def _call_end(src: str, args_start: int, body: tuple[int, int]) -> int:
+    args_start = _skip_space(src, args_start)
+    if src[args_start] == '(' and (close := _closing(src, args_start)) is not None:
+        return close
+    return body[1]
+
+
+def _chain(src: str, end: int):
+    index = end + 1
+    while True:
+        index = _skip_space(src, index)
+        match = re.match(r'(?:\?\.)?\.?(?P<name>[A-Za-z_]\w*)', src[index:])
+        if match is None or src[index:index + 1] not in ('.', '?'):
+            return
+        name = match.group('name')
+        index += match.end()
+        args_start = _skip_space(src, index)
+        body = _lambda_body(src, args_start)
+        if body is not None:
+            yield name, body
+            index = _call_end(src, args_start, body) + 1
+        elif args_start < len(src) and src[args_start] == '(':
+            args_end = _closing(src, args_start)
+            if args_end is None:
+                return
+            yield name, None
+            index = args_end + 1
         else:
-            i += m.end() if m else 1
-    return blocks
+            return
 
-def find_run_catching(code: str, stripp: bool = True):
-    """返回 runCatching { ... } 的 body 区间（调用点行号用于报告）。"""
-    src = strip_strings_code(code) if stripp else code
-    blocks = []
-    i = 0
-    n = len(src)
-    while i < n:
-        m = re.search(r'runCatching\b', src[i:])
-        if not m:
-            break
-        j = i + m.end()
-        while j < n and src[j] not in '({':
-            if src[j] == '\n':
-                # 运行行 continue 是正常写法，允许换行后找 {
-                pass
-            j += 1
-        if j >= n or src[j] == '(':
-            # 有显式括号包装，跳到其结束
-            if src[j] == '(':
-                depth = 0
-                j0 = j
-                while j < n:
-                    if src[j] == '(':
-                        depth += 1
-                    elif src[j] == ')':
-                        depth -= 1
-                        if depth == 0:
-                            j += 1
-                            break
-                    j += 1
-                while j < n and src[j] != '{':
-                    j += 1
-            if j >= n:
-                break
-        start = j
-        depth = 0
-        k = j
-        while k < n:
-            if src[k] == '{':
-                depth += 1
-            elif src[k] == '}':
-                depth -= 1
-                if depth == 0:
-                    blocks.append((start, k, i))
-                    break
-            k += 1
-        if k >= n:
-            break
-        i = k + 1
-    return blocks
 
-def line_of(code: str, idx: int) -> int:
-    return code.count('\n', 0, idx) + 1
+def _has_suppression(code: str, src: str, comments: list[tuple[int, int]], start: int, end: int) -> bool:
+    for comment_start, comment_end in comments:
+        if not start < comment_start < end or SUPPRESSION.fullmatch(code[comment_start:comment_end].rstrip()) is None:
+            continue
+        prefix = src[start + 1:comment_start]
+        if prefix.count('{') == prefix.count('}'):
+            return True
+    return False
 
-def has_log(code: str, start: int, end: int) -> bool:
-    seg = code[start:end]
-    return any(m in seg for m in LOG_MARKERS)
 
-def has_rethrow(code: str, start: int, end: int) -> bool:
-    seg = code[start:end]
-    return any(m in seg for m in RETHROW_MARKERS)
+def _handled(src: str, start: int, end: int) -> bool:
+    body = src[start + 1:end]
+    excluded = [nested for _, nested in _catch_blocks(body)]
+    for match in re.finditer(r'\brunCatching\b', body):
+        nested = _lambda_body(body, match.end())
+        if nested is not None:
+            excluded.append(nested)
+            excluded.extend(chain_body for _, chain_body in _chain(body, _call_end(body, match.end(), nested)) if chain_body is not None)
+    visible = list(body)
+    for nested_start, nested_end in excluded:
+        visible[nested_start:nested_end + 1] = _blank(body[nested_start:nested_end + 1])
+    visible = ''.join(visible)
+    return LOG_CALL.search(visible) is not None or re.search(r'\bthrow\b', visible) is not None
 
-def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--dir", default=os.path.join("app", "src", "main", "java"))
-    args = ap.parse_args()
 
-    root = os.path.abspath(args.dir)
+def inspect_code(code: str) -> list[Finding]:
+    src, comments = _mask_non_code(code)
     findings = []
 
-    for dirpath, _, files in os.walk(root):
-        for fname in files:
-            if not fname.endswith(".kt"):
+    def handled(body: tuple[int, int]) -> bool:
+        return _handled(src, *body) or _has_suppression(code, src, comments, *body)
+
+    def report(call: int, kind: str, body: tuple[int, int]):
+        start, end = body
+        snippet = tuple(line.strip() for line in code[start:end + 1].splitlines()[:2] if line.strip())
+        findings.append(Finding(code.count('\n', 0, call) + 1, kind, snippet))
+
+    for call, body in _catch_blocks(src):
+        if not handled(body):
+            report(call, "catch 疑似吞异常（无日志/无 rethrow）", body)
+
+    for match in re.finditer(r'\brunCatching\b', src):
+        body = _lambda_body(src, match.end())
+        if body is None or _has_suppression(code, src, comments, *body):
+            continue
+        chain = list(_chain(src, _call_end(src, match.end(), body)))
+        failures = [failure_body for name, failure_body in chain if name in ('onFailure', 'getOrElse')]
+        if failures:
+            if any(failure_body is not None and handled(failure_body) for failure_body in failures):
                 continue
-            path = os.path.join(dirpath, fname)
-            code = open(path, encoding="utf-8").read()
-            _src = strip_strings_code(code)
+        elif any(name == 'getOrNull' for name, _ in chain):
+            continue
+        report(match.start(), "runCatching 疑似吞异常（无日志/无 onFailure 处理）", body)
+    return sorted(findings, key=lambda finding: finding.line)
 
-            for s, e in find_catch_blocks(code):
-                body = code[s + 1:e]
-                # 忽略单行内联注释导致的空判（例如纯 // 忽略的行不算空块）
-                if not body.strip() or all(
-                    any(ig in ln for ig in IGNORE_INLINE) and not ln.strip()
-                    for ln in body.splitlines()
-                ):
-                    continue
-                if not has_log(code, s, e) and not has_rethrow(code, s, e):
-                    ln = line_of(code, s)
-                    snippet = _src[s:e].splitlines()[:2]
-                    findings.append((rel(path, root), ln, "catch 疑似吞异常（无日志/无 rethrow）", snippet))
 
-            for s, e, callidx in find_run_catching(code):
-                ln = line_of(code, callidx)
-                inner = code[s + 1:e]
-                if has_log(code, s, e):
-                    continue
-                # 链式 .onFailure{...} 也算已处理
-                rest = code[e + 1: e + 120]
-                if ".onFailure" in rest or ".getOrNull" in rest:
-                    continue
-                if not has_rethrow(code, s, e):
-                    snippet = code[s:e].splitlines()[:2]
-                    findings.append((rel(path, root), ln, "runCatching 疑似吞异常（无日志/无 onFailure 处理）", snippet))
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--dir', default='app/src/main/java')
+    args = parser.parse_args()
+    root = Path(args.dir).resolve()
+    if not root.is_dir():
+        parser.error(f"目录不存在：{root}")
+    findings = []
+    for path in sorted(root.rglob('*.kt')):
+        for finding in inspect_code(path.read_text(encoding='utf-8')):
+            findings.append((path.relative_to(root), finding))
+    if not findings:
+        print("干净：未发现无日志的 catch / runCatching。")
+        return 0
+    print("疑似「吞异常且未落日志」的点（需人工确认，见 AGENTS.md 约定）：")
+    for path, finding in findings:
+        print(f"  {path}:{finding.line}  [{finding.kind}]")
+        for line in finding.snippet:
+            print(f"      {line}")
+    print(f"\n共 {len(findings)} 处。合法回退需在对应块内写 // log-check: ignore 原因。")
+    return 1
 
-    if findings:
-        print("疑似「吞异常且未落日志」的点（需人工确认，见 AGENTS.md 约定）：")
-        cur = None
-        for path, ln, kind, snippet in findings:
-            print(f"  {path}:{ln}  [{kind}]")
-            for s_ in snippet:
-                s_ = s_.strip()
-                if s_:
-                    print(f"      {s_}")
-        print(f"\n共 {len(findings)} 处。合法用法（返回默认值/可空）可加 --ignore 或直接不改。")
-        return 1
-    print("干净：未发现无日志的 catch / runCatching。")
-    return 0
 
-def rel(path: str, root: str) -> str:
-    return os.path.relpath(path, os.path.dirname(os.path.dirname(root)))
-
-if __name__ == "__main__":
+if __name__ == '__main__':
     sys.exit(main())

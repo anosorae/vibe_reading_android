@@ -7,6 +7,7 @@ import com.vibereading.app.domain.parser.ChapterTitleRules.UNIT_SEC
 import com.vibereading.app.domain.parser.ChapterTitleRules.unwrapBrackets
 import java.nio.ByteBuffer
 import java.nio.charset.Charset
+import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
 
@@ -268,12 +269,9 @@ object TxtParser {
                 .onUnmappableCharacter(CodingErrorAction.REPORT)
                 .decode(ByteBuffer.wrap(bytes))
                 .toString()
-        } catch (_: Exception) {
-            try {
-                String(bytes, Charset.forName("GB18030"))
-            } catch (_: Exception) {
-                String(bytes, StandardCharsets.UTF_8)
-            }
+        } catch (_: CharacterCodingException) {
+            // log-check: ignore 严格 UTF-8 探测不匹配时尝试 GB18030，是正常编码回退
+            String(bytes, Charset.forName("GB18030"))
         }
     }
 

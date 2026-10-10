@@ -225,7 +225,12 @@ object EpubParser {
     /** 归一化：小写、URL 解码、剥前导 ./ 与 /。zip 条目名与 href 都过这里再互查。 */
     private fun normalize(href: String): String {
         var h = href.trim().replace('\\', '/')
-        h = try { URLDecoder.decode(h, StandardCharsets.UTF_8.name()) } catch (_: Exception) { h }
+        h = try {
+            URLDecoder.decode(h, StandardCharsets.UTF_8.name())
+        } catch (_: IllegalArgumentException) {
+            // log-check: ignore ZIP 路径允许字面百分号，非法 URL 转义按原路径匹配，并非导入错误
+            h
+        }
         while (h.startsWith("./")) h = h.substring(2)
         while (h.startsWith("/")) h = h.substring(1)
         return h.lowercase()

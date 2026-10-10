@@ -106,12 +106,14 @@ class TranslationForegroundService : Service() {
             // 但 appScope 仍在运行，前台返回后可继续。
             if (!startForegroundServiceLogged(context, intent, "startForegroundService 受限，退化为 startService")) {
                 runCatching { context.startService(intent) }
+                    .onFailure { AppLog.put("翻译保活服务备用启动失败，翻译任务仍继续运行", it) }
             }
         }
 
         /** 翻译结束/失败/取消时停止前台服务。 */
         fun stop(context: Context) {
             runCatching { context.stopService(Intent(context, TranslationForegroundService::class.java)) }
+                .onFailure { AppLog.put("停止翻译保活服务失败", it) }
         }
     }
 }

@@ -422,6 +422,15 @@ class TxtParserTest {
     }
 
     @Test
+    fun `UTF8和UTF16的BOM解码不受异常回退收窄影响`() {
+        val text = "第一章 测试"
+        assertEquals(text, TxtParser.decodeBytes(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + text.toByteArray(Charsets.UTF_8)))
+        assertEquals(text, TxtParser.decodeBytes(byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + text.toByteArray(Charsets.UTF_16LE)))
+        assertEquals(text, TxtParser.decodeBytes(byteArrayOf(0xFE.toByte(), 0xFF.toByte()) + text.toByteArray(Charsets.UTF_16BE)))
+        assertEquals(text, TxtParser.decodeBytes(text.toByteArray(Charsets.UTF_8)))
+    }
+
+    @Test
     fun `GB18030编码回退解码`() {
         val bytes = "第一章 测试".toByteArray(Charset.forName("GB18030"))
         val decoded = TxtParser.decodeBytes(bytes)

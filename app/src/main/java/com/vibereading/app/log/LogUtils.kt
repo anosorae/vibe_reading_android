@@ -92,7 +92,7 @@ object LogUtils {
      * 在崩溃处理线程上做这件事有死锁风险，故崩溃路径跳过该字段。
      */
     fun deviceInfoText(context: Context, includeUserAgent: Boolean): String = buildString {
-        runCatching {
+        try {
             append("MANUFACTURER=").append(Build.MANUFACTURER).append("\n")
             append("BRAND=").append(Build.BRAND).append("\n")
             append("MODEL=").append(Build.MODEL).append("\n")
@@ -102,6 +102,7 @@ object LogUtils {
                 val userAgent = try {
                     WebSettings.getDefaultUserAgent(context)
                 } catch (e: Throwable) {
+                    // log-check: ignore UA 故障写入返回的设备信息，由启动日志落盘；不得在日志生成器内递归记日志
                     e.toString()
                 }
                 append("WebViewUserAgent=").append(userAgent).append("\n")
@@ -110,6 +111,9 @@ object LogUtils {
             append("heapSize=").append(Runtime.getRuntime().maxMemory()).append("\n")
             append("versionName=").append(BuildConfig.VERSION_NAME).append("\n")
             append("versionCode=").append(BuildConfig.VERSION_CODE).append("\n")
+        } catch (e: Throwable) {
+            // log-check: ignore 设备信息故障随返回文本进入启动或崩溃日志，避免递归调用日志设施
+            append("DeviceInfoError=").append(e).append("\n")
         }
     }
 

@@ -16,7 +16,9 @@ object CrashLogFiles {
     }
 
     fun read(file: File): String =
-        runCatching { file.readText() }.getOrElse { "读取失败: ${it.message}" }
+        runCatching { file.readText() }
+            .onFailure { AppLog.put("读取崩溃日志失败", it) }
+            .getOrElse { "读取失败: ${it.message}" }
 
     fun delete(file: File): Boolean = file.delete()
 

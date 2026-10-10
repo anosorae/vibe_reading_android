@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vibereading.app.domain.model.Chapter
+import com.vibereading.app.log.AppLog
 import com.vibereading.app.ui.reader.ReaderLayoutSpec
 import com.vibereading.app.ui.reader.chapterHeaderText
 import com.vibereading.app.ui.reader.pagination.BookWindow
@@ -163,6 +164,7 @@ private fun initialBattery(context: Context): Int =
     try {
         val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
         bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.coerceIn(0, 100) ?: 100
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+        AppLog.put("读取初始电量失败，暂用默认值，等待电量广播更新", e)
         100
     }

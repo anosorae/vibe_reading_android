@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.vibereading.app.domain.model.ReadingSettings
+import com.vibereading.app.log.AppLog
 import com.vibereading.app.ui.components.StepperValueInput
 import com.vibereading.app.ui.reader.pagination.ReaderFontInfo
 import com.vibereading.app.ui.reader.pagination.ReaderFonts
@@ -62,8 +63,8 @@ fun ReaderSettingsSheet(
             context.contentResolver.takePersistableUriPermission(
                 uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
             )
-        } catch (_: SecurityException) {
-            // 选择器未授予持久读权限：本次会话仍可用，但不持久化
+        } catch (e: SecurityException) {
+            AppLog.put("获取中文自定义字体持久读权限失败，当前会话继续尝试使用", e)
         }
         onUpdate(settings.copy(customFontUri = uri.toString(), fontId = null))
     }
@@ -75,8 +76,8 @@ fun ReaderSettingsSheet(
             context.contentResolver.takePersistableUriPermission(
                 uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
             )
-        } catch (_: SecurityException) {
-            // 选择器未授予持久读权限：本次会话仍可用，但不持久化
+        } catch (e: SecurityException) {
+            AppLog.put("获取英文自定义字体持久读权限失败，当前会话继续尝试使用", e)
         }
         onUpdate(settings.copy(enCustomFontUri = uri.toString(), enFontId = null))
     }

@@ -159,6 +159,22 @@ ${if (includeNcx) "<item id=\"ncx\" href=\"toc.ncx\" media-type=\"application/x-
     }
 
     @Test
+    fun resourcePathWithLiteralPercent_preservesCompatibilityFallback() {
+        val epub = zipOf(
+            "META-INF/container.xml" to str(containerXml),
+            "OEBPS/content.opf" to str(opfXml(includeNcx = false).replace("chap1.xhtml", "chap%G1.xhtml")),
+            "OEBPS/cover.xhtml" to str(coverXhtml),
+            "OEBPS/chap%G1.xhtml" to str(chap1Xhtml),
+            "OEBPS/chap2.xhtml" to str(chap2Xhtml),
+            "OEBPS/images/i.png" to byteArrayOf(1, 2, 3),
+            "OEBPS/images/cover.jpg" to byteArrayOf(9, 8, 7)
+        )
+        val book = EpubParser.parse(epub, sizeStub)
+        assertEquals(listOf("封面", "前言", "第二章"), book.chapters.map { it.title })
+        assertTrue(book.chapters[1].paragraphs.contains(EpubParser.Paragraph.Text("第一段内容。")))
+    }
+
+    @Test
     fun noToc_fallsBackToSpineWithTitleTag() {
         val book = EpubParser.parse(buildEpub(includeNcx = false), sizeStub)
         // TOC 缺失：每个 spine 资源一章，标题取 xhtml <title>

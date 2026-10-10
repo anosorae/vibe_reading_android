@@ -55,5 +55,6 @@ object AppLog {
 
     private fun toastOnUi(message: String) {
         runCatching { Toast.makeText(LogContext.get(), message, Toast.LENGTH_LONG).show() }
+            .onFailure { AppLog.putNotSave("显示日志提示失败", it) }
     }
 }

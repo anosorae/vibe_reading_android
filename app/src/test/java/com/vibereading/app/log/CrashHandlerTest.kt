@@ -1,6 +1,8 @@
 package com.vibereading.app.log
 
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
 import org.junit.After
@@ -65,6 +67,46 @@ class CrashHandlerTest {
         handler.uncaughtException(Thread.currentThread(), ex)
         assertEquals(1, delegated.size)
         assertEquals(ex, delegated.single())
+    }
+
+    @Test
+    fun `diagnostic failure still delegates the original exception once`() {
+        val failingContext = object : ContextWrapper(context) {
+            override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
+                throw IllegalStateException("模拟崩溃标志存储失败")
+            }
+        }
+        Thread.setDefaultUncaughtExceptionHandler { _, e -> delegated.add(e) }
+        val failingHandler = CrashHandler(failingContext)
+        val original = RuntimeException("原始崩溃")
+        failingHandler.uncaughtException(Thread.currentThread(), original)
+        assertEquals(listOf(original), delegated)
+    }
+
+    @Test
+    fun `crash output failure still marks and delegates the original exception`() {
+        val failingContext = object : ContextWrapper(context) {
+            override fun getExternalCacheDir(): File? {
+                throw IllegalStateException("模拟崩溃目录不可用")
+            }
+        }
+        Thread.setDefaultUncaughtExceptionHandler { _, e -> delegated.add(e) }
+        val failingHandler = CrashHandler(failingContext)
+        val original = RuntimeException("原始崩溃")
+        failingHandler.uncaughtException(Thread.currentThread(), original)
+        assertTrue(CrashMark.consumeCrashed(context))
+        assertEquals(listOf(original), delegated)
+    }
+
+    @Test(timeout = 5000)
+    fun `cyclic causes cannot trap the crash handler`() {
+        val original = RuntimeException("原始崩溃")
+        val nested = RuntimeException("循环原因")
+        original.initCause(nested)
+        nested.initCause(original)
+        handler.uncaughtException(Thread.currentThread(), original)
+        assertEquals(listOf(original), delegated)
+        assertTrue(CrashLogFiles.read(CrashLogFiles.list(context).single()).contains("原始崩溃"))
     }
 
     @Test

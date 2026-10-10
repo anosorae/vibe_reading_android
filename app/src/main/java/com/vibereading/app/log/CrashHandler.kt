@@ -35,8 +35,13 @@ class CrashHandler(private val context: Context) : Thread.UncaughtExceptionHandl
             AppLog.put("发生未捕获的异常\n${ex.localizedMessage}", ex)
             Looper.loop()
         } else {
-            handleException(ex)
-            defaultHandler?.uncaughtException(thread, ex)
+            try {
+                handleException(ex)
+            } catch (_: Throwable) {
+                // log-check: ignore 崩溃诊断自身失败不得再次调用日志设施或覆盖原异常，必须继续默认委派
+            } finally {
+                defaultHandler?.uncaughtException(thread, ex)
+            }
         }
     }
 
@@ -68,11 +73,6 @@ class CrashHandler(private val context: Context) : Thread.UncaughtExceptionHandl
             val writer = StringWriter()
             val printWriter = PrintWriter(writer)
             ex.printStackTrace(printWriter)
-            var cause: Throwable? = ex.cause
-            while (cause != null) {
-                cause.printStackTrace(printWriter)
-                cause = cause.cause
-            }
             printWriter.close()
             sb.append(writer.toString())
 
@@ -80,14 +80,12 @@ class CrashHandler(private val context: Context) : Thread.UncaughtExceptionHandl
             val time = format.format(Date())
             val timestamp = System.currentTimeMillis()
             val fileName = "crash-$time-$timestamp.log"
-            runCatching {
-                val root = context.externalCacheDir ?: return@runCatching
-                val crashFolder = File(root, CRASH_FOLDER).apply { mkdirs() }
-                val expireTime = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(EXPIRE_DAYS)
-                crashFolder.listFiles()?.forEach {
-                    if (it.lastModified() < expireTime) it.delete()
-                }
-                File(crashFolder, fileName).writeText(sb.toString())
+            val root = context.externalCacheDir ?: return
+            val crashFolder = File(root, CRASH_FOLDER).apply { mkdirs() }
+            File(crashFolder, fileName).writeText(sb.toString())
+            val expireTime = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(EXPIRE_DAYS)
+            crashFolder.listFiles()?.forEach {
+                if (it.lastModified() < expireTime) it.delete()
             }
         }
     }

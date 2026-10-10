@@ -1,6 +1,7 @@
 package com.vibereading.app.log
 
 import android.content.Context
+import android.content.ContextWrapper
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
 import org.junit.Assert.assertSame
@@ -53,6 +54,20 @@ class LogUtilsTest {
         val text = logFolder.listFiles { f -> f.name.endsWith(".txt") }
             ?.joinToString("") { it.readText() } ?: ""
         assertTrue("日志文件应包含写入的消息，实际内容:\n$text", text.contains("TestTag hello-file-log"))
+    }
+
+    @Test
+    fun `device info failures stay in diagnostic text without recursive logging`() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val failingContext = object : ContextWrapper(context) {
+            override fun getPackageName(): String = throw IllegalStateException("模拟设备信息获取失败")
+        }
+        AppLog.clear()
+        val text = LogUtils.deviceInfoText(failingContext, includeUserAgent = false)
+        assertTrue(text.contains("MANUFACTURER="))
+        assertTrue(text.contains("DeviceInfoError="))
+        assertTrue(text.contains("模拟设备信息获取失败"))
+        assertTrue(AppLog.logs.isEmpty())
     }
 
     @Test

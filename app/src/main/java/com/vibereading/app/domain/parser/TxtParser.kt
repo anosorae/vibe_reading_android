@@ -1,6 +1,10 @@
 package com.vibereading.app.domain.parser
 
 import com.vibereading.app.domain.model.Chapter
+import com.vibereading.app.domain.parser.ChapterTitleRules.NUM
+import com.vibereading.app.domain.parser.ChapterTitleRules.UNIT_CH
+import com.vibereading.app.domain.parser.ChapterTitleRules.UNIT_SEC
+import com.vibereading.app.domain.parser.ChapterTitleRules.unwrapBrackets
 import java.nio.ByteBuffer
 import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
@@ -15,21 +19,11 @@ import java.nio.charset.StandardCharsets
  *   「正文」等易混淆特殊章名只在后接空白/冒号/序号时生效；
  *   卷/部/篇/集/册识别为 section（卷），挂到后续章节；支持两行式卷头合并与
  *   【第一章】式包裹括号；卷尾标记（第N卷 完）不产生幽灵分组；
- * - 段落：空行分段，段内换行拼接（保留原 Python 移植逻辑）。
+ * - 段落：复用 ReadingContentParser，按空行/段首缩进分段，统一保存为双换行分隔。
  */
 object TxtParser {
 
     // ── 标题规则（对齐 Legado txtTocRule 默认规则，按优先级排列） ──
-
-    // 章节序号：阿拉伯数字或中文数字（含大写壹贰…）
-    private const val NUM = "[0-9〇零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]{1,8}"
-
-    // 章节单位带负向断言（对齐 Legado）：排除「第三节课」「第一回合」「第一场电影」等正文行
-    private const val UNIT_CH =
-        "(?:章|回(?![合来事去])|节(?!课)|话|场(?![和合比电是])|幕)"
-
-    // 卷单位带负向断言（对齐 Legado）：排除「第三部分」「第二篇张」「第一集合」等正文行
-    private const val UNIT_SEC = "(?:卷|部(?![分赛游])|篇(?!张)|集(?![合和])|册)"
 
     // 低风险特殊章名：几乎不会出现在正文行首，可直接跟副标题
     private const val SPECIAL_LOOSE = "序章|序言|楔子|终章|后记|尾声|番外"
@@ -42,6 +36,7 @@ object TxtParser {
 
     // 特殊章名前缀：这类章节「路过」时不消费 pendingSection（见 parseText）
     private val SPECIAL_PREFIX = Regex("""^(?:$SPECIAL_LOOSE|$SPECIAL_STRICT_BODY)""")
+    private val SPECIAL_DELIMITER = Regex("""^(?:$SPECIAL_LOOSE|$SPECIAL_STRICT)[\s\p{Zs}：:]""")
 
     // 章节标题模式（组1 = 完整标题）
     private val CHAPTER_PATTERNS = listOf(
@@ -76,16 +71,6 @@ object TxtParser {
     // 不作副标题/卷名合并。注意不含半角 !? 等：「039：你愿意战斗吗?」这类
     // 半角标点收尾的编号标题是刻意章节名（发条新娘），不能误伤
     private val SENTENCE_END = Regex("""[。，！？…；：)”』」】〕〗］]$""")
-
-    // 标记单位后有空格分隔：「第15章 买不买？」是刻意标题；
-    // 无分隔且句末标点收尾的是正文语句（真实书例：「第一场大雪纷纷扬扬落下…」「第七场。」）
-    private val UNIT_THEN_SPACE = Regex("""[章回节话场幕]\s""")
-
-    // 包裹式括号标题（对齐 Legado「特殊符号」规则）：【第一章】出发 / 【第一卷】风起云涌
-    private val BRACKET_CLOSE = mapOf(
-        '【' to '】', '［' to '］', '〔' to '〕', '〖' to '〗',
-        '[' to ']', '（' to '）', '《' to '》'
-    )
 
     data class ChapterDict(
         val title: String,
@@ -125,7 +110,7 @@ object TxtParser {
             // 包裹式括号标题先剥壳再匹配（【第一章】出发）
             val probe = unwrapBrackets(trimmed)
             var chapterTitle = matchFirst(CHAPTER_PATTERNS, probe)
-            // 句末标点收尾且标记后无空格分隔的行是正文语句
+            // 句末标点收尾且标记后无明确分隔的行是正文语句
             // （「第一场大雪纷纷扬扬落下…」「2.能量传输系统线路升级…」），回退为正文段落
             if (chapterTitle != null && isProseLike(chapterTitle)) {
                 chapterTitle = null
@@ -212,28 +197,11 @@ object TxtParser {
         return null
     }
 
-    /** 句末标点收尾、且标记单位后没有空格分隔的候选标题，按正文语句处理。 */
+    /** 句末标点收尾、且标题标记后没有明确分隔的候选标题，按正文语句处理。 */
     private fun isProseLike(title: String): Boolean =
-        SENTENCE_END.containsMatchIn(title) && !UNIT_THEN_SPACE.containsMatchIn(title)
-
-    /**
-     * 剥掉行首成对括号再匹配（对齐 Legado「特殊符号」规则）：
-     * 「【第一章】出发」→「第一章 出发」，「【第一卷】风起云涌」→「第一卷 风起云涌」，
-     * 整行包裹「【第一章 出发】」同样支持。「」『』等引号不剥，避免误伤对话行。
-     */
-    private fun unwrapBrackets(line: String): String {
-        if (line.length < 3) return line
-        val close = BRACKET_CLOSE[line[0]] ?: return line
-        val endIdx = line.indexOf(close)
-        if (endIdx < 0) return line
-        val inner = line.substring(1, endIdx).trim()
-        val rest = line.substring(endIdx + 1).trim()
-        return when {
-            inner.isEmpty() -> rest
-            rest.isEmpty() -> inner
-            else -> "$inner $rest"
-        }
-    }
+        SENTENCE_END.containsMatchIn(title) &&
+            !ChapterTitleRules.hasTitleDelimiter(title) &&
+            !SPECIAL_DELIMITER.containsMatchIn(title)
 
     /**
      * 从 fromIndex 起寻找可合并为副标题/卷名的行。
@@ -265,26 +233,12 @@ object TxtParser {
         return null
     }
 
-    /** 空行分段，段内换行拼接（原 Python 移植逻辑保留）。 */
+    /** 缩进只作导入分段信号，由 PageStyle 统一渲染。 */
     private fun joinParagraphs(lines: List<String>): String {
-        val paragraphs = mutableListOf<String>()
-        var current = StringBuilder()
-
-        for (line in lines) {
-            val trimmed = line.trim()
-            if (trimmed.isEmpty()) {
-                if (current.isNotEmpty()) {
-                    paragraphs.add(current.toString())
-                    current = StringBuilder()
-                }
-            } else {
-                if (current.isNotEmpty()) current.append("\n")
-                current.append(trimmed)
-            }
-        }
-        if (current.isNotEmpty()) paragraphs.add(current.toString())
-
-        return paragraphs.joinToString("\n\n")
+        val paragraphs = ReadingContentParser.parseTxtParagraphs(lines.joinToString("\n"))
+        val content = paragraphs.joinToString("\n\n") { it.text }
+        // 单段软换行也需保留空行信号，否则读取时会落入逐行兜底。
+        return if (paragraphs.size == 1 && content.contains('\n')) "$content\n\n" else content
     }
 
     /**

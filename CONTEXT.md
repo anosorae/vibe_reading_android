@@ -81,7 +81,8 @@
 | 概念 | 单一数据源 |
 |---|---|
 | 阅读位置 | `ReadingPosition` + `Book.lastReadChapterId/lastReadOffset` |
-| 原文和翻译段落范围 | `ReadingContentParser`、UI 层 `ReadingContent.fromChapter()`；两者必须遵守相同的空行/逐行分段规则 |
+| 原文和翻译段落范围 | `ReadingContentParser`、UI 层 `ReadingContent.fromChapter()`；TXT 导入复用解析器规范化段落，已存章节保持既有口径以保护 `[N]` 对应关系 |
+| 章节标题编号 | `ChapterTitleRules`；TXT 标题与页眉共用中文/阿拉伯数字、章节单位与包裹括号口径，页眉不重复前置已有章号 |
 | 统一章节标题和正文视觉 | `ReadingContentRenderer`、`PageStyle`、`ReaderMetrics` |
 | 双语段落和中文气泡 | `BilingualParagraph` |
 | 正文插图与封面文件 | 插图链接语法 + `BookImageStore`（私有目录解析、内存位图缓存、删书清理、封面命名与降采样/EXIF 旋正的唯一落点） |
@@ -103,6 +104,8 @@
 | 书架背景插画 | `res/drawable-nodpi/shelf_backdrop.webp`（裁自设计稿；换稿要按 ADR-006 的步骤重做） |
 
 ## 关键边界（决策摘要）
+
+- **TXT 段落规范化**：空白行与段首缩进（全角空格、制表符或至少两个半角空格）表示新段，未缩进的续行仍保留在段内；两种分段信号都没有时逐行分段，首尾空行不改变判定。导入后用双换行保存段落，手工段首缩进由阅读样式统一替代，避免重复缩进。旧导入中已被去掉的缩进和丢失的章节边界不会自动重建。
 
 - **进度只保存章节 + 原文 offset**：页码会随字体、字号、边距、屏幕、翻译内容和排版模式变化，不能作为持久化数据。切换五种翻页类型、中文/英文模式或阅读样式后，必须按同一 `ReadingPosition` 重新定位。
 - **原文语言与显示模式分离**：`Book.sourceLanguage`（`zh`/`en`）是书的不变属性，决定翻译方向与段落插槽（原文侧/译文侧 → 英文侧/中文侧）；`languageMode` 只是显示模式，默认=原文语言，切换按书持久化。改变原文语言是破坏性操作：清空本书全部章节译文并重置 PENDING，显示模式重置为新原文语言，确认框明示后果。

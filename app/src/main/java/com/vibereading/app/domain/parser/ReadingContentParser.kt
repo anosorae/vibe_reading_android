@@ -56,21 +56,32 @@ object ReadingContentParser {
     private val marker = Regex("""\[(\d+)]""")
 
     /**
-     * 按阅读器约定拆分段落，并保留正文在原始章节中的准确范围。
-     *
-     * 换行统一按 LF、CRLF、CR 识别。存在空白行时，连续的非空行属于同一段；
-     * 没有空白行时，每个非空行是一段。段首尾的空白（包括换行）不属于正文，
-     * 段内的换行和空格则原样保留。
+     * 已存章节保持既有空行/逐行口径，避免改变已生成的 [N] 译文对应关系。
+     * 换行统一识别 LF、CRLF、CR；段首尾空白不属于正文，段内换行和空格原样保留。
      */
-    fun parseParagraphs(content: String): List<ReadingParagraph> {
+    fun parseParagraphs(content: String): List<ReadingParagraph> =
+        parseParagraphs(content, importingTxt = false)
+
+    internal fun parseTxtParagraphs(content: String): List<ReadingParagraph> =
+        parseParagraphs(content, importingTxt = true)
+
+    private fun parseParagraphs(content: String, importingTxt: Boolean): List<ReadingParagraph> {
         if (content.isEmpty()) return emptyList()
 
-        val lines = linesWithRanges(content)
-        val hasBlankLine = lines.any { (start, end) -> isBlank(content, start, end) }
-        val rawRanges = if (hasBlankLine) {
-            groupedByBlankLines(content, lines)
+        val sourceLines = linesWithRanges(content)
+        val lines = if (importingTxt) {
+            sourceLines.dropWhile { (start, end) -> isBlank(content, start, end) }
+                .dropLastWhile { (start, end) -> isBlank(content, start, end) }
         } else {
-            lines.map { (start, end) -> start to end }
+            sourceLines
+        }
+        val hasParagraphBoundary = lines.any { (start, end) ->
+            isBlank(content, start, end) || (importingTxt && hasParagraphIndent(content, start, end))
+        }
+        val rawRanges = if (hasParagraphBoundary) {
+            groupedByParagraphBoundaries(content, lines, splitAtIndent = importingTxt)
+        } else {
+            lines
         }
 
         return rawRanges.mapNotNull { (start, end) ->
@@ -201,9 +212,10 @@ object ReadingContentParser {
         return result
     }
 
-    private fun groupedByBlankLines(
+    private fun groupedByParagraphBoundaries(
         content: String,
-        lines: List<Pair<Int, Int>>
+        lines: List<Pair<Int, Int>>,
+        splitAtIndent: Boolean
     ): List<Pair<Int, Int>> {
         val result = ArrayList<Pair<Int, Int>>()
         var groupStart: Int? = null
@@ -213,12 +225,25 @@ object ReadingContentParser {
                 groupStart?.let { result += it to groupEnd }
                 groupStart = null
             } else {
+                if (splitAtIndent && hasParagraphIndent(content, start, end)) {
+                    groupStart?.let { result += it to groupEnd }
+                    groupStart = null
+                }
                 if (groupStart == null) groupStart = start
                 groupEnd = end
             }
         }
         groupStart?.let { result += it to groupEnd }
         return result
+    }
+
+    private fun hasParagraphIndent(content: String, start: Int, end: Int): Boolean {
+        var index = start
+        while (index < end && content[index].isWhitespace()) {
+            if (content[index] == '　' || content[index] == '\t') return true
+            index++
+        }
+        return index - start >= 2
     }
 
     private fun isBlank(content: String, start: Int, end: Int): Boolean =

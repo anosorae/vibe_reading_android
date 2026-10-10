@@ -178,6 +178,80 @@ class TxtParserTest {
     }
 
     @Test
+    fun `冒号分隔且问号收尾的章节标题不并入上一章`() {
+        val chapters = parse(
+            """
+            第十章：风纪委员从来都是最不守风纪的那个
+            内容甲。
+
+            第十一章：最想要的符咒是？
+            内容乙。
+
+            第十二章：开不了口的问题
+            内容丙。
+            """
+        )
+        assertEquals(
+            listOf("第十章：风纪委员从来都是最不守风纪的那个", "第十一章：最想要的符咒是？", "第十二章：开不了口的问题"),
+            chapters.map { it.title }
+        )
+        assertEquals(listOf("内容甲。", "内容乙。", "内容丙。"), chapters.map { it.content })
+    }
+
+    @Test
+    fun `明确分隔的章名允许全角句末标点且不放宽正文误判`() {
+        val titles = listOf(
+            "第十一章:最想要的符咒是？",
+            "第十二章：答案是你！",
+            "第十三章 回来了。",
+            "序章 从哪里开始？",
+            "番外：后来呢？",
+            "Chapter 14: Where next？"
+        )
+        val chapters = TxtParser.parseText(titles.joinToString("\n\n") { "$it\n内容继续。" })
+        assertEquals(titles, chapters.map { it.title })
+        assertTrue(chapters.all { it.content == "内容继续。" })
+
+        val prose = parse("第一章 唯一\n\n第一场大雪纷纷扬扬落下…\n第七场。\n第二章的故事讲完了。\n2.能量传输系统线路升级…")
+        assertEquals(1, prose.size)
+        assertTrue(prose.single().content.contains("第一场大雪纷纷扬扬落下…"))
+        assertTrue(prose.single().content.contains("第七场。"))
+        assertTrue(prose.single().content.contains("第二章的故事讲完了。"))
+        assertTrue(prose.single().content.contains("2.能量传输系统线路升级…"))
+    }
+
+    @Test
+    fun `正文缩进的编号清单不拆章且保留全部内容`() {
+        val chapter = TxtParser.parseText(
+            "第一章 成就一览\n" +
+                "　　下面列出已达成的成就。\n" +
+                "　　3、【该起床啦】\n" +
+                "　　叫醒青梅竹马就能达成。\n\n" +
+                "　　4、【不要这么邋遢哟】\n" +
+                "　　整理衣服也有成就。\n" +
+                "　　5：这真的是章节标题吗？\n" +
+                "　　这仍然只是成就条目。\n"
+        ).single()
+        assertEquals("第一章 成就一览", chapter.title)
+        assertEquals(
+            listOf(
+                "下面列出已达成的成就。", "3、【该起床啦】", "叫醒青梅竹马就能达成。",
+                "4、【不要这么邋遢哟】", "整理衣服也有成就。", "5：这真的是章节标题吗？", "这仍然只是成就条目。"
+            ),
+            ReadingContentParser.splitParagraphs(chapter.content)
+        )
+    }
+
+    @Test
+    fun `带缩进的原有数字章名仍可识别`() {
+        val chapters = TxtParser.parseText(
+            "第一章 开篇\n正文甲。\n\n　　039：你愿意战斗吗?\n正文乙。\n\n　　040、新的旅程\n正文丙。"
+        )
+        assertEquals(listOf("第一章 开篇", "039：你愿意战斗吗?", "040、新的旅程"), chapters.map { it.title })
+        assertEquals(listOf("正文甲。", "正文乙。", "正文丙。"), chapters.map { it.content })
+    }
+
+    @Test
     fun `括号包裹的章名与卷头可解析`() {
         val chapters = parse(
             """
@@ -295,6 +369,56 @@ class TxtParserTest {
         assertEquals(listOf("楔子", "第一章 出发 少年行", "第二章 归来"), chapters.map { it.title })
         assertEquals("天下大势，分久必合。", chapters[0].content)
         assertEquals("雪落长安。", chapters[1].content)
+    }
+
+    @Test
+    fun `带缩进的逐行正文与空行混排仍保留独立段落`() {
+        val chapter = TxtParser.parseText(
+            "第一章 甲\n" +
+                "　　其实钟彧昨天说它是一个体力活倒也真没什么问题。\n" +
+                "　　而到了眼保健操的时间呢，他们又得完成检查工作。\n\n" +
+                "　　他现在和许幼薇要做的，就是提前看一遍卫生区。\n" +
+                "　　后面的段落也应该保留首行缩进。\n"
+        ).single()
+        val paragraphs = ReadingContentParser.parseParagraphs(chapter.content)
+        assertEquals(
+            listOf(
+                "其实钟彧昨天说它是一个体力活倒也真没什么问题。",
+                "而到了眼保健操的时间呢，他们又得完成检查工作。",
+                "他现在和许幼薇要做的，就是提前看一遍卫生区。",
+                "后面的段落也应该保留首行缩进。"
+            ),
+            paragraphs.map { it.text }
+        )
+        assertTrue(paragraphs.all { it.isFrom(chapter.content) })
+        assertFalse(chapter.content.contains("　"))
+    }
+
+    @Test
+    fun `导入保留段内续行与空格但去掉段首手工缩进`() {
+        val chapter = TxtParser.parseText(
+            "第一章 甲\n\n　　段首文字\n同段续行  保留空格\n　　新的段落\n\n末段。\n"
+        ).single()
+        assertEquals("段首文字\n同段续行  保留空格\n\n新的段落\n\n末段。", chapter.content)
+    }
+
+    @Test
+    fun `无缩进且仅单换行的正文导入后仍逐行分段`() {
+        val chapter = TxtParser.parseText("第一章 甲\n\n第一段。\n第二段。\n第三段。\n\n").single()
+        assertEquals("第一段。\n\n第二段。\n\n第三段。", chapter.content)
+        val pairs = ReadingContentParser.parseBilingualParagraphs("[1] one\n[2] two\n[3] three", chapter.content)
+        assertEquals(listOf("第一段。", "第二段。", "第三段。"), pairs.map { it.chineseText })
+        assertTrue(pairs.all { it.original!!.isFrom(chapter.content) })
+    }
+
+    @Test
+    fun `单段软换行在导入与阅读往返后不被重新拆段`() {
+        val chapter = TxtParser.parseText("第一章 甲\n　　段落开头\n同段续行\n").single()
+        val paragraphs = ReadingContentParser.parseParagraphs(chapter.content)
+        assertEquals(listOf("段落开头\n同段续行"), paragraphs.map { it.text })
+        assertTrue(paragraphs.single().isFrom(chapter.content))
+        val pair = ReadingContentParser.parseBilingualParagraphs("[1] one", chapter.content).single()
+        assertEquals("段落开头\n同段续行", pair.chineseText)
     }
 
     @Test

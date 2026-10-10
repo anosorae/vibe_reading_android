@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vibereading.app.domain.model.Chapter
+import com.vibereading.app.domain.parser.ChapterTitleRules
 import com.vibereading.app.ui.reader.pagination.PageStyle
 import com.vibereading.app.ui.theme.VibeColors
 import com.vibereading.app.ui.theme.VibeDarkColors
@@ -72,13 +73,6 @@ import kotlin.math.roundToInt
  *  序章/楔子显示原名。internal 供 PageInfoOverlays 页眉复用（同一口径，不另起炉灶）。
  *  不从标题提取章号：分卷书每卷重新编号，标题里的「第一章」和全局位置对不上，
  *  拖滑块切到第二卷开头会显示成「第1章 / 共N章」。 */
-/** 标题自带章号检测：中文「第N章/回/节/卷」（容忍「第 28 章」式空格）、英文「Chapter N」
- *  与「1. / 1、」式数字编号（英文原版书常见，如「1. Good Morning Brother」）。 */
-private val titleNumberRegex = Regex(
-    """^\s*(第\s*\d+\s*[章回节卷]|Chapter\s+\d+|\d+\s*[.、)])""",
-    RegexOption.IGNORE_CASE
-)
-
 internal fun chapterLabel(chapters: List<Chapter>, index: Int): String {
     if (index !in chapters.indices) return "—"
     val title = chapters[index].title
@@ -97,7 +91,7 @@ internal fun chapterHeaderText(chapters: List<Chapter>, index: Int): String {
     val label = chapterLabel(chapters, index)
     return when {
         title == label || title.startsWith(label) -> title
-        titleNumberRegex.containsMatchIn(title) -> title
+        ChapterTitleRules.hasNumberedPrefix(title) -> title
         else -> "$label · $title"
     }
 }

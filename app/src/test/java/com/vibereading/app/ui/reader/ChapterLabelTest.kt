@@ -63,6 +63,17 @@ class ChapterLabelTest {
     }
 
     @Test
+    fun `页眉中文数字章号不重复前置全局章号`() {
+        val title = "第十章：风纪委员从来都是最不守风纪的那个"
+        val chapters = List(11) { i -> chapter("标题$i", i) } + chapter(title, 11)
+        assertEquals("第12章", chapterLabel(chapters, 11))
+        assertEquals(title, chapterHeaderText(chapters, 11))
+        listOf("第 壹拾壹 章：新起点", "第二百零三回 风起", "【第十一章】最想要的符咒是？").forEach {
+            assertEquals(it, chapterHeaderText(listOf(chapter(it, 0)), 0))
+        }
+    }
+
+    @Test
     fun `页眉标题无章号时前置全局章号`() {
         val chapters = List(27) { i -> chapter("第${i + 1}章", i) } + listOf(chapter("seed", 27))
         assertEquals("第28章 · seed", chapterHeaderText(chapters, 27))

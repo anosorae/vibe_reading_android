@@ -55,6 +55,57 @@ class ReadingContentParserTest {
     }
 
     @Test
+    fun `缩进逐行正文与空行混排时每段保留准确原文范围`() {
+        val content = "　　其实钟彧昨天说它是一个体力活。\r\n" +
+            "　　而到了眼保健操的时间呢，他们又得完成检查。\r\n\r\n" +
+            "　　后面的段落也应独立。\r\n"
+        val paragraphs = ReadingContentParser.parseTxtParagraphs(content)
+        assertEquals(
+            listOf("其实钟彧昨天说它是一个体力活。", "而到了眼保健操的时间呢，他们又得完成检查。", "后面的段落也应独立。"),
+            paragraphs.map { it.text }
+        )
+        assertTrue(paragraphs.all { it.isFrom(content) })
+        assertEquals(content.indexOf("而到了"), paragraphs[1].startOffset)
+        assertEquals(content.indexOf("后面的"), paragraphs[2].startOffset)
+    }
+
+    @Test
+    fun `半角空格和制表缩进分段但保留未缩进的段内换行`() {
+        val content = "  第一段开头\n同段续行  保留空格\n\t第二段开头\n同段继续\n\n第三段。"
+        val paragraphs = ReadingContentParser.parseTxtParagraphs(content)
+        assertEquals(
+            listOf("第一段开头\n同段续行  保留空格", "第二段开头\n同段继续", "第三段。"),
+            paragraphs.map { it.text }
+        )
+        assertTrue(paragraphs.all { it.isFrom(content) })
+        assertEquals(content.indexOf("第二段"), paragraphs[1].startOffset)
+    }
+
+    @Test
+    fun `TXT导入忽略首尾空行但保留UTF16段落范围`() {
+        val content = "\n\n甲😀\n乙\n丙\n\n"
+        val paragraphs = ReadingContentParser.parseTxtParagraphs(content)
+        assertEquals(listOf("甲😀", "乙", "丙"), paragraphs.map { it.text })
+        assertTrue(paragraphs.all { it.isFrom(content) })
+        assertEquals(content.indexOf("乙"), paragraphs[1].startOffset)
+    }
+
+    @Test
+    fun `已有章节的缩进续行和首尾空行不改变既有译文标记对应关系`() {
+        val content = "甲\n  乙\n\n丙"
+        val pairs = ReadingContentParser.parseBilingualParagraphs("[1] one\n[2] two", content)
+        assertEquals(listOf("甲\n  乙", "丙"), pairs.map { it.chineseText })
+        assertEquals(listOf("one", "two"), pairs.map { it.translatedText })
+        assertEquals(content.indexOf("丙"), pairs[1].original!!.startOffset)
+        assertTrue(pairs.all { it.original!!.isFrom(content) })
+
+        val edgeBlanks = "\n甲\n乙\n"
+        val legacyPairs = ReadingContentParser.parseBilingualParagraphs("[1] one", edgeBlanks)
+        assertEquals(listOf("甲\n乙"), legacyPairs.map { it.chineseText })
+        assertTrue(legacyPairs.single().original!!.isFrom(edgeBlanks))
+    }
+
+    @Test
     fun `marked translations preserve marker and source offset`() {
         val original = "甲\n\n乙"
 

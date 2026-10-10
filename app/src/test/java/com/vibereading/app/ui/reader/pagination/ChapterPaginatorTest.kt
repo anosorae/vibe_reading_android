@@ -12,6 +12,8 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.test.core.app.ApplicationProvider
 import com.vibereading.app.newTextMeasurer
+import com.vibereading.app.domain.model.ReadingSettings
+import com.vibereading.app.domain.parser.TxtParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -279,6 +281,39 @@ class ChapterPaginatorTest {
             assertEquals("续段首行应顶格", 0f, u.mainLayout!!.getBoundingBox(0).left, 0.5f)
             // 续段文本不应以空白开头（否则渲染时出现伪缩进）
             assertFalse("续段文本不应以空白开头", u.cnText.first().isWhitespace())
+        }
+    }
+
+    @Test
+    fun `TXT混排段落跨页后每个新段仍保留首行缩进`() {
+        val expected = listOf(
+            "其实钟彧昨天说它是一个体力活。",
+            "而到了眼保健操的时间呢，他们又得完成检查。",
+            "后面的段落也应该独立缩进。"
+        )
+        val text = "第一章 甲\n　　${expected[0]}\n　　${expected[1]}\n\n　　${expected[2]}\n"
+        val chapter = TxtParser.toChapters(1L, TxtParser.parseText(text)).single()
+        val settings = ReadingSettings(indentEm = 2f, justify = false, bottomJustify = false)
+        val paginator = ChapterPaginator(
+            chapterId = chapter.id,
+            items = BookWindow.buildChapterItems(chapter, "zh"),
+            style = PageStyle.of(settings, Density(1f)),
+            mode = "zh",
+            contentWidthPx = 240f,
+            contentHeightPx = 200f,
+            measurer = measurer
+        )
+        assertTrue("应跨页验证新段与续段", paginator.pages.size > 1)
+        val units = paginator.pages.flatMap { it.units }.filterIsInstance<PageUnit.Para>()
+        expected.forEachIndexed { index, text ->
+            val paragraphUnits = units.filter { it.paraIndex == index }
+            val first = paragraphUnits.first()
+            assertFalse("新段不能被当作上一段的续段", first.continuation)
+            assertTrue("新段应保留首行缩进", first.mainLayout!!.getBoundingBox(0).left > 0f)
+            assertEquals(text, paragraphUnits.joinToString("") { it.cnText })
+        }
+        units.filter { it.continuation }.forEach {
+            assertEquals("同段跨页延续仍应顶格", 0f, it.mainLayout!!.getBoundingBox(0).left, 0.5f)
         }
     }
 

@@ -71,7 +71,7 @@ class BookRepository(private val bookDao: BookDao) {
     private fun BookWithProgress.toShelfItem() = BookShelfItem(
         book = book.toDomain(),
         translatedCount = translatedCount,
-        lastReadChapterTitle = lastReadChapter?.title,
-        progress = BookShelfItem.progressOf(book.totalChapters, lastReadChapter?.chapterIndex)
+        lastReadChapterTitle = lastReadChapterTitle,
+        progress = BookShelfItem.progressOf(book.totalChapters, lastReadChapterIndex)
     )
 }

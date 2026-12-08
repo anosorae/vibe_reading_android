@@ -60,6 +60,16 @@ class StatisticsViewModelTest {
     private suspend fun awaitLoaded(viewModel: StatisticsViewModel): ReadingStats =
         withTimeout(5000) { viewModel.uiState.first { !it.isLoading }.stats }
 
+    /**
+     * 等待日期切换真正传播到公开状态。`combine` 的 Room 流在真实线程上发射，
+     * 午夜定时器触发后 `uiState.value` 不会在同一个虚拟时间点必然就绪；
+     * 直接读会在 CI 负载下偶发拿到切换前的旧统计。
+     */
+    private suspend fun awaitStatsOn(viewModel: StatisticsViewModel, epochDay: Long): ReadingStats =
+        withTimeout(5000) {
+            viewModel.uiState.first { !it.isLoading && it.stats.todayEpochDay == epochDay }.stats
+        }
+
     @Test
     fun `后台隔夜返回且数据库未变更时立即刷新统计`() = runBlocking {
         val viewModel = newVm()
@@ -78,7 +88,7 @@ class StatisticsViewModelTest {
         viewModel.onForeground()
         scheduler.runCurrent()
 
-        val refreshed = viewModel.uiState.value.stats
+        val refreshed = awaitStatsOn(viewModel, monday)
         assertEquals(monday, refreshed.todayEpochDay)
         assertEquals(0L, refreshed.todaySeconds)
         assertEquals(0L, refreshed.weekSeconds)
@@ -103,7 +113,7 @@ class StatisticsViewModelTest {
         scheduler.advanceTimeBy(60_000)
         scheduler.runCurrent()
 
-        val refreshed = viewModel.uiState.value.stats
+        val refreshed = awaitStatsOn(viewModel, monday)
         assertEquals(monday, refreshed.todayEpochDay)
         assertEquals(0L, refreshed.todaySeconds)
         assertEquals(0L, refreshed.weekSeconds)

@@ -159,6 +159,40 @@ class BookshelfViewModelTest {
     }
 
     @Test
+    fun `uploadBook detects zh when txt starts with download site preamble`() = runTest {
+        val app = ApplicationProvider.getApplicationContext<VibeReadingApp>()
+        // 《唐醉》真实结构：下载站头部（含 www 网址）被 TxtParser 存成独立「序章」，
+        // 旧实现据该章把整本中文书判成英文
+        val txt = """
+            下载自搜书吧：www.soushu2024.com
+            备用地址：www.soushu2025.com
+            《唐醉》唐远
+            
+            --------------------------------------------------
+            
+            第一章 大唐麟德二年
+            
+            陈易的睡眠质量一向很好，平常是不太做梦的，不过今天他感觉自己一直在不断地做梦，就似电影胶片在放映一样，许多镜头片断不停地在他脑海里闪现。
+            
+            第二章 奇遇之后会是什么
+            
+            正是初春时刻，窗外风景很美，因为空气格外的清新，天地间非常纯静透亮，甚至比在藏区见到的天空还要纯洁明亮。
+        """.trimIndent().toByteArray()
+        val uri = Uri.parse("content://test/唐醉.txt")
+        shadowOf(app.contentResolver).registerInputStream(uri, txt.inputStream())
+        val viewModel = newVm()
+
+        viewModel.uploadBook(app, uri)
+        val state = awaitReal { viewModel.uiState.first { it.shelfMessage != null } }
+
+        assertTrue(state.shelfMessage!!.contains("上传成功"))
+        val book = awaitReal { bookRepo.getShelfItems().first { it.isNotEmpty() } }.single().book
+        assertEquals("唐醉", book.title)
+        assertEquals("zh", book.sourceLanguage)
+        assertEquals("zh", book.languageMode)
+    }
+
+    @Test
     fun `uploadBook reports failure for unreadable uri`() = runTest {
         val app = ApplicationProvider.getApplicationContext<VibeReadingApp>()
         val viewModel = newVm()

@@ -1,60 +1,95 @@
 package com.vibereading.app.domain.parser
 
 /**
- * 书籍原文语言判定（ADR-003）：对样本文本抽前 [SAMPLE_PARAGRAPHS] 段，
- * CJK 字符占比 ≥ [CJK_RATIO_THRESHOLD] 判中文、否则判英文。
- * 日韩等非中英书不在支持范围，按占比天然归入中文分支，接受方向误判（可在书架修正）。
+ * 书籍原文语言判定（ADR-003）：按章抽样后**全书聚合**统计，
+ * CJK 字符占「CJK + 拉丁字母」的比例 ≥ [CJK_RATIO_THRESHOLD] 判中文、否则英文。
+ * 标点、数字、空白不进分母，避免中文全角标点或字间空格稀释占比；
+ * URL 与纯分隔线是网文下载站头部常见噪音，不作为语言证据。
  *
- * EPUB 常见「卷首」空章节（纯封面页无正文）——检测必须跳过空/过小样本，
- * 从首个达到 [MIN_SAMPLE_CHARS] 的章节取样，否则空首章会被保守判成中文。
+ * 不再由「首个够长的章节」一锤定音：英文版权页/目录/下载站头部之后的长篇中文正文
+ * 必须能参与判定。每章只取前 [SAMPLE_PARAGRAPHS] 段、全书最多看 [MAX_DETECTION_CHAPTERS] 章，
+ * 样本不足 [MIN_LANG_CHARS] 语言字符的章节跳过（空章/纯插图章/短封面）。
+ *
+ * 日韩等非中英书不在支持范围，按 CJK 占比天然归入中文分支，接受方向误判（可在书架修正）。
  */
 object SourceLanguageDetector {
 
     const val ZH = "zh"
     const val EN = "en"
 
-    /** 抽样段落数：取章节前若干段，避免遍历全章。 */
+    /** 每章抽样段落数：避免遍历整章。 */
     const val SAMPLE_PARAGRAPHS = 20
 
-    /** CJK 占比阈值：≥30% 判中文。 */
-    const val CJK_RATIO_THRESHOLD = 0.30
+    /** CJK 占「CJK + 拉丁字母」比例阈值：≥50% 判中文，平局保守归中文。 */
+    const val CJK_RATIO_THRESHOLD = 0.5
 
-    /** 抽样最小字符量：不足时继续取后续章节，避免空首章/纯封面页误判。 */
-    const val MIN_SAMPLE_CHARS = 60
+    /** 单章最少语言字符数（CJK + 拉丁字母）：不足则跳过，避免短章/空章带偏判定。 */
+    const val MIN_LANG_CHARS = 30
+
+    /** 参与判定的最大章节数：前置噪音再多也不能淹没后续正文。 */
+    const val MAX_DETECTION_CHAPTERS = 12
 
     // 中文汉字 + 扩展区 + 兼容区 + 日文假名 + 韩文谚文
     private val CJK_REGEX = Regex("[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\u3040-\u30FF\uAC00-\uD7AF]")
+    // 拉丁字母（含 Latin-1 扩展，覆盖常见欧洲语言的书名/版权页）
+    private val LATIN_REGEX = Regex("[A-Za-z\u00C0-\u024F]")
+    private val URL_REGEX = Regex("""https?://\S+|www\.\S+""")
+    private val SEPARATOR_REGEX = Regex("""^[-—=_]{3,}$""")
 
-    /** 判定单段章节文本的原文语言。样本为空时保守返回中文。 */
-    fun detect(text: String): String {
-        val sample = sampleOf(text)
-        if (sample.isEmpty()) return ZH
-        return ratioOf(sample)
+    private data class LangCounts(val cjk: Int, val latin: Int) {
+        val total: Int get() = cjk + latin
     }
+
+    /** 判定单段章节文本；样本无语言字符时保守返回中文。 */
+    fun detect(text: String): String = classify(countsOf(sampleParagraphsOf(text)))
 
     /**
-     * 按章节顺序判定一本书的原文语言：取首个抽样量达到 [MIN_SAMPLE_CHARS] 的章节
-     * 判定；全部章节样本过小（极短书/纯插图书）时退化取首个非空章节；
-     * 全书无文本时保守返回中文。
+     * 判定整本书：按章节顺序最多取 [MAX_DETECTION_CHAPTERS] 章，
+     * 每章语言字符达到 [MIN_LANG_CHARS] 才计入全书计数，最后按全书比例定案。
+     * 没有任何合格章节时退化到首个非空章按同样口径判定；全书无文本保守返回中文。
      */
-    fun detectFirstNonBlank(chapterTexts: List<String>): String {
-        val qualified = chapterTexts.firstOrNull { sampleOf(it).length >= MIN_SAMPLE_CHARS }
-            ?: chapterTexts.firstOrNull { it.isNotBlank() }
-            ?: return ZH
-        return detect(qualified)
+    fun detectBook(chapterTexts: List<String>): String {
+        var cjkTotal = 0
+        var latinTotal = 0
+        var firstNonBlankSample: List<String>? = null
+
+        for (text in chapterTexts.asSequence().take(MAX_DETECTION_CHAPTERS)) {
+            val paragraphs = sampleParagraphsOf(text)
+            if (paragraphs.isEmpty()) continue
+            if (firstNonBlankSample == null) firstNonBlankSample = paragraphs
+            val counts = countsOf(paragraphs)
+            if (counts.total < MIN_LANG_CHARS) continue
+            cjkTotal += counts.cjk
+            latinTotal += counts.latin
+        }
+
+        return if (cjkTotal + latinTotal > 0) {
+            classify(LangCounts(cjkTotal, latinTotal))
+        } else {
+            firstNonBlankSample?.let { classify(countsOf(it)) } ?: ZH
+        }
     }
 
-    /** 抽样文本：取前 [SAMPLE_PARAGRAPHS] 段正文拼接。
+    /** 抽样文本：取前 [SAMPLE_PARAGRAPHS] 段正文并剔除 URL/分隔线噪音。
      *  段落边界统一走 [ReadingContentParser]（识别 LF/CRLF/CR 与纯空白分隔行），
-     *  不再自行 `split("\n\n")`——那样会对 CRLF 正文静默失效。 */
-    private fun sampleOf(text: String): String =
+     *  不自行 `split("\n\n")`——那样会对 CRLF 正文静默失效。 */
+    private fun sampleParagraphsOf(text: String): List<String> =
         ReadingContentParser.parseParagraphs(text)
             .take(SAMPLE_PARAGRAPHS)
-            .joinToString("") { it.text }
+            .map { URL_REGEX.replace(it.text, "").trim() }
+            .filterNot { it.isEmpty() || SEPARATOR_REGEX.matches(it) }
 
-    private fun ratioOf(sample: String): String {
-        val cjkCount = CJK_REGEX.findAll(sample).count()
-        val ratio = cjkCount.toDouble() / sample.length
+    private fun countsOf(paragraphs: List<String>): LangCounts {
+        val sample = paragraphs.joinToString("")
+        return LangCounts(
+            cjk = CJK_REGEX.findAll(sample).count(),
+            latin = LATIN_REGEX.findAll(sample).count()
+        )
+    }
+
+    private fun classify(counts: LangCounts): String {
+        if (counts.total == 0) return ZH
+        val ratio = counts.cjk.toDouble() / counts.total
         return if (ratio >= CJK_RATIO_THRESHOLD) ZH else EN
     }
 }

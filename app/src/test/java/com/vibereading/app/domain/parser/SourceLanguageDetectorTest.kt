@@ -4,8 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * SourceLanguageDetector 单测（ADR-003）：首章前 20 段抽样，CJK 占比 ≥30% 判中文、
- * 否则英文；空样本保守归中文。
+ * SourceLanguageDetector 单测（ADR-003）：按章抽样、全书聚合 CJK/拉丁字母计数，
+ * CJK 占语言字符 ≥50% 判中文；标点、数字、空白、URL 不影响判定；空样本保守归中文。
  */
 class SourceLanguageDetectorTest {
 
@@ -71,12 +71,12 @@ class SourceLanguageDetectorTest {
         assertEquals(SourceLanguageDetector.ZH, SourceLanguageDetector.detect("$sample\n \n$tail"))
     }
 
-    // ── detectFirstNonBlank：跳过空首章/纯封面页（EPUB 卷首回归） ──
+    // ── detectBook：跨章聚合，前置噪音章不能一锤定音 ──
 
     @Test
     fun `empty first chapter falls through to english second chapter`() {
         // EPUB 卷首：空章节（纯封面页）→ 首个有文本的章节是英文 → 判 en
-        val lang = SourceLanguageDetector.detectFirstNonBlank(
+        val lang = SourceLanguageDetector.detectBook(
             listOf(
                 "",
                 "Information\nTable of Contents URL: https://www.royalroad.com/fiction/21220/mother-of-learning",
@@ -88,7 +88,7 @@ class SourceLanguageDetectorTest {
 
     @Test
     fun `whitespace first chapter falls through to chinese chapter`() {
-        val lang = SourceLanguageDetector.detectFirstNonBlank(
+        val lang = SourceLanguageDetector.detectBook(
             listOf("   \n\n  ", "第一章\n夜幕降临，城市灯火次第亮起。")
         )
         assertEquals(SourceLanguageDetector.ZH, lang)
@@ -97,7 +97,7 @@ class SourceLanguageDetectorTest {
     @Test
     fun `tiny sample falls through to next qualified chapter`() {
         // 首章只有一行短英文（不足最小样本量）→ 继续取下一章判定
-        val lang = SourceLanguageDetector.detectFirstNonBlank(
+        val lang = SourceLanguageDetector.detectBook(
             listOf("Cover", "The night fell slowly and the city lights came on one by one.")
         )
         assertEquals(SourceLanguageDetector.EN, lang)
@@ -105,7 +105,77 @@ class SourceLanguageDetectorTest {
 
     @Test
     fun `all chapters blank defaults to zh`() {
-        assertEquals(SourceLanguageDetector.ZH, SourceLanguageDetector.detectFirstNonBlank(emptyList()))
-        assertEquals(SourceLanguageDetector.ZH, SourceLanguageDetector.detectFirstNonBlank(listOf("", "  ")))
+        assertEquals(SourceLanguageDetector.ZH, SourceLanguageDetector.detectBook(emptyList()))
+        assertEquals(SourceLanguageDetector.ZH, SourceLanguageDetector.detectBook(listOf("", "  ")))
+    }
+
+    @Test
+    fun `web novel download site preamble does not override chinese body`() {
+        // 真实误判（《唐醉》）：「下载自搜书吧 + 两行网址 + 书名 + 分隔线」被 TxtParser
+        // 存成独立「序章」，旧实现只看首个 ≥60 字符的章 → 判 en；URL/分隔线剔除后
+        // 头部本身不再贡献英文证据，后面的中文正文也参与判定
+        val preamble = """
+            下载自搜书吧：www.soushu2024.com
+            备用地址：www.soushu2025.com
+            《唐醉》唐远
+            
+            --------------------------------------------------
+        """.trimIndent()
+        val body = (0 until 8).joinToString("\n\n") {
+            "第${it}段中文内容，夜幕缓缓降临，城市的灯火次第亮起，他站在窗前望着远方沉默不语。"
+        }
+        assertEquals(SourceLanguageDetector.ZH, SourceLanguageDetector.detect(preamble))
+        assertEquals(
+            SourceLanguageDetector.ZH,
+            SourceLanguageDetector.detectBook(listOf(preamble, "第一章 大唐麟德二年\n\n$body"))
+        )
+    }
+
+    @Test
+    fun `english copyright preamble does not override chinese chapters`() {
+        val copyright = "Copyright 2024. All rights reserved. No part of this book may be " +
+            "reproduced in any form without permission from the publisher."
+        val chinese = (0 until 6).joinToString("\n\n") {
+            "第${it}章中文正文，夜幕缓缓降临，城市的灯火次第亮起，他站在窗前望着远方沉默不语。"
+        }
+        assertEquals(SourceLanguageDetector.ZH, SourceLanguageDetector.detectBook(listOf(copyright, chinese)))
+    }
+
+    @Test
+    fun `english book with chinese title line detected as en`() {
+        val english = (0 until 8).joinToString("\n\n") {
+            "The night fell slowly, and the city lights came on one by one. " +
+                "He stood by the window, silent and still."
+        }
+        assertEquals(
+            SourceLanguageDetector.EN,
+            SourceLanguageDetector.detectBook(listOf("哈利波特与魔法石\n\n$english"))
+        )
+    }
+
+    @Test
+    fun `punctuation and spaced chinese text detected as zh`() {
+        // 全角标点与字间空格不计入分母，不会再稀释中文占比
+        val text = "他 ， 说 ： “ 你 好 ？ ” 她 ， 答 ： “ 我 来 了 。 ”"
+        assertEquals(SourceLanguageDetector.ZH, SourceLanguageDetector.detect(text))
+        assertEquals(SourceLanguageDetector.ZH, SourceLanguageDetector.detectBook(listOf(text)))
+    }
+
+    @Test
+    fun `tie between cjk and latin defaults to zh`() {
+        assertEquals(SourceLanguageDetector.ZH, SourceLanguageDetector.detect("你好ab"))
+    }
+
+    @Test
+    fun `chapters beyond detection cap do not affect verdict`() {
+        val chinese = (0 until SourceLanguageDetector.MAX_DETECTION_CHAPTERS).map {
+            (0 until 3).joinToString("\n\n") {
+                "第${it}段中文内容，夜幕降临城市的灯火次第亮起，他站在窗前沉默不语。"
+            }
+        }
+        val englishAfterCap = (0 until 10).joinToString("\n\n") {
+            "English paragraph $it with plenty of letters and words to qualify."
+        }
+        assertEquals(SourceLanguageDetector.ZH, SourceLanguageDetector.detectBook(chinese + englishAfterCap))
     }
 }

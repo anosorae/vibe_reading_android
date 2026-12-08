@@ -25,9 +25,9 @@ internal fun DataStore<Preferences>.safeData(logMessage: String): Flow<Preferenc
     }
 
 /**
- * App 偏好的组合根：把五个互不相关的偏好域装配在同一个 DataStore 上。
+ * App 偏好的组合根：把六个互不相关的偏好域装配在同一个 DataStore 上。
  *
- * 此前本类自身承担了全部五个域的读写（约 270 行、16 个公开成员），
+ * 此前本类自身承担了全部偏好域的读写（约 270 行、16 个公开成员），
  * 改一处设置得在一个大类里找；现在各域各有自己的类，本类只负责装配，
  * 调用方按域访问（`settingsRepo.reading.settings`、`settingsRepo.bookshelf.sort`…）。
  *
@@ -51,4 +51,7 @@ class SettingsRepository(
 
     /** DataStore 旧 LLM 键 → Room 的一次性迁移。 */
     val llmLegacy = LlmLegacyKeysStore(store)
+
+    /** 替换净化规则（阅读时只作用于展示文本）。 */
+    val textRules = TextRulePrefsStore(store)
 }

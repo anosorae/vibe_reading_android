@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntSize
 import com.vibereading.app.domain.model.ReadingSettings
+import com.vibereading.app.domain.parser.TextPurifier
 import com.vibereading.app.ui.reader.components.CatalogGroup
 import com.vibereading.app.ui.reader.components.LlmSettingsSheetActions
 import com.vibereading.app.ui.reader.components.TextSelectionState
@@ -38,19 +39,28 @@ import com.vibereading.app.ui.reader.pagination.SimFlipState
 import com.vibereading.app.ui.theme.ReaderBgPresets
 
 @Composable
-fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
+fun ReaderScreen(
+    vm: ReaderViewModel,
+    onBack: () -> Unit,
+    onOpenTextReplaceRules: () -> Unit = {}
+) {
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val viewportSize = IntSize(
             width = with(density) { maxWidth.roundToPx() },
             height = with(density) { maxHeight.roundToPx() }
         )
-        ReaderScreenContent(vm, onBack, viewportSize)
+        ReaderScreenContent(vm, onBack, viewportSize, onOpenTextReplaceRules)
     }
 }
 
 @Composable
-private fun ReaderScreenContent(vm: ReaderViewModel, onBack: () -> Unit, viewportSize: IntSize) {
+private fun ReaderScreenContent(
+    vm: ReaderViewModel,
+    onBack: () -> Unit,
+    viewportSize: IntSize,
+    onOpenTextReplaceRules: () -> Unit
+) {
     val state by vm.uiState.collectAsState()
     val llmEdit by vm.llmEditState.collectAsState()
     val context = LocalContext.current
@@ -80,13 +90,21 @@ private fun ReaderScreenContent(vm: ReaderViewModel, onBack: () -> Unit, viewpor
         PageStyle.of(settings, density, state.mode, cnFont, enFont)
     }
     val layout = rememberReaderLayoutSpec(settings, pageStyle, palette, viewportSize)
+    // 替换净化规则只改展示文本；scope 按书名匹配，规则集变更时指纹变化触发滚动/分页缓存重建。
+    val ruleFingerprint = remember(state.bookTitle, state.replaceRules) {
+        TextPurifier.fingerprint(state.replaceRules, state.bookTitle)
+    }
+    val purifier = remember(ruleFingerprint) {
+        if (state.replaceRules.isEmpty()) null else TextPurifier(state.replaceRules, state.bookTitle)
+    }
     // 分页指纹只含**影响排版**的字段：当前章的 id 与译文长度。不含 status/errorMessage——
     // 翻译状态变化（IN_PROGRESS→DONE）若重建窗口，pagerState.pageCount 会在程序化跳章后突变，
     // 表现为「下一章跳到最后一页」；后台预译下一章写库也不会改当前章指纹，画面不跳动，
     // 邻居译文由切章时的 recenterSync 重新排版取得。
-    val paginationFingerprint = remember(state.chapters) {
-        state.chapters.find { it.id == state.activeChapterId }
+    val paginationFingerprint = remember(state.chapters, ruleFingerprint) {
+        val chapterPart = state.chapters.find { it.id == state.activeChapterId }
             ?.let { "${it.id}:${it.translatedContent?.length ?: -1}" }.orEmpty()
+        "$chapterPart|$ruleFingerprint"
     }
     val window = remember(measurer, state.mode, state.sourceLanguage, paginationFingerprint, isPagerMode) {
         BookWindow(
@@ -99,7 +117,8 @@ private fun ReaderScreenContent(vm: ReaderViewModel, onBack: () -> Unit, viewpor
             measurer = measurer,
             backgroundMeasurer = { backgroundMeasurer },
             displayDensity = density.density,
-            displayFontScale = density.fontScale
+            displayFontScale = density.fontScale,
+            purifier = purifier
         )
     }
     SideEffect { window.updateChapterSource(state.chapters) }
@@ -118,7 +137,7 @@ private fun ReaderScreenContent(vm: ReaderViewModel, onBack: () -> Unit, viewpor
         vm::updateProgress, { id, offset -> vm.navigateTo(id, offset) }
     )
     val scrollSession = rememberReaderScrollSession(
-        isPagerMode, state, pageStyle.titleMode, vm::updateProgress
+        isPagerMode, state, pageStyle.titleMode, purifier, ruleFingerprint, vm::updateProgress
     )
 
     SideEffect {
@@ -222,7 +241,8 @@ private fun ReaderScreenContent(vm: ReaderViewModel, onBack: () -> Unit, viewpor
                     if (isPagerMode) pagerSession.jumpTo(target) { id, offset -> vm.navigateTo(id, offset) }
                     else scrollSession.jumpTo(target) { id, offset -> vm.navigateTo(id, offset) }
                 }
-            }
+            },
+            openTextRules = onOpenTextReplaceRules
         )
     }
 
@@ -236,7 +256,7 @@ private fun ReaderScreenContent(vm: ReaderViewModel, onBack: () -> Unit, viewpor
     val catalogGroups = remember(state.chapters) { buildCatalogGroups(state.chapters) }
     val overlayModel = ReaderOverlayModel(
         state, layout, window, pagerState, catalogGroups, opening, isPagerMode, isDark,
-        background, accent, themeAccent, llmEdit
+        background, accent, themeAccent, llmEdit, purifier
     )
     val gestureKey = ReaderGestureLayoutKey(
         settings.paddingH, settings.paddingV, layout.geometry.statusBarPx, layout.geometry.navBarPx,

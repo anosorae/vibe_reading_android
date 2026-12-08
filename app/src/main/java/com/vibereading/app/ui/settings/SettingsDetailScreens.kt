@@ -1,5 +1,6 @@
 package com.vibereading.app.ui.settings
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,10 +27,11 @@ import com.vibereading.app.ui.theme.LocalStableSystemBarInsets
  * 与一级页「大标题 + 白卡」的设计语言一致。
  */
 @Composable
-private fun SettingsDetailScaffold(
+internal fun SettingsDetailScaffold(
     title: String,
     subtitle: String? = null,
     onBack: () -> Unit,
+    scrollState: ScrollState = rememberScrollState(),
     content: @Composable () -> Unit
 ) {
     val stableInsets = LocalStableSystemBarInsets.current
@@ -41,7 +43,7 @@ private fun SettingsDetailScaffold(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
         ) {
             DetailPageHeader(
                 title = title,

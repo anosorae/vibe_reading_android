@@ -1,7 +1,9 @@
 package com.vibereading.app.ui.reader.content
 
 import com.vibereading.app.domain.model.Chapter
+import com.vibereading.app.domain.model.ReplaceRule
 import com.vibereading.app.domain.parser.IllustrationLink
+import com.vibereading.app.domain.parser.TextPurifier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -113,5 +115,32 @@ class ReadingContentTest {
         assertEquals("Para one.", translated.paragraphs[0].chineseSide("en"))
         assertNull(untranslated.paragraphs[0].chineseSide("en"))
         assertNull(blank.paragraphs[0].chineseSide("en"))
+    }
+
+    @Test
+    fun `purifier changes display text but keeps source offsets and illustration token`() {
+        val purifier = TextPurifier(
+            listOf(ReplaceRule(pattern = "第一段", replacement = "净化段")), "任意书"
+        )
+        val rc = ReadingContent.fromChapter(chapter(), purifier)
+
+        assertEquals("净化段内容。", rc.paragraphs[0].sourceText)
+        assertEquals(0, rc.paragraphs[0].sourceStartOffset)
+        assertEquals(6, rc.paragraphs[0].sourceEndOffset)
+        // 原文（进度坐标系）完全不动
+        assertEquals("第一段内容。", content.substring(0, 6))
+        assertEquals(IllustrationLink.build("1/a.jpg", 100, 50), rc.paragraphs[1].sourceText)
+    }
+
+    @Test
+    fun `purifier rewrites both display sides while keeping bilingual offsets`() {
+        val purifier = TextPurifier(
+            listOf(ReplaceRule(pattern = "Para", replacement = "段落")), "任意书"
+        )
+        val rc = ReadingContent.fromChapter(chapter("[1]Para one."), purifier)
+
+        assertEquals("段落 one.", rc.paragraphs[0].translatedText)
+        assertEquals(0, rc.paragraphs[0].sourceStartOffset)
+        assertEquals(6, rc.paragraphs[0].sourceEndOffset)
     }
 }

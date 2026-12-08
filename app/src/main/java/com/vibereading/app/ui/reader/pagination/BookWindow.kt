@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextMeasurer
 import com.vibereading.app.domain.model.Chapter
+import com.vibereading.app.domain.parser.TextPurifier
 import com.vibereading.app.ui.reader.content.ReadingContent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -32,7 +33,8 @@ class BookWindow(
     private val measurer: TextMeasurer,           // 主线程测量
     private val backgroundMeasurer: () -> TextMeasurer, // 后台预载测量（每章独立实例）
     private val displayDensity: Float = 1f,       // 用于 dp→px 转换
-    private val displayFontScale: Float = 1f      // 系统字体缩放，底部对齐换算 sp 与渲染端同源
+    private val displayFontScale: Float = 1f,     // 系统字体缩放，底部对齐换算 sp 与渲染端同源
+    private val purifier: TextPurifier? = null    // 替换净化规则（只改展示文本）
 ) {
     @Volatile
     var chapters: List<Chapter> = chapters
@@ -230,7 +232,7 @@ class BookWindow(
                     val chapter = chapters[i]
                     map[chapter.id] = ChapterPaginator(
                         chapterId = chapter.id,
-                        items = buildChapterItems(chapter, sourceLanguage),
+                        items = buildChapterItems(chapter, sourceLanguage, purifier),
                         style = newStyle,
                         mode = mode,
                         contentWidthPx = newContentWidthPx,
@@ -308,7 +310,7 @@ class BookWindow(
         val chapter = chapters.first { it.id == chapterId }
         return ChapterPaginator(
             chapterId = chapterId,
-            items = buildChapterItems(chapter, sourceLanguage),
+            items = buildChapterItems(chapter, sourceLanguage, purifier),
             style = style,
             mode = mode,
             contentWidthPx = contentWidthPx,
@@ -345,8 +347,12 @@ class BookWindow(
          * cnText/enText 是「中文侧/英文侧」插槽（ADR-003）：中文书 cnText=原文、enText=译文；
          * 英文书互换。offset 恒指向章节原文范围，不随插槽方向变化。
          */
-        fun buildChapterItems(chapter: Chapter, sourceLanguage: String): List<FlowItem> {
-            val content = ReadingContent.fromChapter(chapter)
+        fun buildChapterItems(
+            chapter: Chapter,
+            sourceLanguage: String,
+            purifier: TextPurifier? = null
+        ): List<FlowItem> {
+            val content = ReadingContent.fromChapter(chapter, purifier)
             return buildList {
                 add(FlowItem.Title(
                     chapterId = content.chapterId,

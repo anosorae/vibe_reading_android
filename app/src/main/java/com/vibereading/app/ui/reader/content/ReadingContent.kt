@@ -4,6 +4,7 @@ import com.vibereading.app.domain.model.Chapter
 import com.vibereading.app.domain.parser.IllustrationLink
 import com.vibereading.app.domain.parser.ReadingContentParser
 import com.vibereading.app.domain.parser.SourceLanguageDetector
+import com.vibereading.app.domain.parser.TextPurifier
 
 /**
  * 章节原文中的一个稳定段落范围。
@@ -52,20 +53,28 @@ data class ReadingContent(
     val paragraphs: List<ReadingParagraph>
 ) {
     companion object {
-        fun fromChapter(chapter: Chapter): ReadingContent {
+        fun fromChapter(chapter: Chapter): ReadingContent = fromChapter(chapter, null)
+
+        /**
+         * [purifier] 只作用于展示文本副本：原文范围由 [ReadingContentParser] 给出后原样保留，
+         * 不改写 [Chapter.content]、译文 `[N]` 配对或阅读进度 offset（见 CONTEXT.md）。
+         */
+        fun fromChapter(chapter: Chapter, purifier: TextPurifier?): ReadingContent {
             val originals = ReadingContentParser.parseOriginalParagraphs(chapter.content)
             val translation = chapter.translatedContent?.takeIf { it.isNotBlank() }
             // 插图段判定只看原文；即使模型对空洞编号回了散落译文也不当作文本显示
             fun illustrationOf(text: String): IllustrationLink? =
                 IllustrationLink.parse(text.trim())
+            fun displayText(text: String): String = purifier?.purge(text) ?: text
             val paragraphs = if (translation == null) {
                 originals.mapIndexed { index, paragraph ->
+                    val illustration = illustrationOf(paragraph.text)
                     ReadingParagraph(
                         index = index,
-                        sourceText = paragraph.text,
+                        sourceText = if (illustration != null) paragraph.text else displayText(paragraph.text),
                         sourceStartOffset = paragraph.startOffset,
                         sourceEndOffset = paragraph.endOffset,
-                        illustration = illustrationOf(paragraph.text)
+                        illustration = illustration
                     )
                 }
             } else {
@@ -76,9 +85,13 @@ data class ReadingContent(
                         val illustration = original?.text?.let { illustrationOf(it) }
                         ReadingParagraph(
                             index = index,
-                            sourceText = original?.text.orEmpty(),
+                            sourceText = if (illustration != null || original == null) {
+                                original?.text.orEmpty()
+                            } else {
+                                displayText(original.text)
+                            },
                             translatedText = if (illustration != null) null else {
-                                pair.translatedText.takeIf { it.isNotBlank() }
+                                pair.translatedText.takeIf { it.isNotBlank() }?.let(::displayText)
                             },
                             // -1 是无原文范围的兼容哨兵，供旧的 Int offset API 使用。
                             sourceStartOffset = original?.startOffset ?: NO_SOURCE_OFFSET,
@@ -91,7 +104,7 @@ data class ReadingContent(
             return ReadingContent(
                 chapterId = chapter.id,
                 section = chapter.section,
-                title = chapter.title,
+                title = purifier?.purgeTitle(chapter.title) ?: chapter.title,
                 status = chapter.status,
                 errorMessage = chapter.errorMessage,
                 paragraphs = paragraphs

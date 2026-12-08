@@ -11,6 +11,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.FindReplace
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -43,7 +46,10 @@ fun ReaderSettingsSheet(
     settings: ReadingSettings,
     accentColor: Color,
     onUpdate: (ReadingSettings) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onOpenTextRules: () -> Unit = {},
+    activeRuleCount: Int = 0,
+    textRulesEnabled: Boolean = true
 ) {
     val bgPresets = ReaderBgPresets.all
     val flipModes = listOf(
@@ -113,6 +119,46 @@ fun ReaderSettingsSheet(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text("阅读设置", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+
+            // ── 替换净化规则入口（阅读时即时生效；规则管理页与全局设置共用） ──
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { onOpenTextRules() }
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Outlined.FindReplace,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("替换净化规则", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        when {
+                            !textRulesEnabled -> "规则已停用"
+                            activeRuleCount > 0 -> "已启用 $activeRuleCount 条规则"
+                            else -> "未配置规则"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 2.dp),
+                color = MaterialTheme.colorScheme.outlineVariant
+            )
 
             // ── 背景色（一行） ──
             Row(

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AutoStories
+import androidx.compose.material.icons.outlined.FindReplace
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Translate
@@ -174,6 +175,23 @@ internal fun LlmOverviewSection(
             subtitle = "选词解释时使用深度思考模式",
             checked = state.llmSettings.enableExplainThinking,
             onCheckedChange = onToggleExplainThinking
+        )
+    }
+}
+
+/** 替换净化规则入口：规则只作用于阅读展示文本，不改书库原文。 */
+@Composable
+internal fun TextReplaceSection(onOpenRules: () -> Unit) {
+    SectionCard(
+        title = "阅读净化",
+        subtitle = "按规则替换正文与章节标题",
+        icon = Icons.Outlined.FindReplace,
+        iconTint = FunctionalColors.Green
+    ) {
+        SettingsNavigationRow(
+            title = "替换净化规则",
+            subtitle = "正则/纯文本替换、作用范围、导入导出",
+            onClick = onOpenRules
         )
     }
 }
@@ -363,7 +381,7 @@ internal fun TranslationParamsSection(
 }
 
 @Composable
-private fun SectionCard(
+internal fun SectionCard(
     title: String? = null,
     subtitle: String? = null,
     icon: ImageVector? = null,
@@ -435,7 +453,7 @@ private fun ThemeRow(
 }
 
 @Composable
-private fun SettingsNavigationRow(
+internal fun SettingsNavigationRow(
     title: String,
     subtitle: String? = null,
     value: String? = null,
@@ -483,7 +501,7 @@ private fun SettingsNavigationRow(
 }
 
 @Composable
-private fun SettingsSwitchRow(
+internal fun SettingsSwitchRow(
     title: String,
     subtitle: String,
     checked: Boolean,
@@ -510,7 +528,7 @@ private fun SettingsSwitchRow(
 }
 
 @Composable
-private fun SectionDivider() {
+internal fun SectionDivider() {
     HorizontalDivider(
         modifier = Modifier.padding(vertical = 4.dp),
         color = MaterialTheme.colorScheme.outlineVariant

@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.toSize
 import com.vibereading.app.domain.model.Chapter
 import com.vibereading.app.domain.model.ReadingSettings
 import com.vibereading.app.domain.parser.SourceLanguageDetector
+import com.vibereading.app.domain.parser.TextPurifier
 import com.vibereading.app.ui.reader.components.CatalogBottomSheet
 import com.vibereading.app.ui.reader.components.CatalogGroup
 import com.vibereading.app.ui.reader.components.DictPopup
@@ -75,7 +76,9 @@ data class ReaderOverlayModel(
     /** 外部主题强调色：底栏四按钮、中英切换、章节滑块这类交互控件用 */
     val themeAccent: Color,
     /** LLM 配置编辑会话状态（编辑草稿/测试结果），来自 LlmEditController */
-    val llmEdit: LlmEditState
+    val llmEdit: LlmEditState,
+    /** 替换净化规则：标题在页眉/目录也要与正文展示一致 */
+    val purifier: TextPurifier? = null
 )
 
 interface ReaderOverlayActions : LlmSettingsSheetActions {
@@ -92,6 +95,7 @@ interface ReaderOverlayActions : LlmSettingsSheetActions {
     fun dismissSettings()
     fun lookupWord(word: String)
     fun explainWord(word: String, paragraph: String)
+    fun openTextReplaceRules()
     fun dismissDictPopup()
     fun dismissExplainPopup()
 }
@@ -121,7 +125,7 @@ fun BoxScope.ReaderContentOverlays(
         )
     }
     if (model.isPagerMode && model.window.pageCount > 0 && !state.toolbarVisible) {
-        PageInfoOverlays(model.window, state.chapters, state.activeChapterId, model.pagerState, model.layout)
+        PageInfoOverlays(model.window, state.chapters, state.activeChapterId, model.pagerState, model.layout, model.purifier)
     }
     AnimatedVisibility(
         state.toolbarVisible,
@@ -225,11 +229,19 @@ fun ReaderModalOverlays(model: ReaderOverlayModel, actions: ReaderOverlayActions
             CatalogBottomSheet(
                 model.catalogGroups, state.activeChapterId,
                 accentColor = model.accent, isDark = model.isDark,
-                actions::jumpToChapter, actions::dismissCatalog
+                actions::jumpToChapter, actions::dismissCatalog, purifier = model.purifier
             )
         }
         if (state.settingsVisible) {
-            ReaderSettingsSheet(state.readingSettings, model.accent, actions::updateReadingSettings, actions::dismissSettings)
+            ReaderSettingsSheet(
+                state.readingSettings, model.accent, actions::updateReadingSettings, actions::dismissSettings,
+                onOpenTextRules = {
+                    actions.dismissSettings()
+                    actions.openTextReplaceRules()
+                },
+                activeRuleCount = state.replaceRules.count { it.isEnabled },
+                textRulesEnabled = state.replaceRulesEnabled
+            )
         }
         if (state.llmSettingsVisible) {
             val e = model.llmEdit

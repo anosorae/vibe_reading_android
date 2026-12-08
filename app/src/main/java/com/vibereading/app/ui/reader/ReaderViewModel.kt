@@ -20,6 +20,7 @@ import com.vibereading.app.domain.model.LlmProfile
 import com.vibereading.app.domain.model.LlmSettings
 import com.vibereading.app.domain.model.ReadingSettings
 import com.vibereading.app.domain.model.ReadingPosition
+import com.vibereading.app.domain.model.ReplaceRule
 import com.vibereading.app.domain.model.toLlmProfile
 import com.vibereading.app.domain.model.toLlmSettings
 import com.vibereading.app.domain.parser.SourceLanguageDetector
@@ -57,6 +58,10 @@ data class ReaderUiState(
     val settingsVisible: Boolean = false,
     val llmSettingsVisible: Boolean = false,
     val nightMode: Boolean = false,
+    // 替换净化规则（仅展示生效，规则变更会作为排版指纹的一部分触发缓存重建）
+    val replaceRules: List<ReplaceRule> = emptyList(),
+    /** 总开关是否开启；用于阅读器设置面板区分「未配置」与「已停用」。 */
+    val replaceRulesEnabled: Boolean = true,
     val errorMessage: String? = null,
     val dictQueryWord: String? = null, // 非空 = 词典弹窗可见
     val dictEntry: DictEntry? = null,
@@ -189,6 +194,20 @@ class ReaderViewModel(
         viewModelScope.launch {
             settingsRepo.reading.nightMode.collect { night ->
                 _uiState.update { it.copy(nightMode = night) }
+            }
+        }
+        // 替换净化规则：只读地跟随偏好变化，用户对规则的增删改立即反映到阅读展示。
+        // 不在此构造 TextPurifier：它依赖书名，由 ReaderScreen 按需派生并参与排版指纹。
+        viewModelScope.launch {
+            combine(settingsRepo.textRules.enabled, settingsRepo.textRules.rules) { enabled, rules ->
+                enabled to rules
+            }.collect { (enabled, rules) ->
+                _uiState.update {
+                    it.copy(
+                        replaceRulesEnabled = enabled,
+                        replaceRules = if (enabled) rules else emptyList()
+                    )
+                }
             }
         }
         // LLM 设置从 llmProfileRepo 读取（替代原 settingsRepo.llmSettings）

@@ -60,6 +60,7 @@ internal fun AppShell(
     onOpenLogs: () -> Unit,
     onOpenLlmSettings: () -> Unit,
     onOpenTranslationParams: () -> Unit,
+    onOpenTextReplaceRules: () -> Unit,
     onOpenAbout: () -> Unit,
     onExitProfile: () -> Unit,
     coverTransition: @Composable (Long) -> Modifier
@@ -128,6 +129,7 @@ internal fun AppShell(
                     onOpenLogs = onOpenLogs,
                     onOpenLlmSettings = onOpenLlmSettings,
                     onOpenTranslationParams = onOpenTranslationParams,
+                    onOpenTextReplaceRules = onOpenTextReplaceRules,
                     onOpenAbout = onOpenAbout,
                     showTopBar = false,
                     bottomChromePadding = bottomChromePadding

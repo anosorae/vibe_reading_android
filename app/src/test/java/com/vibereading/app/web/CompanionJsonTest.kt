@@ -1,6 +1,10 @@
 package com.vibereading.app.web
 
+import com.vibereading.app.domain.model.Book
+import com.vibereading.app.domain.model.BookShelfItem
 import com.vibereading.app.domain.model.Chapter
+import com.vibereading.app.domain.model.ReplaceRule
+import com.vibereading.app.domain.parser.TextPurifier
 import com.vibereading.app.ui.reader.content.ReadingContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -66,6 +70,46 @@ class CompanionJsonTest {
         assertEquals(400, img.imgW)
         assertEquals(300, img.imgH)
         assertNull(img.src) // 插图段不吐文本
+    }
+
+    @Test
+    fun `purified paragraphs keep original offsets for web progress sync`() {
+        val content = "第一段内容。\n\n第二段内容。"
+        val chapter = Chapter(bookId = 1, title = "章", chapterIndex = 0, content = content)
+        val purifier = TextPurifier(
+            listOf(ReplaceRule(pattern = "第一段", replacement = "净化段")), "任意书"
+        )
+        val mapped = CompanionChapterContent.from(ReadingContent.fromChapter(chapter, purifier))
+
+        assertEquals("净化段内容。", mapped.paragraphs[0].src)
+        assertEquals(content.indexOf("第一段内容。"), mapped.paragraphs[0].start)
+        assertEquals(content.indexOf("第一段内容。") + 6, mapped.paragraphs[0].end)
+    }
+
+    @Test
+    fun `companion chapter and shelf titles use the purifier`() {
+        val purifier = TextPurifier(
+            listOf(
+                ReplaceRule(
+                    pattern = "第",
+                    replacement = "Chapter ",
+                    scopeTitle = true,
+                    scopeContent = false
+                )
+            ),
+            "书"
+        )
+        val chapter = Chapter(bookId = 1, title = "第一章", section = "第一卷", chapterIndex = 0)
+        val mapped = CompanionChapter.from(chapter, purifier)
+        assertEquals("Chapter 一章", mapped.title)
+        // 卷名不是章节标题，保持原样
+        assertEquals("第一卷", mapped.section)
+
+        val item = BookShelfItem(
+            book = Book(title = "书"),
+            lastReadChapterTitle = "第一章"
+        )
+        assertEquals("Chapter 一章", CompanionBook.from(item, purifier).lastReadChapterTitle)
     }
 
     @Test

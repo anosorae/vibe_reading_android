@@ -43,6 +43,7 @@ fun SettingsScreen(
     onOpenLogs: () -> Unit = {},
     onOpenLlmSettings: () -> Unit = {},
     onOpenTranslationParams: () -> Unit = {},
+    onOpenTextReplaceRules: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
     showTopBar: Boolean = true,
     bottomChromePadding: Dp = 0.dp,
@@ -105,6 +106,7 @@ fun SettingsScreen(
                 onToggleThinking = vm::updateThinking,
                 onToggleExplainThinking = vm::updateExplainThinking
             )
+            TextReplaceSection(onOpenRules = onOpenTextReplaceRules)
             WebCompanionSection(
                 running = state.webCompanionRunning,
                 url = state.webCompanionUrl,

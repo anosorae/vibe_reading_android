@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vibereading.app.domain.model.Chapter
 import com.vibereading.app.domain.parser.ChapterTitleRules
+import com.vibereading.app.domain.parser.TextPurifier
 import com.vibereading.app.ui.reader.pagination.PageStyle
 import com.vibereading.app.ui.theme.VibeColors
 import com.vibereading.app.ui.theme.VibeDarkColors
@@ -85,9 +86,13 @@ internal fun chapterLabel(chapters: List<Chapter>, index: Int): String {
 /** 页眉章节文本：标题自带章号（分卷书的卷内编号、英文 Chapter N）时只显示标题，
  *  避免与全局章号前缀拼成「第203章 · 第29章 诞生」式重复；标题无章号时（如「seed」）
  *  前置全局章号「第N章 · 标题」保留位置信息。 */
-internal fun chapterHeaderText(chapters: List<Chapter>, index: Int): String {
+internal fun chapterHeaderText(
+    chapters: List<Chapter>,
+    index: Int,
+    purifier: TextPurifier? = null
+): String {
     if (index !in chapters.indices) return ""
-    val title = chapters[index].title
+    val title = purifier?.purgeTitle(chapters[index].title) ?: chapters[index].title
     val label = chapterLabel(chapters, index)
     return when {
         title == label || title.startsWith(label) -> title

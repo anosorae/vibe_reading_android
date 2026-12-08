@@ -2,6 +2,14 @@ package com.vibereading.app.log
 
 import android.widget.Toast
 
+/** 一条运行日志；[id] 进程内单调递增，作为日志列表的稳定唯一 key。 */
+data class LogEntry(
+    val id: Long,
+    val time: Long,
+    val message: String,
+    val throwable: Throwable?
+)
+
 /**
  * 内存运行日志：最新在前、上限 100 条的环形缓冲。
  *
@@ -14,10 +22,12 @@ object AppLog {
 
     private const val MAX_SIZE = 100
 
-    private val mLogs = arrayListOf<Triple<Long, String, Throwable?>>()
+    private val mLogs = arrayListOf<LogEntry>()
+    private var nextId = 0L
 
-    /** 只读快照，newest-first。 */
-    val logs: List<Triple<Long, String, Throwable?>> get() = mLogs.toList()
+    /** 只读快照，newest-first。与写入共用锁，避免并发写入时取到不一致快照。 */
+    @get:Synchronized
+    val logs: List<LogEntry> get() = mLogs.toList()
 
     fun init(context: android.content.Context) {
         LogContext.init(context)
@@ -41,7 +51,7 @@ object AppLog {
                 if (throwable == null) message else "$message\n${throwable.stackTraceToString()}"
             )
         }
-        mLogs.add(0, Triple(System.currentTimeMillis(), message, throwable))
+        mLogs.add(0, LogEntry(nextId++, System.currentTimeMillis(), message, throwable))
         if (com.vibereading.app.BuildConfig.DEBUG) {
             val caller = Thread.currentThread().stackTrace.elementAtOrNull(3)?.className ?: "AppLog"
             android.util.Log.e(caller, message, throwable)

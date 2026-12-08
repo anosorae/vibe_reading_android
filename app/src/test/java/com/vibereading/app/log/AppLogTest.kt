@@ -34,11 +34,11 @@ class AppLogTest {
 
         val logs = AppLog.logs
         assertEquals(2, logs.size)
-        assertEquals("第二条", logs[0].second)
-        assertEquals(throwable, logs[0].third)
-        assertEquals("第一条", logs[1].second)
-        assertNull(logs[1].third)
-        assertTrue(logs[0].first >= logs[1].first)
+        assertEquals("第二条", logs[0].message)
+        assertEquals(throwable, logs[0].throwable)
+        assertEquals("第一条", logs[1].message)
+        assertNull(logs[1].throwable)
+        assertTrue(logs[0].time >= logs[1].time)
     }
 
     @Test
@@ -48,8 +48,8 @@ class AppLogTest {
         field.set(null, null)
         try {
             AppLog.putNotSave("原始消息", toast = true)
-            assertEquals(listOf("原始消息", "显示日志提示失败"), AppLog.logs.map { it.second })
-            assertTrue(AppLog.logs[1].third is IllegalStateException)
+            assertEquals(listOf("原始消息", "显示日志提示失败"), AppLog.logs.map { it.message })
+            assertTrue(AppLog.logs[1].throwable is IllegalStateException)
         } finally {
             field.set(null, originalContext)
         }
@@ -67,8 +67,18 @@ class AppLogTest {
 
         val logs = AppLog.logs
         assertEquals(100, logs.size)
-        assertEquals("msg104", logs.first().second)
-        assertEquals("msg5", logs.last().second)
+        assertEquals("msg104", logs.first().message)
+        assertEquals("msg5", logs.last().message)
+    }
+
+    @Test
+    fun `each entry has a unique id even for identical messages in the same millisecond`() {
+        repeat(105) { AppLog.putNotSave("同一条消息") }
+
+        val logs = AppLog.logs
+        assertEquals(100, logs.size)
+        // 日志以「时间戳 + 消息 hashCode」为 key 时会在此撞键，触发 LazyColumn 崩溃
+        assertEquals(logs.size, logs.map { it.id }.toSet().size)
     }
 
     @Test

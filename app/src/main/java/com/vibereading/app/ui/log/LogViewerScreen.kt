@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vibereading.app.log.AppLog
 import com.vibereading.app.log.CrashLogFiles
+import com.vibereading.app.log.LogEntry
 import com.vibereading.app.log.LogUtils
 import com.vibereading.app.ui.components.DetailPageHeader
 import com.vibereading.app.ui.theme.LocalStableSystemBarInsets
@@ -161,7 +162,7 @@ fun LogViewerScreen(onBack: () -> Unit) {
 
 @Composable
 private fun RunLogList(
-    logs: List<Triple<Long, String, Throwable?>>,
+    logs: List<LogEntry>,
     onRefresh: () -> Unit
 ) {
     if (logs.isEmpty()) {
@@ -191,8 +192,8 @@ private fun RunLogList(
                 TextButton(onClick = onRefresh) { Text("刷新", fontSize = 12.sp) }
             }
         }
-        items(logs, key = { it.first.toString() + it.second.hashCode() }) { (time, msg, throwable) ->
-            RunLogItem(time, msg, throwable != null)
+        items(logs, key = { it.id }) { entry ->
+            RunLogItem(entry.time, entry.message, entry.throwable != null)
         }
     }
 }

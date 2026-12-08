@@ -1,0 +1,262 @@
+package com.vibereading.app.ui.settings
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FindReplace
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.vibereading.app.domain.model.ReplaceRule
+import com.vibereading.app.domain.parser.TextPurifierPreview
+import com.vibereading.app.ui.theme.FunctionalColors
+
+private const val SAMPLE_CONTENT = "这里是替换净化的示例文本，请收藏本站获得最新章节。"
+private const val SAMPLE_TITLE = "第一章 示例标题"
+
+/** 规则编辑器：字段对齐 Legado ReplaceEditActivity 的核心项，并加正文/标题即时预览。 */
+@Composable
+internal fun TextReplaceRuleEditor(
+    draft: ReplaceRule,
+    isNew: Boolean,
+    isSaving: Boolean,
+    error: String?,
+    onUpdate: ((ReplaceRule) -> ReplaceRule) -> Unit,
+    onSave: () -> Unit,
+    onCancel: () -> Unit,
+    preview: (ReplaceRule, String, String) -> TextPurifierPreview
+) {
+    var sampleContent by remember { mutableStateOf(SAMPLE_CONTENT) }
+    var sampleTitle by remember { mutableStateOf(SAMPLE_TITLE) }
+    val previewResult = remember(draft, sampleContent, sampleTitle) {
+        preview(draft, sampleContent, sampleTitle)
+    }
+
+    SectionCard(
+        title = if (isNew) "新建规则" else "编辑规则",
+        subtitle = "规则只作用于展示文本，不改写书籍原文",
+        icon = Icons.Outlined.FindReplace,
+        iconTint = FunctionalColors.Green
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedTextField(
+                value = draft.name,
+                onValueChange = { value -> onUpdate { it.copy(name = value) } },
+                label = { Text("规则名称（可选）") },
+                placeholder = { Text("例如：去广告") },
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                singleLine = true
+            )
+
+            OutlinedTextField(
+                value = draft.pattern,
+                onValueChange = { value -> onUpdate { it.copy(pattern = value) } },
+                label = {
+                    Text(if (draft.isRegex) "替换内容（正则表达式）" else "替换内容（纯文本）")
+                },
+                placeholder = {
+                    Text(if (draft.isRegex) "例如：请收藏本站|最新章节" else "例如：请收藏本站")
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                minLines = 2,
+                isError = error != null,
+                supportingText = if (error != null) {
+                    { Text(error) }
+                } else {
+                    null
+                }
+            )
+
+            OutlinedTextField(
+                value = draft.replacement,
+                onValueChange = { value -> onUpdate { it.copy(replacement = value) } },
+                label = { Text("替换为") },
+                placeholder = { Text("留空表示删除匹配内容；正则可用 $1 引用分组") },
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                minLines = 2
+            )
+
+            SettingsSwitchRow(
+                title = "使用正则",
+                subtitle = "关闭后按字面文本匹配；开启时支持 \$1 等分组引用",
+                checked = draft.isRegex,
+                onCheckedChange = { value -> onUpdate { it.copy(isRegex = value) } }
+            )
+
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 2.dp),
+                color = MaterialTheme.colorScheme.outlineVariant
+            )
+
+            OutlinedTextField(
+                value = draft.scope.orEmpty(),
+                onValueChange = { value -> onUpdate { it.copy(scope = value.ifBlank { null }) } },
+                label = { Text("作用范围（书名子串）") },
+                placeholder = { Text("留空 = 全部书籍；多个用逗号或分号分隔") },
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                singleLine = true,
+                supportingText = { Text("书名包含任一子串时应用此规则") }
+            )
+
+            OutlinedTextField(
+                value = draft.excludeScope.orEmpty(),
+                onValueChange = { value -> onUpdate { it.copy(excludeScope = value.ifBlank { null }) } },
+                label = { Text("排除范围（书名子串）") },
+                placeholder = { Text("可选；命中任一子串的书不应用此规则") },
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                singleLine = true
+            )
+
+            SettingsSwitchRow(
+                title = "作用于正文",
+                subtitle = "替换原文与译文的展示文本",
+                checked = draft.scopeContent,
+                onCheckedChange = { value -> onUpdate { it.copy(scopeContent = value) } }
+            )
+            SettingsSwitchRow(
+                title = "作用于标题",
+                subtitle = "替换章节标题、页眉与目录中的章名",
+                checked = draft.scopeTitle,
+                onCheckedChange = { value -> onUpdate { it.copy(scopeTitle = value) } }
+            )
+            SettingsSwitchRow(
+                title = "启用此规则",
+                subtitle = "停用后保留规则，但不参与替换",
+                checked = draft.isEnabled,
+                onCheckedChange = { value -> onUpdate { it.copy(isEnabled = value) } }
+            )
+        }
+    }
+
+    SectionCard(
+        title = "即时预览",
+        subtitle = "只预览当前草稿规则；作用范围不影响预览",
+        icon = Icons.Outlined.Visibility,
+        iconTint = MaterialTheme.colorScheme.primary
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedTextField(
+                value = sampleContent,
+                onValueChange = { sampleContent = it },
+                label = { Text("示例正文") },
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                minLines = 3
+            )
+            PreviewBlock(
+                label = if (draft.scopeContent) "正文预览" else "正文预览（此规则未作用于正文）",
+                text = previewResult.content
+            )
+
+            OutlinedTextField(
+                value = sampleTitle,
+                onValueChange = { sampleTitle = it },
+                label = { Text("示例标题") },
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                singleLine = true
+            )
+            PreviewBlock(
+                label = if (draft.scopeTitle) "标题预览" else "标题预览（此规则未作用于标题）",
+                text = previewResult.title
+            )
+
+            if (!previewResult.valid) {
+                Text(
+                    "规则语法有误，预览保持原文；请修正替换内容后再保存。",
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+        }
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Button(
+            onClick = onSave,
+            enabled = !isSaving,
+            modifier = Modifier.weight(1f),
+            shape = MaterialTheme.shapes.medium
+        ) {
+            if (isSaving) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp
+                )
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(if (isSaving) "保存中…" else "保存")
+        }
+        OutlinedButton(
+            onClick = onCancel,
+            enabled = !isSaving,
+            modifier = Modifier.weight(1f),
+            shape = MaterialTheme.shapes.medium
+        ) {
+            Text("取消")
+        }
+    }
+}
+
+@Composable
+private fun PreviewBlock(label: String, text: String) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Text(
+                label,
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text.ifEmpty { "（空）" },
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Normal
+            )
+        }
+    }
+}

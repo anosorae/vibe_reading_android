@@ -3,11 +3,14 @@ package com.vibereading.app.web
 import com.vibereading.app.data.repository.BookRepository
 import com.vibereading.app.data.repository.ChapterRepository
 import com.vibereading.app.data.repository.LlmProfileRepository
+import com.vibereading.app.data.repository.SettingsRepository
 import com.vibereading.app.domain.model.Book
 import com.vibereading.app.domain.model.BookShelfItem
 import com.vibereading.app.domain.model.Chapter
 import com.vibereading.app.domain.model.ReadingPosition
+import com.vibereading.app.domain.model.ReplaceRule
 import com.vibereading.app.domain.parser.SourceLanguageDetector
+import com.vibereading.app.domain.parser.TextPurifier
 import com.vibereading.app.ui.reader.TranslationCoordinator
 import com.vibereading.app.ui.reader.TranslationLaunchResult
 import com.vibereading.app.ui.reader.TranslationTaskKey
@@ -25,15 +28,20 @@ class CompanionApi(
     private val bookRepo: BookRepository,
     private val chapterRepo: ChapterRepository,
     private val llmProfileRepo: LlmProfileRepository,
-    private val coordinatorProvider: () -> TranslationCoordinator
+    private val coordinatorProvider: () -> TranslationCoordinator,
+    private val settingsRepo: SettingsRepository? = null
 ) {
 
     // ── 书架 ──
 
-    suspend fun books(): List<CompanionBook> =
-        bookRepo.getShelfItems().first()
+    suspend fun books(): List<CompanionBook> {
+        val rules = activeRules()
+        return bookRepo.getShelfItems().first()
             .sortedByDescending { it.book.lastReadAt }
-            .map { CompanionBook.from(it) }
+            .map { item ->
+                CompanionBook.from(item, purifierFor(rules, item.book.title))
+            }
+    }
 
     suspend fun book(bookId: Long): Book? = bookRepo.getBookByIdOnce(bookId)
 
@@ -41,6 +49,7 @@ class CompanionApi(
 
     suspend fun chapterList(bookId: Long): CompanionChapterList? {
         val book = bookRepo.getBookByIdOnce(bookId) ?: return null
+        val purifier = purifierFor(activeRules(), book.title)
         val chapters = chapterRepo.getChaptersByBookList(bookId)
         val lastReadChapter = chapters.find { it.id == book.lastReadChapterId }
         return CompanionChapterList(
@@ -50,9 +59,11 @@ class CompanionApi(
                     translatedCount = chapters.count { it.status == Chapter.STATUS_DONE },
                     lastReadChapterTitle = lastReadChapter?.title,
                     progress = BookShelfItem.progressOf(book.totalChapters, lastReadChapter?.chapterIndex)
-                )
+                ),
+                purifier
             ),
-            chapters = chapters.sortedBy { it.chapterIndex }.map { CompanionChapter.from(it) }
+            chapters = chapters.sortedBy { it.chapterIndex }
+                .map { CompanionChapter.from(it, purifier) }
         )
     }
 
@@ -60,11 +71,26 @@ class CompanionApi(
 
     suspend fun chapterContent(bookId: Long, chapterId: Long): CompanionChapterContent? {
         val chapter = chapterRepo.getChapterById(bookId, chapterId) ?: return null
-        return CompanionChapterContent.from(ReadingContent.fromChapter(chapter))
+        // 伴读与 App 共用同一组规则；scope 按书名匹配，展示文本净化但 start/end 仍是原文坐标。
+        val purifier = purifierFor(activeRules(), bookRepo.getBookByIdOnce(bookId)?.title.orEmpty())
+        return CompanionChapterContent.from(ReadingContent.fromChapter(chapter, purifier))
     }
 
-    suspend fun chapterStatus(bookId: Long, chapterId: Long): CompanionChapter? =
-        chapterRepo.getChapterById(bookId, chapterId)?.let { CompanionChapter.from(it) }
+    suspend fun chapterStatus(bookId: Long, chapterId: Long): CompanionChapter? {
+        val chapter = chapterRepo.getChapterById(bookId, chapterId) ?: return null
+        val purifier = purifierFor(activeRules(), bookRepo.getBookByIdOnce(bookId)?.title.orEmpty())
+        return CompanionChapter.from(chapter, purifier)
+    }
+
+    /** 总开关关闭或未配置时返回 null；规则集只读一次供同一请求内多本书复用。 */
+    private suspend fun activeRules(): List<ReplaceRule>? {
+        val settings = settingsRepo ?: return null
+        if (!settings.textRules.enabled.first()) return null
+        return settings.textRules.rules.first().takeIf { it.isNotEmpty() }
+    }
+
+    private fun purifierFor(rules: List<ReplaceRule>?, bookTitle: String): TextPurifier? =
+        rules?.let { TextPurifier(it, bookTitle) }
 
     // ── 进度（伴读进度共享：后写覆盖，ADR-005） ──
 

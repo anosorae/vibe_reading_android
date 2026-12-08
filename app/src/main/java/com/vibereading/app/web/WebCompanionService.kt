@@ -132,11 +132,13 @@ class WebCompanionService : Service() {
     private fun startServer(token: String): Boolean {
         if (server != null) return true
         val app = applicationContext as VibeReadingApp
+        val settings = SettingsRepository(app)
         val api = CompanionApi(
             bookRepo = BookRepository(app.database.bookDao()),
             chapterRepo = ChapterRepository(app.database.chapterDao()),
-            llmProfileRepo = LlmProfileRepository(app.database.llmProfileDao(), SettingsRepository(app)),
-            coordinatorProvider = { TranslationCoordinatorProvider.get(app) }
+            llmProfileRepo = LlmProfileRepository(app.database.llmProfileDao(), settings),
+            coordinatorProvider = { TranslationCoordinatorProvider.get(app) },
+            settingsRepo = settings
         )
         return try {
             val s = CompanionServer(DEFAULT_PORT, token, api, assets)

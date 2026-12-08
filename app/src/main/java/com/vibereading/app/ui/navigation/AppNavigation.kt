@@ -34,6 +34,8 @@ import com.vibereading.app.ui.settings.AboutScreen
 import com.vibereading.app.ui.settings.LlmSettingsDetailScreen
 import com.vibereading.app.ui.settings.SettingsScreen
 import com.vibereading.app.ui.settings.SettingsViewModel
+import com.vibereading.app.ui.settings.TextReplaceRulesScreen
+import com.vibereading.app.ui.settings.TextRuleViewModel
 import com.vibereading.app.ui.settings.TranslationParamsDetailScreen
 import com.vibereading.app.ui.stats.StatisticsViewModel
 import com.vibereading.app.web.WebCompanionService
@@ -46,6 +48,7 @@ object Routes {
     const val SETTINGS = "settings"
     const val LLM_SETTINGS = "settings/llm"
     const val TRANSLATION_PARAMS = "settings/translation-params"
+    const val TEXT_REPLACE_RULES = "settings/text-replace-rules"
     const val ABOUT = "settings/about"
     const val LOGS = "logs"
     fun reader(bookId: Long) = "reader/$bookId"
@@ -144,6 +147,7 @@ fun AppNavigation() {
                     onOpenLogs = { navController.navigate(Routes.LOGS) { launchSingleTop = true } },
                     onOpenLlmSettings = { navController.navigate(Routes.LLM_SETTINGS) { launchSingleTop = true } },
                     onOpenTranslationParams = { navController.navigate(Routes.TRANSLATION_PARAMS) { launchSingleTop = true } },
+                    onOpenTextReplaceRules = { navController.navigate(Routes.TEXT_REPLACE_RULES) { launchSingleTop = true } },
                     onOpenAbout = { navController.navigate(Routes.ABOUT) { launchSingleTop = true } },
                     onExitProfile = {},
                     coverTransition = { bookId ->
@@ -177,7 +181,13 @@ fun AppNavigation() {
                 Box(Modifier.fillMaxSize().then(
                     with(bookTransitionScope) { bookContainerBounds(bookId, this@composable, isCover = false) }
                 )) {
-                    ReaderScreen(vm = vm, onBack = { navController.popBackStack() })
+                    ReaderScreen(
+                        vm = vm,
+                        onBack = { navController.popBackStack() },
+                        onOpenTextReplaceRules = {
+                            navController.navigate(Routes.TEXT_REPLACE_RULES) { launchSingleTop = true }
+                        }
+                    )
                 }
             }
 
@@ -193,6 +203,7 @@ fun AppNavigation() {
                     onOpenLogs = { navController.navigate(Routes.LOGS) { launchSingleTop = true } },
                     onOpenLlmSettings = { navController.navigate(Routes.LLM_SETTINGS) { launchSingleTop = true } },
                     onOpenTranslationParams = { navController.navigate(Routes.TRANSLATION_PARAMS) { launchSingleTop = true } },
+                    onOpenTextReplaceRules = { navController.navigate(Routes.TEXT_REPLACE_RULES) { launchSingleTop = true } },
                     onOpenAbout = { navController.navigate(Routes.ABOUT) { launchSingleTop = true } }
                 )
             }
@@ -213,6 +224,13 @@ fun AppNavigation() {
                     )
                 )
                 TranslationParamsDetailScreen(vm = vm, onBack = { navController.popBackStack() })
+            }
+
+            composable(Routes.TEXT_REPLACE_RULES) {
+                val vm: TextRuleViewModel = viewModel(
+                    factory = TextRuleViewModel.Factory(settingsRepo.textRules)
+                )
+                TextReplaceRulesScreen(vm = vm, onBack = { navController.popBackStack() })
             }
 
             composable(Routes.ABOUT) {

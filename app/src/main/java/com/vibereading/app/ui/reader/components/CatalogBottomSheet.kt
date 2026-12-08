@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.vibereading.app.domain.model.Chapter
+import com.vibereading.app.domain.parser.TextPurifier
 import com.vibereading.app.ui.reader.ReaderChromeColors
 import com.vibereading.app.ui.reader.chapterStatusColor
 import com.vibereading.app.ui.reader.readerChromeColors
@@ -38,7 +39,8 @@ fun CatalogBottomSheet(
     accentColor: Color,
     isDark: Boolean,
     onChapterClick: (Long) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    purifier: TextPurifier? = null
 ) {
     // 目录抽屉属于阅读器视觉世界：配色取阅读器固定 chrome 色板（跟阅读背景深浅走），
     // 不随全局主题 accent 变化
@@ -126,6 +128,7 @@ fun CatalogBottomSheet(
                                     accentColor = accentColor,
                                     chrome = chrome,
                                     isDark = isDark,
+                                    purifier = purifier,
                                     onClick = {
                                         onChapterClick(chapter.id)
                                         onDismiss()
@@ -142,6 +145,7 @@ fun CatalogBottomSheet(
                                 accentColor = accentColor,
                                 chrome = chrome,
                                 isDark = isDark,
+                                purifier = purifier,
                                 onClick = {
                                     onChapterClick(chapter.id)
                                     onDismiss()
@@ -205,6 +209,7 @@ private fun ChapterItem(
     accentColor: Color,
     chrome: ReaderChromeColors,
     isDark: Boolean,
+    purifier: TextPurifier?,
     onClick: () -> Unit
 ) {
     // 目录抽屉属于阅读器视觉世界：状态色按**阅读背景深浅**取（不是全局主题深浅），
@@ -234,7 +239,7 @@ private fun ChapterItem(
         )
         Spacer(Modifier.width(12.dp))
         Text(
-            chapter.title,
+            purifier?.purgeTitle(chapter.title) ?: chapter.title,
             style = MaterialTheme.typography.bodyMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

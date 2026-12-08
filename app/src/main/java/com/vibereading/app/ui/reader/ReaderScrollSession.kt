@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import com.vibereading.app.domain.parser.TextPurifier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -39,6 +40,8 @@ fun rememberReaderScrollSession(
     isPagerMode: Boolean,
     state: ReaderUiState,
     titleMode: Int,
+    purifier: TextPurifier?,
+    ruleFingerprint: String,
     updateProgress: (Long, Int) -> Unit
 ): ReaderScrollSession {
     // 滚动位置同样以 DB 的 chapterId+offset 为唯一事实源（见 readerProcessGeneration 注释），
@@ -46,12 +49,12 @@ fun rememberReaderScrollSession(
     val listState = androidx.compose.runtime.key(readerProcessGeneration) { rememberLazyListState() }
     val session = remember(listState) { ReaderScrollSession(listState) }
 
-    LaunchedEffect(titleMode) {
+    LaunchedEffect(titleMode, ruleFingerprint) {
         session.chunks = emptyList()
     }
-    LaunchedEffect(!isPagerMode, state.chapters, titleMode) {
+    LaunchedEffect(!isPagerMode, state.chapters, titleMode, ruleFingerprint) {
         if (!isPagerMode && state.chapters.isNotEmpty()) {
-            val updated = withContext(Dispatchers.Default) { buildScrollChunks(state.chapters, titleMode) }
+            val updated = withContext(Dispatchers.Default) { buildScrollChunks(state.chapters, titleMode, purifier) }
             if (updated != session.chunks) {
                 session.suppressTracking = true
                 session.chunks = updated

@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.vibereading.app.domain.model.Chapter
 import com.vibereading.app.domain.model.ReadingSettings
+import com.vibereading.app.domain.parser.TextPurifier
 import com.vibereading.app.ui.reader.components.ReadingChapterTitle
 import com.vibereading.app.ui.reader.components.ReadingIllustrationBlock
 import com.vibereading.app.ui.reader.components.ReadingParagraphItem
@@ -44,10 +45,11 @@ sealed interface ScrollItem {
 
 fun buildScrollChunks(
     chapters: List<Chapter>,
-    titleMode: Int
+    titleMode: Int,
+    purifier: TextPurifier? = null
 ): List<ScrollItem> = buildList {
     chapters.forEach { chapter ->
-        val content = ReadingContent.fromChapter(chapter)
+        val content = ReadingContent.fromChapter(chapter, purifier)
         if (titleMode != ReadingSettings.TITLE_MODE_HIDDEN) {
             add(ScrollItem.Title(content.chapterId, content.section, content.title, content.status, content.errorMessage))
         }

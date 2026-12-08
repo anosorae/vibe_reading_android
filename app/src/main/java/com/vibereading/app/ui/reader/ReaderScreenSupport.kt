@@ -101,12 +101,17 @@ internal class ReaderScreenActions(private val vm: ReaderViewModel) :
     private var page: (Int) -> Unit = {}
     private var jump: (Long) -> Unit = {}
     private var jumpDelta: (Int) -> Unit = {}
+    private var openRules: () -> Unit = {}
 
-    fun update(leaveReader: () -> Unit, goPage: (Int) -> Unit, jumpTo: (Long) -> Unit, jumpBy: (Int) -> Unit) {
+    fun update(
+        leaveReader: () -> Unit, goPage: (Int) -> Unit, jumpTo: (Long) -> Unit,
+        jumpBy: (Int) -> Unit, openTextRules: () -> Unit
+    ) {
         leave = leaveReader
         page = goPage
         jump = jumpTo
         jumpDelta = jumpBy
+        openRules = openTextRules
     }
 
     override fun goPage(page: Int) = this.page(page)
@@ -126,6 +131,7 @@ internal class ReaderScreenActions(private val vm: ReaderViewModel) :
     override fun dismissSettings() = vm.dismissSettings()
     override fun lookupWord(word: String) = vm.lookupDictWord(word)
     override fun explainWord(word: String, paragraph: String) = vm.explainWord(word, paragraph)
+    override fun openTextReplaceRules() = openRules()
     override fun dismissDictPopup() = vm.dismissDictPopup()
     override fun dismissExplainPopup() = vm.dismissExplainPopup()
     override fun updateApiKey(value: String) = vm.updateEditApiKey(value)

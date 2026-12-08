@@ -21,6 +21,8 @@
 | **插图链接 (Image Link)** | 插图在章节原文中的唯一文本表示：类 markdown 图片链接，携带包内资源键和导入期解码的像素尺寸；分页、渲染、全屏预览均由它派生，不存在独立的图片尺寸数据源 | 独立图片表、运行时探测 |
 | **书籍封面 (Book Cover)** | 书架展示的封面图：来自 EPUB 内置封面或用户上传的本地图片（用户上传优先）；TXT 或封面缺失时回退程序化渐变占位。用户上传的封面可移除，EPUB 有内置封面备份时可恢复原封面 | 格式徽标（已否决） |
 | **统一章节内容 (Reading Content)** | 分页和滚动共同消费的章节标题、卷名、原文段落、译文和原文范围结构；由 `ReadingContent` 表示 | 分叉渲染数据 |
+| **替换净化规则 (Replace Rule)** | 用户可编辑的「替换内容→替换为」规则（正则/纯文本、书名作用范围、作用标题/正文、启用与顺序），从 Legado 移植核心字段；全局存于 DataStore JSON，在阅读展示时按序链式作用于展示文本 | 导入时永久改写原文（已否决） |
+| **展示文本净化 (Display-time Purification)** | `TextPurifier` 在 `ReadingContent.fromChapter()` 解析出原文范围后只改 `sourceText`/`translatedText` 副本；`chapter.content`、`[N]` 译文配对、阅读进度 offset 与 LLM 翻译输入全部保持原样；插图段豁免 | 改写书库原文、翻译输入净化（均不做） |
 | **统一阅读项 (Reading Item)** | 章节标题项或带原文范围的段落项；滚动列表按项定位，分页器按项排版为页 | 整章嵌套内容 |
 | **阅读模式 (Reading Mode)** | `zh`（中文侧正文）或 `en`（英文侧正文，段尾中文气泡）；默认=书籍原文语言，按书持久化 | 书籍原文语言 |
 | **翻页类型 (Page Flip Mode)** | `scroll` 上下连续滚动、`pager` 平移、`cover` 覆盖、`no_anim` 无动画、`simulation` 仿真卷页 | — |
@@ -81,6 +83,7 @@
 | 概念 | 单一数据源 |
 |---|---|
 | 阅读位置 | `ReadingPosition` + `Book.lastReadChapterId/lastReadOffset` |
+| 替换净化规则 | `TextPurifier`（规则集→展示文本的唯一净化入口）+ `TextRulePrefsStore`（DataStore JSON）+ `ReplaceRule`；`ReadingContent.fromChapter(chapter, purifier)` 是三个展示面的唯一接入点 |
 | 原文和翻译段落范围 | `ReadingContentParser`、UI 层 `ReadingContent.fromChapter()`；TXT 导入复用解析器规范化段落，已存章节保持既有口径以保护 `[N]` 对应关系 |
 | 章节标题编号 | `ChapterTitleRules`；TXT 标题与页眉共用中文/阿拉伯数字、章节单位与包裹括号口径，页眉不重复前置已有章号 |
 | 统一章节标题和正文视觉 | `ReadingContentRenderer`、`PageStyle`、`ReaderMetrics` |
@@ -107,6 +110,7 @@
 
 - **TXT 段落规范化**：空白行与段首缩进（全角空格、制表符或至少两个半角空格）表示新段，未缩进的续行仍保留在段内；两种分段信号都没有时逐行分段，首尾空行不改变判定。导入后用双换行保存段落，手工段首缩进由阅读样式统一替代，避免重复缩进。旧导入中已被去掉的缩进和丢失的章节边界不会自动重建。
 
+- **替换净化只改展示文本**：规则按 `order` 链式作用于 `ReadingContent` 的段落/译文/标题展示副本，不改写 `Chapter.content`，因此阅读进度的原文 offset、`[N]` 译文配对与 LLM 翻译输入都不受影响；插图段（整段 `vrimg://` 链接）豁免。规则变更作为排版指纹的一部分触发滚动与分页缓存重建，并按 `chapterId + offset` 恢复当前视觉页。导入兼容 Legado 导出的裸规则数组（缺失字段按 Legado 默认值补齐），按 `serialNumber` 排序后重排为 1..N；导入会替换现有规则，App 侧会先确认。不移植 Legado 的 `@js` 脚本、超时自动禁用重启与「替换后文本即进度坐标系」的口径。
 - **进度只保存章节 + 原文 offset**：页码会随字体、字号、边距、屏幕、翻译内容和排版模式变化，不能作为持久化数据。切换五种翻页类型、中文/英文模式或阅读样式后，必须按同一 `ReadingPosition` 重新定位。
 - **原文语言与显示模式分离**：`Book.sourceLanguage`（`zh`/`en`）是书的不变属性，决定翻译方向与段落插槽（原文侧/译文侧 → 英文侧/中文侧）；`languageMode` 只是显示模式，默认=原文语言，切换按书持久化。改变原文语言是破坏性操作：清空本书全部章节译文并重置 PENDING，显示模式重置为新原文语言，确认框明示后果。
 - **原文语言判定**：导入时最多取前 12 章、每章抽前 20 段（剔除 URL 与纯分隔线），跳过语言字符不足 30 的章节（空章/纯插图章/短章），全书聚合计数后 CJK 占「CJK + 拉丁字母」比例 ≥50% 判 `zh`、否则 `en`（平局归中文）；TXT/EPUB 同路径。前置英文版权页/目录/下载站头部不再单独定案，后续中文正文参与判定。日韩等非中英书不支持，按占比归入中文分支并接受方向误判。误判在书架长按菜单修正。

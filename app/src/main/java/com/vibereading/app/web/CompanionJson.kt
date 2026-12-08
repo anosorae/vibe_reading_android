@@ -3,6 +3,7 @@ package com.vibereading.app.web
 import com.vibereading.app.domain.model.Book
 import com.vibereading.app.domain.model.BookShelfItem
 import com.vibereading.app.domain.model.Chapter
+import com.vibereading.app.domain.parser.TextPurifier
 import com.vibereading.app.ui.reader.content.ReadingContent
 import com.vibereading.app.ui.reader.content.ReadingParagraph
 
@@ -30,7 +31,7 @@ data class CompanionBook(
     val progress: Float
 ) {
     companion object {
-        fun from(item: BookShelfItem) = CompanionBook(
+        fun from(item: BookShelfItem, purifier: TextPurifier? = null) = CompanionBook(
             id = item.book.id,
             title = item.book.title,
             totalChapters = item.book.totalChapters,
@@ -38,7 +39,8 @@ data class CompanionBook(
             lastReadChapterId = item.book.lastReadChapterId,
             lastReadOffset = item.book.lastReadOffset,
             lastReadAt = item.book.lastReadAt,
-            lastReadChapterTitle = item.lastReadChapterTitle,
+            lastReadChapterTitle = item.lastReadChapterTitle
+                ?.let { purifier?.purgeTitle(it) ?: it },
             languageMode = item.book.languageMode,
             sourceLanguage = item.book.sourceLanguage,
             format = item.book.format,
@@ -58,9 +60,12 @@ data class CompanionChapter(
     val errorMessage: String?
 ) {
     companion object {
-        fun from(chapter: Chapter) = CompanionChapter(
-            id = chapter.id, title = chapter.title, section = chapter.section,
-            chapterIndex = chapter.chapterIndex, status = chapter.status,
+        fun from(chapter: Chapter, purifier: TextPurifier? = null) = CompanionChapter(
+            id = chapter.id,
+            title = purifier?.purgeTitle(chapter.title) ?: chapter.title,
+            section = chapter.section,
+            chapterIndex = chapter.chapterIndex,
+            status = chapter.status,
             errorMessage = chapter.errorMessage
         )
     }

@@ -150,8 +150,8 @@ class BookshelfViewModel(
 
         val title = fileName.removeSuffix(".txt").removeSuffix(".TXT")
             .ifBlank { "未知书名" }
-        // 跳过空首章取首个有足够文本的章节判定（ADR-003）
-        val sourceLanguage = SourceLanguageDetector.detectFirstNonBlank(chapterDicts.map { it.content })
+        // 按章过滤空/短章后全书聚合判定（ADR-003）：前置下载站头部不能带偏中文正文
+        val sourceLanguage = SourceLanguageDetector.detectBook(chapterDicts.map { it.content })
 
         val bookId = bookRepo.insert(
             Book(
@@ -179,8 +179,8 @@ class BookshelfViewModel(
 
         val title = parsed.meta.title?.takeIf { it.isNotBlank() }
             ?: fileName.removeSuffix(".epub").ifBlank { "未知书名" }
-        // 跳过「卷首」等空/纯封面章节取首个有足够文本的章节判定（ADR-003）
-        val sourceLanguage = SourceLanguageDetector.detectFirstNonBlank(
+        // 按章过滤空/纯封面章节后全书聚合判定（ADR-003）
+        val sourceLanguage = SourceLanguageDetector.detectBook(
             EpubParser.chapterTextsForDetection(parsed)
         )
 

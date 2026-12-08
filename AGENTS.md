@@ -120,7 +120,7 @@ VibeReading 是一个双语 TXT/EPUB 阅读器：导入书籍后，逐章调用 
 
 - 替换净化只作用于展示文本：`TextPurifier` 在 `ReadingContent.fromChapter()` 解析出原文范围之后替换 `sourceText`/`translatedText`/章节标题的**副本**，绝不改 `Chapter.content`、`[N]` 译文配对、进度 offset 或翻译 prompt；插图段（`IllustrationLink`）整段豁免。规则存 DataStore JSON（`TextRulePrefsStore`），不升 Room 版本；导入兼容 Legado 裸规则数组（可空 DTO 补默认值、ID 去重、`order` 重排为 1..N），导入替换现有规则前 UI 会确认；规则变更指纹必须进入 `ReaderScreen.paginationFingerprint` 与 `rememberReaderScrollSession` 的 key，重建后按 `chapterId + offset` 恢复视觉页。入口在全局设置页与阅读器设置面板；不移植 Legado 的 `@js`/Rhino、超时重启与分组管理。
 - 章节状态只能使用 `Chapter.STATUS_*` 常量：`PENDING=0`、`IN_PROGRESS=1`、`DONE=2`、`FAILED=-1`、`TOO_LONG=3`，禁止魔法数字。
-- 原文语言与显示模式分离（ADR-003）：`Book.sourceLanguage`（`zh`/`en`）是书的不变属性，决定翻译方向与段落插槽；`languageMode` 只是显示模式（默认=原文语言，按书持久化）。导入时按章节顺序取首个「抽样量 ≥60 字符」的章节判定（跳过「卷首」等空章节，`SourceLanguageDetector.detectFirstNonBlank`）；书架长按菜单「本书原文语言」可修正，修正会清空全部章节译文并重置显示模式。渲染的「中文侧/英文侧」由 `ReadingParagraph.chineseSide/englishSide` 插槽决定，offset 恒指原文范围。
+- 原文语言与显示模式分离（ADR-003）：`Book.sourceLanguage`（`zh`/`en`）是书的不变属性，决定翻译方向与段落插槽；`languageMode` 只是显示模式（默认=原文语言，按书持久化）。导入时最多取前 12 章、每章抽前 20 段，剔除 URL/分隔线，跳过语言字符不足 30 的章，全书聚合 CJK 与拉丁字母计数、CJK 占比 ≥50% 判中文（`SourceLanguageDetector.detectBook`，前置版权页/下载站头部不再一锤定音）；书架长按菜单「本书原文语言」可修正，修正会清空全部章节译文并重置显示模式。渲染的「中文侧/英文侧」由 `ReadingParagraph.chineseSide/englishSide` 插槽决定，offset 恒指原文范围。
 - 翻译方向随原文语言：`translateStream` 带 `sourceLanguage` 参数，`SYSTEM_PROMPT`/`buildUserPrompt` 按方向生成（中文→英文 / 英文→中文），`[N]` 契约与 `parseBilingualParagraphs` 不变；英文原版书两种显示模式都翻译当前章，开启「提前翻译下一章」档案开关后可在当前章任务仍运行时并行预译下一章，中文书保持仅 en 模式翻译。译文未就绪时 en 模式按单语排版（无气泡），zh 模式回退原文。
 - 双语译文必须保留 `[1] [2] ...` 标记，并与原文段落一一对应。无效标记不能静默绑定到其他段落；修改 prompt/解析器时必须更新 offset 对齐测试。
 - `ReadingPosition.offset` 是非负 UTF-16 code-unit 偏移，使用半开区间语义；offset 超过章节长度时按当前章节内容长度规范化。
@@ -161,4 +161,5 @@ VibeReading 是一个双语 TXT/EPUB 阅读器：导入书籍后，逐章调用 
 - 文案和术语必须与 `CONTEXT.md` 一致；新增概念先更新术语表。
 - `ReadingSettings` 使用 `FLIP_*` 字符串常量和 `TITLE_MODE_*` 整数常量；`LlmSettings`（同文件）默认 API base 为 DeepSeek、模型 `deepseek-v4-flash`，API key 与配置档案存于 `llm_profiles` 表（DataStore 旧值由 `AppNavigation` 启动时 `ensureDefaultProfile()` 一次性迁移），思考模式文案使用通用模型措辞。`nightMode` 不属于 `ReadingSettings`，而是独立存于 `SettingsRepository`（DataStore key）并映射到 `ReaderUiState.nightMode`。
 - 单元测试断言结构化结果，不 pin 跨版本易变的像素值；解析器测试必须覆盖原文范围、空行/逐行输入、标记对齐和无效标记。
+- Git 提交：直接在当前分支提交，不要主动新建分支；只有用户明确要求时才先建分支。
 - `reference_code/legado-E/` 只作对照，禁止改动。

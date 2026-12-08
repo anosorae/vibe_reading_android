@@ -37,8 +37,8 @@ class LlmLegacyKeysStoreTest {
 
         assertSame(failure, thrown)
         assertTrue(
-            AppLog.logs.any { (_, message, throwable) ->
-                message == "读取旧 LLM 配置失败" && throwable === failure
+            AppLog.logs.any { entry ->
+                entry.message == "读取旧 LLM 配置失败" && entry.throwable === failure
             }
         )
     }

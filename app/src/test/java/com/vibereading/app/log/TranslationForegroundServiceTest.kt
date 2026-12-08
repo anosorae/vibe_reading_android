@@ -40,9 +40,9 @@ class TranslationForegroundServiceTest {
         }
         TranslationForegroundService.start(failingContext)
         assertEquals(2, AppLog.logs.size)
-        assertTrue(AppLog.logs[0].second.contains("备用启动失败"))
-        assertSame(fallbackFailure, AppLog.logs[0].third)
-        assertSame(foregroundFailure, AppLog.logs[1].third)
+        assertTrue(AppLog.logs[0].message.contains("备用启动失败"))
+        assertSame(fallbackFailure, AppLog.logs[0].throwable)
+        assertSame(foregroundFailure, AppLog.logs[1].throwable)
     }
 
     @Test
@@ -53,8 +53,8 @@ class TranslationForegroundServiceTest {
         }
         TranslationForegroundService.stop(failingContext)
         assertEquals(1, AppLog.logs.size)
-        assertTrue(AppLog.logs.single().second.contains("停止翻译保活服务失败"))
-        assertSame(failure, AppLog.logs.single().third)
+        assertTrue(AppLog.logs.single().message.contains("停止翻译保活服务失败"))
+        assertSame(failure, AppLog.logs.single().throwable)
         AppLog.clear()
         val absentContext = object : ContextWrapper(context) {
             override fun stopService(service: Intent): Boolean = false

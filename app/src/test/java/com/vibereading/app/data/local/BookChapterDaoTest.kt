@@ -69,6 +69,36 @@ class BookChapterDaoTest {
     }
 
     @Test
+    fun `oversized chapter content is reassembled from bounded slices`() = runBlocking {
+        val bookId = 1L
+        // 超过单次读取上限（10 万字符），模拟整本无章节标题 TXT 被导成单章的场景
+        val content = "汉字正文".repeat(30_000)
+        val translated = "translated text ".repeat(10_000)
+        db.bookDao().insert(
+            BookEntity(id = bookId, title = "巨章书", totalChapters = 1, lastReadAt = 1000L, createdAt = 1000L)
+        )
+        val chapterId = db.chapterDao().insertAll(
+            listOf(ChapterEntity(bookId = bookId, title = "全文", chapterIndex = 0, content = content))
+        )[0]
+        db.chapterDao().startTranslationRun(bookId, chapterId, 1L, 1)
+        db.chapterDao().completeTranslationRun(bookId, chapterId, 1L, translated, 2)
+
+        val dao = db.chapterDao()
+        assertEquals(content, dao.getFirstChapter(bookId)!!.content)
+        assertEquals(content, dao.getChapterById(bookId, chapterId)!!.content)
+        assertEquals(translated, dao.getChapterById(bookId, chapterId)!!.translatedContent)
+        assertEquals(content, dao.getChaptersByBookList(bookId).single().content)
+        assertEquals(content, dao.getChaptersByBook(bookId).first().single().content)
+        assertEquals(content, dao.getChapterByIdFlow(bookId, chapterId).first()!!.content)
+
+        // 书架关联查询过去会拉整章正文导致 CursorWindow 溢出，现在只取标题/章序
+        db.bookDao().updateLastReadProgress(bookId, chapterId, 0, System.currentTimeMillis())
+        val shelf = db.bookDao().getBooksWithProgress().first().single()
+        assertEquals("全文", shelf.lastReadChapterTitle)
+        assertEquals(0, shelf.lastReadChapterIndex)
+    }
+
+    @Test
     fun `stale run cannot complete after chapter reset`() = runBlocking {
         val bookId = 1L
         val ids = seedBookAndChapters(db, bookId)
@@ -170,8 +200,8 @@ class BookChapterDaoTest {
         val items: List<BookWithProgress> = db.bookDao().getBooksWithProgress().first()
         assertEquals(1, items.size)
         assertEquals(1, items[0].translatedCount)
-        assertEquals(ids[1], items[0].lastReadChapter?.id)
-        assertEquals("第2章", items[0].lastReadChapter?.title)
+        assertEquals(1, items[0].lastReadChapterIndex)
+        assertEquals("第2章", items[0].lastReadChapterTitle)
     }
 
     @Test

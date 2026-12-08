@@ -65,8 +65,8 @@ class CrashLogFilesTest {
         assertEquals("崩溃详情", CrashLogFiles.read(file))
         assertTrue(CrashLogFiles.read(File(folder, "不存在的.log")).startsWith("读取失败"))
         val failure = AppLog.logs.single()
-        assertTrue(failure.second.contains("读取崩溃日志失败"))
-        assertTrue(failure.third is java.io.IOException)
+        assertTrue(failure.message.contains("读取崩溃日志失败"))
+        assertTrue(failure.throwable is java.io.IOException)
     }
 
     @Test

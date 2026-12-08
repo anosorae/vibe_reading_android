@@ -74,7 +74,7 @@ class TextRulePrefsStoreTest {
             mutable
         }
         assertTrue(store.rules.first().isEmpty())
-        assertTrue(AppLog.logs.any { "替换净化规则" in it.second })
+        assertTrue(AppLog.logs.any { "替换净化规则" in it.message })
     }
 
     @Test

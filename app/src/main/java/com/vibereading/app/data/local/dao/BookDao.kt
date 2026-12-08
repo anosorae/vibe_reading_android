@@ -2,19 +2,20 @@ package com.vibereading.app.data.local.dao
 
 import androidx.room.*
 import com.vibereading.app.data.local.entity.BookEntity
-import com.vibereading.app.data.local.entity.ChapterEntity
 import com.vibereading.app.domain.model.Chapter
 import kotlinx.coroutines.flow.Flow
 
 /**
- * 书架条目：书 + 已翻译章节数（子查询派生）+ 关联的最后阅读章节。
+ * 书架条目：书 + 派生译文数 + 最后阅读章节的标题与章序。
  * translatedCount 由 chapters 表的 DONE 状态实时统计，避免手动维护缓存字段。
+ * 最后阅读章节用标量子查询取标题与章序，不能走 @Relation 关联整章——
+ * 超大章节的 content 会撑爆 CursorWindow，让书架直接崩掉。
  */
 data class BookWithProgress(
     @Embedded val book: BookEntity,
     val translatedCount: Int,
-    @Relation(parentColumn = "lastReadChapterId", entityColumn = "id")
-    val lastReadChapter: ChapterEntity?
+    val lastReadChapterTitle: String?,
+    val lastReadChapterIndex: Int?
 )
 
 @Dao
@@ -23,13 +24,15 @@ interface BookDao {
     @Query("SELECT * FROM books ORDER BY createdAt DESC")
     fun getAllBooks(): Flow<List<BookEntity>>
 
-    /** 书架关联查询：含派生译文数与 lastReadChapter 关系，供书架列表/网格展示进度。 */
-    @Transaction
+    /** 书架查询：派生译文数与最后阅读章节的标题/章序，均用标量子查询，不读正文列。 */
     @Query(
         // 状态值拼接 Chapter.STATUS_DONE：注解参数须为编译期常量，字符串模板不允许
         "SELECT books.*, (SELECT COUNT(*) FROM chapters " +
             "WHERE chapters.bookId = books.id AND chapters.status = " + Chapter.STATUS_DONE + ") " +
-            "AS translatedCount FROM books"
+            "AS translatedCount, " +
+            "(SELECT title FROM chapters WHERE id = books.lastReadChapterId) AS lastReadChapterTitle, " +
+            "(SELECT chapterIndex FROM chapters WHERE id = books.lastReadChapterId) AS lastReadChapterIndex " +
+            "FROM books"
     )
     fun getBooksWithProgress(): Flow<List<BookWithProgress>>
 

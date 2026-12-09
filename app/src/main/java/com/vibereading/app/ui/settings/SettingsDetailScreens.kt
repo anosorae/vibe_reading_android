@@ -32,12 +32,14 @@ internal fun SettingsDetailScaffold(
     subtitle: String? = null,
     onBack: () -> Unit,
     scrollState: ScrollState = rememberScrollState(),
+    floatingActionButton: @Composable () -> Unit = {},
     content: @Composable () -> Unit
 ) {
     val stableInsets = LocalStableSystemBarInsets.current
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = stableInsets
+        contentWindowInsets = stableInsets,
+        floatingActionButton = floatingActionButton
     ) { padding ->
         Column(
             modifier = Modifier

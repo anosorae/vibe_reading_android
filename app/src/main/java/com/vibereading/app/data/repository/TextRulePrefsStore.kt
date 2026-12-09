@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
+import com.google.gson.JsonParser
 import com.google.gson.JsonSyntaxException
 import com.vibereading.app.domain.model.ReplaceRule
 import com.vibereading.app.log.AppLog
@@ -49,7 +50,8 @@ class TextRulePrefsStore(private val store: DataStore<Preferences>) {
 
     /**
      * 解析导入的 JSON；格式错误时抛出，由调用方提示用户并落日志。
-     * 既接受本 App 导出的带版本容器，也接受 Legado 导出的裸规则数组（含旧字段名）。
+     * 接受本 App 导出的带版本容器、Legado 导出的裸规则数组（含旧字段名），
+     * 以及 Legado 的单条规则对象。
      *
      * 导入走可空字段的 DTO：Legado 的规则不一定带全部字段（例如 `scopeContent`），
      * 直接反序列化到 [ReplaceRule] 会让缺失的 Kotlin 非空字段变成 null。
@@ -60,16 +62,33 @@ class TextRulePrefsStore(private val store: DataStore<Preferences>) {
         // Windows 文本编辑器可能带 UTF-8 BOM；trim 不会去掉它，先剥掉再判断容器/数组。
         val trimmed = json.trim().removePrefix("\uFEFF").trim()
         if (trimmed.isEmpty()) throw JsonSyntaxException("替换净化规则 JSON 为空")
-        val parsed = if (trimmed.startsWith("[")) {
-            gson.fromJson(trimmed, Array<ReplaceRuleJson>::class.java)?.toList()
-                ?: throw JsonSyntaxException("替换净化规则 JSON 为空")
-        } else {
-            val bundle = gson.fromJson(trimmed, ReplaceRuleBundleJson::class.java)
-                ?: throw JsonSyntaxException("替换净化规则 JSON 为空")
-            if (bundle.version > VERSION) {
-                throw JsonSyntaxException("规则版本 ${bundle.version} 高于当前支持的 $VERSION")
+        val element = try {
+            JsonParser.parseString(trimmed)
+        } catch (e: Exception) {
+            throw JsonSyntaxException("替换净化规则 JSON 格式错误", e)
+        }
+        val parsed = when {
+            element.isJsonArray ->
+                gson.fromJson(element, Array<ReplaceRuleJson>::class.java)?.toList()
+                    ?: throw JsonSyntaxException("替换净化规则 JSON 为空")
+
+            element.isJsonObject && element.asJsonObject.has("rules") -> {
+                val bundle = gson.fromJson(element, ReplaceRuleBundleJson::class.java)
+                    ?: throw JsonSyntaxException("替换净化规则 JSON 为空")
+                if (bundle.version > VERSION) {
+                    throw JsonSyntaxException("规则版本 ${bundle.version} 高于当前支持的 $VERSION")
+                }
+                bundle.rules.orEmpty()
             }
-            bundle.rules.orEmpty()
+
+            // 单个规则对象（Legado 单规则分享格式）。
+            element.isJsonObject ->
+                listOf(
+                    gson.fromJson(element, ReplaceRuleJson::class.java)
+                        ?: throw JsonSyntaxException("替换净化规则 JSON 为空")
+                )
+
+            else -> throw JsonSyntaxException("替换净化规则 JSON 格式错误")
         }
         return parsed.mapIndexed { index, dto -> dto.toModel(index) }
     }
@@ -106,6 +125,7 @@ class TextRulePrefsStore(private val store: DataStore<Preferences>) {
                 id = id,
                 order = index + 1,
                 name = rule.name.trim(),
+                group = ReplaceRule.normalizeGroup(rule.group),
                 scope = rule.scope?.takeIf { it.isNotBlank() },
                 excludeScope = rule.excludeScope?.takeIf { it.isNotBlank() }
             )
@@ -123,6 +143,7 @@ class TextRulePrefsStore(private val store: DataStore<Preferences>) {
         val id: Long? = null,
         val name: String? = null,
         val replaceSummary: String? = null,
+        val group: String? = null,
         val pattern: String? = null,
         val regex: String? = null,
         val replacement: String? = null,
@@ -141,6 +162,7 @@ class TextRulePrefsStore(private val store: DataStore<Preferences>) {
         fun toModel(index: Int) = ReplaceRule(
             id = id ?: 0L,
             name = name ?: replaceSummary.orEmpty(),
+            group = ReplaceRule.normalizeGroup(group),
             pattern = pattern ?: regex.orEmpty(),
             replacement = replacement.orEmpty(),
             scope = scope ?: useTo,

@@ -1,10 +1,8 @@
 package com.vibereading.app.ui.settings
 
 import android.net.Uri
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,13 +14,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.FindReplace
 import androidx.compose.material.icons.outlined.FormatListNumbered
@@ -31,7 +24,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -46,25 +38,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.vibereading.app.domain.model.ReplaceRule
 import com.vibereading.app.log.AppLog
-import com.vibereading.app.ui.components.AppSwitch
 import com.vibereading.app.ui.theme.FunctionalColors
 
 /**
- * 替换净化规则管理页：总开关 + 规则列表（排序/启停/编辑/删除）+ 导入导出。
+ * 替换净化总览页：启用开关 + 规则列表入口 + 导入导出。
  *
- * 视觉遵循 App 外壳设计系统：页面左右 24dp、SoftCard 24dp 圆角、
- * 卡片内容 16-24dp 内边距、开关用 AppSwitch、入口行用设置页标准导航行。
+ * 规则列表本身在独立的 [TextReplaceRuleListScreen]；这样规则再多也不会把下面的
+ * 导入入口压到页面底部，导入/导出始终只隔一屏。
  */
 @Composable
-fun TextReplaceRulesScreen(vm: TextRuleViewModel, onBack: () -> Unit) {
+fun TextReplaceRulesScreen(
+    vm: TextRuleViewModel,
+    onBack: () -> Unit,
+    onOpenRuleList: () -> Unit
+) {
     val state by vm.uiState.collectAsState()
     val scrollState = rememberScrollState()
 
@@ -72,8 +62,6 @@ fun TextReplaceRulesScreen(vm: TextRuleViewModel, onBack: () -> Unit) {
     var showPasteImport by remember { mutableStateOf(false) }
     var pasteText by remember { mutableStateOf("") }
     var pasteError by remember { mutableStateOf<String?>(null) }
-    var confirmFileImport by remember { mutableStateOf(false) }
-    var pendingDelete by remember { mutableStateOf<ReplaceRule?>(null) }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         readRulesFile(context, uri, vm)
@@ -87,12 +75,8 @@ fun TextReplaceRulesScreen(vm: TextRuleViewModel, onBack: () -> Unit) {
         importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
     }
 
-    // 编辑态下系统返回先回列表，不要直接退出规则页。
-    BackHandler(enabled = state.draft != null) { vm.cancelEdit() }
-
-    // 列表滚到下方再点「添加规则」时，编辑页不能继承滚动位置把顶部字段顶出屏幕；
-    // 保存/删除后回到列表也回到顶部，方便看到提示条。
-    LaunchedEffect(state.draft != null, state.notice) { scrollState.scrollTo(0) }
+    // 导入成功的提示条在页面顶部；从下方操作后把视图带回顶部。
+    LaunchedEffect(state.notice) { scrollState.scrollTo(0) }
 
     SettingsDetailScaffold(
         title = "替换净化规则",
@@ -104,19 +88,7 @@ fun TextReplaceRulesScreen(vm: TextRuleViewModel, onBack: () -> Unit) {
             RuleNoticeBanner(notice = notice, onDismiss = vm::consumeNotice)
         }
 
-        val draft = state.draft
-        if (draft != null) {
-            TextReplaceRuleEditor(
-                draft = draft,
-                isNew = state.isNew,
-                isSaving = state.isSaving,
-                error = state.draftError,
-                onUpdate = vm::updateDraft,
-                onSave = vm::saveDraft,
-                onCancel = vm::cancelEdit,
-                preview = vm::preview
-            )
-        } else if (!state.loaded) {
+        if (!state.loaded) {
             SectionCard {
                 Text(
                     "正在读取规则…",
@@ -162,52 +134,34 @@ fun TextReplaceRulesScreen(vm: TextRuleViewModel, onBack: () -> Unit) {
                 icon = Icons.Outlined.FormatListNumbered,
                 iconTint = MaterialTheme.colorScheme.primary
             ) {
-                if (state.rules.isEmpty()) {
-                    EmptyRulesHint(onAdd = vm::startNew)
-                } else {
-                    state.rules.forEachIndexed { index, rule ->
-                        if (index > 0) SectionDivider()
-                        RuleRow(
-                            index = index,
-                            rule = rule,
-                            canMoveUp = index > 0,
-                            canMoveDown = index < state.rules.lastIndex,
-                            onToggle = { enabled -> vm.setEnabledForRule(rule.id, enabled) },
-                            onMoveUp = { vm.move(rule.id, -1) },
-                            onMoveDown = { vm.move(rule.id, 1) },
-                            onEdit = { vm.edit(rule.id) },
-                            onDelete = { pendingDelete = rule }
-                        )
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    OutlinedButton(
-                        onClick = vm::startNew,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.medium
-                    ) {
-                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("添加规则")
-                    }
-                }
+                SettingsNavigationRow(
+                    title = "规则列表",
+                    subtitle = when {
+                        state.rules.isEmpty() -> "进入后添加或导入规则"
+                        state.groups.isEmpty() -> "已启用 ${state.rules.count { it.isEnabled }} / ${state.rules.size} 条"
+                        else -> "已启用 ${state.rules.count { it.isEnabled }} / ${state.rules.size} 条 · ${state.groups.size} 个分组"
+                    },
+                    value = state.rules.size.takeIf { it > 0 }?.toString(),
+                    onClick = onOpenRuleList
+                )
             }
 
             SectionCard(
                 title = "导入导出",
-                subtitle = "支持本 App 导出文件与 Legado 规则 JSON",
+                subtitle = "所有导入都会先预览勾选，再追加到现有规则",
                 icon = Icons.Outlined.ImportExport,
                 iconTint = MaterialTheme.colorScheme.onSurfaceVariant
             ) {
                 SettingsNavigationRow(
+                    title = "从网络链接导入",
+                    subtitle = "支持 HTTP(S) JSON 与 Legado 分享链接",
+                    onClick = vm::openRemoteImport
+                )
+                SectionDivider()
+                SettingsNavigationRow(
                     title = "从文件导入",
-                    subtitle = if (state.rules.isEmpty()) {
-                        "选择 JSON 文件导入规则"
-                    } else {
-                        "选择 JSON 文件，导入后替换现有 ${state.rules.size} 条规则"
-                    },
-                    onClick = {
-                        if (state.rules.isEmpty()) launchFileImport() else confirmFileImport = true
-                    }
+                    subtitle = "选择 JSON 文件，预览后追加",
+                    onClick = launchFileImport
                 )
                 SectionDivider()
                 SettingsNavigationRow(
@@ -269,7 +223,7 @@ fun TextReplaceRulesScreen(vm: TextRuleViewModel, onBack: () -> Unit) {
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "导入会替换当前全部规则；解析失败时不会改动现有规则。",
+                        "解析成功后会先预览；勾选后追加到现有规则，不会覆盖已有规则。",
                         fontSize = 11.sp,
                         lineHeight = 16.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -278,7 +232,7 @@ fun TextReplaceRulesScreen(vm: TextRuleViewModel, onBack: () -> Unit) {
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val failure = vm.importJson(pasteText)
+                    val failure = vm.previewImportText(pasteText, "粘贴的 JSON")
                     if (failure == null) {
                         showPasteImport = false
                         pasteText = ""
@@ -286,7 +240,7 @@ fun TextReplaceRulesScreen(vm: TextRuleViewModel, onBack: () -> Unit) {
                     } else {
                         pasteError = failure
                     }
-                }) { Text("导入") }
+                }) { Text("预览") }
             },
             dismissButton = {
                 TextButton(onClick = {
@@ -298,233 +252,30 @@ fun TextReplaceRulesScreen(vm: TextRuleViewModel, onBack: () -> Unit) {
         )
     }
 
-    if (confirmFileImport) {
-        AlertDialog(
-            onDismissRequest = { confirmFileImport = false },
-            title = { Text("导入规则") },
-            text = { Text("导入会替换当前 ${state.rules.size} 条规则，确定继续吗？") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmFileImport = false
-                    launchFileImport()
-                }) { Text("继续导入") }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmFileImport = false }) { Text("取消") }
-            }
+    if (state.remote.visible) {
+        TextRuleRemoteImportDialog(
+            state = state.remote,
+            onUrlChange = vm::updateRemoteUrl,
+            onDownload = vm::downloadRemoteRules,
+            onDismiss = vm::closeRemoteImport
         )
     }
 
-    pendingDelete?.let { rule ->
-        AlertDialog(
-            onDismissRequest = { pendingDelete = null },
-            title = { Text("删除规则") },
-            text = {
-                Text("确定删除「${rule.displayName}」吗？删除后阅读页会立即恢复被替换的文本。")
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    vm.delete(rule.id)
-                    pendingDelete = null
-                }) {
-                    Text("删除", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text("取消") }
-            }
+    state.importPreview?.let { preview ->
+        TextRuleImportPreviewDialog(
+            preview = preview,
+            groups = state.groups,
+            onToggle = vm::toggleImportRule,
+            onToggleAll = vm::setAllImportSelected,
+            onGroupTargetChange = vm::setImportGroupTarget,
+            onConfirm = vm::confirmImport,
+            onDismiss = vm::cancelImport
         )
     }
 }
 
 @Composable
-private fun EmptyRulesHint(onAdd: () -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            "还没有规则",
-            fontSize = 14.sp,
-            lineHeight = 18.sp,
-            fontWeight = FontWeight.Medium
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "例如把「请收藏本站」替换为空，或从文件导入 Legado 规则 JSON。",
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(14.dp))
-        OutlinedButton(
-            onClick = onAdd,
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.medium
-        ) {
-            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("添加第一条规则")
-        }
-    }
-}
-
-@Composable
-private fun RuleRow(
-    index: Int,
-    rule: ReplaceRule,
-    canMoveUp: Boolean,
-    canMoveDown: Boolean,
-    onToggle: (Boolean) -> Unit,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit
-) {
-    val validationError = rule.validationError()
-    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "${index + 1}.",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(end = 6.dp)
-                    )
-                    Text(
-                        rule.displayName,
-                        fontSize = 14.sp,
-                        lineHeight = 18.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    ruleSummary(rule),
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Spacer(Modifier.width(10.dp))
-            AppSwitch(checked = rule.isEnabled, onCheckedChange = onToggle)
-        }
-
-        Spacer(Modifier.height(8.dp))
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                Text(
-                    "查找",
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    rule.pattern,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "替换为",
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    rule.replacement.ifEmpty { "（删除匹配内容）" },
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                    fontFamily = FontFamily.Monospace,
-                    color = if (rule.replacement.isEmpty()) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-
-        if (validationError != null) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                validationError,
-                fontSize = 11.sp,
-                lineHeight = 15.sp,
-                color = MaterialTheme.colorScheme.error
-            )
-        }
-
-        val scopeText = scopeSummary(rule)
-        if (scopeText != null) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                scopeText,
-                fontSize = 11.sp,
-                lineHeight = 15.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            RuleAction(Icons.Filled.KeyboardArrowUp, "上移", canMoveUp, onMoveUp)
-            RuleAction(Icons.Filled.KeyboardArrowDown, "下移", canMoveDown, onMoveDown)
-            Spacer(Modifier.width(2.dp))
-            RuleAction(Icons.Filled.Edit, "编辑", true, onEdit)
-            RuleAction(
-                Icons.Filled.Delete,
-                "删除",
-                true,
-                onDelete,
-                tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f)
-            )
-        }
-    }
-}
-
-@Composable
-private fun RuleAction(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    tint: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurfaceVariant
-) {
-    IconButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.size(36.dp)
-    ) {
-        Icon(
-            icon,
-            contentDescription = label,
-            tint = if (enabled) tint else tint.copy(alpha = 0.3f),
-            modifier = Modifier.size(18.dp)
-        )
-    }
-}
-
-@Composable
-private fun RuleNoticeBanner(notice: TextRuleNotice, onDismiss: () -> Unit) {
+internal fun RuleNoticeBanner(notice: TextRuleNotice, onDismiss: () -> Unit) {
     val container = if (notice.isError) {
         MaterialTheme.colorScheme.errorContainer
     } else {
@@ -566,37 +317,22 @@ private fun RuleNoticeBanner(notice: TextRuleNotice, onDismiss: () -> Unit) {
     }
 }
 
-private fun ruleSummary(rule: ReplaceRule): String = buildList {
-    add(if (rule.isRegex) "正则" else "纯文本")
-    if (rule.scopeContent) add("正文")
-    if (rule.scopeTitle) add("标题")
-    if (!rule.scopeContent && !rule.scopeTitle) add("未选择作用面")
-    if (rule.scope.isNullOrBlank() && rule.excludeScope.isNullOrBlank()) add("全部书籍")
-}.joinToString(" · ")
-
-private fun scopeSummary(rule: ReplaceRule): String? {
-    val include = rule.scope?.takeIf { it.isNotBlank() }
-    val exclude = rule.excludeScope?.takeIf { it.isNotBlank() }
-    if (include == null && exclude == null) return null
-    return buildString {
-        if (include != null) append("适用：").append(include)
-        if (exclude != null) {
-            if (include != null) append("；")
-            append("排除：").append(exclude)
-        }
-    }
-}
-
 private fun readRulesFile(context: android.content.Context, uri: Uri?, vm: TextRuleViewModel) {
     if (uri == null) return
     try {
         context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { reader ->
-            vm.importJson(reader.readText())
+            vm.previewImportText(reader.readText(), fileLabel(uri))
         } ?: vm.reportError("导入失败：无法读取文件")
     } catch (e: Exception) {
         AppLog.put("读取替换净化规则文件失败", e)
         vm.reportError("导入失败：${e.message ?: "未知错误"}")
     }
+}
+
+/** 文件来源标签只用于预览弹窗展示；取不到文件名时退回「文件导入」。 */
+private fun fileLabel(uri: Uri): String {
+    val name = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':')
+    return if (name.isNullOrBlank()) "文件导入" else "文件：$name"
 }
 
 private fun writeRulesFile(context: android.content.Context, uri: Uri?, vm: TextRuleViewModel) {

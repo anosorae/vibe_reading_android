@@ -18,13 +18,13 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.vibereading.app.data.dict.DictDatabase
+import com.vibereading.app.data.remote.HttpRuleTextSource
 import com.vibereading.app.data.repository.BookRepository
 import com.vibereading.app.data.repository.ChapterRepository
 import com.vibereading.app.data.repository.LlmProfileRepository
 import com.vibereading.app.data.repository.ReadingTimeRepository
 import com.vibereading.app.data.repository.SettingsRepository
 import com.vibereading.app.log.CrashMark
-import com.vibereading.app.ui.bookshelf.BookshelfScreen
 import com.vibereading.app.ui.bookshelf.BookshelfViewModel
 import com.vibereading.app.ui.log.LogViewerScreen
 import com.vibereading.app.ui.reader.ReaderScreen
@@ -34,6 +34,7 @@ import com.vibereading.app.ui.settings.AboutScreen
 import com.vibereading.app.ui.settings.LlmSettingsDetailScreen
 import com.vibereading.app.ui.settings.SettingsScreen
 import com.vibereading.app.ui.settings.SettingsViewModel
+import com.vibereading.app.ui.settings.TextReplaceRuleListScreen
 import com.vibereading.app.ui.settings.TextReplaceRulesScreen
 import com.vibereading.app.ui.settings.TextRuleViewModel
 import com.vibereading.app.ui.settings.TranslationParamsDetailScreen
@@ -49,6 +50,7 @@ object Routes {
     const val LLM_SETTINGS = "settings/llm"
     const val TRANSLATION_PARAMS = "settings/translation-params"
     const val TEXT_REPLACE_RULES = "settings/text-replace-rules"
+    const val TEXT_REPLACE_RULES_LIST = "settings/text-replace-rules-list"
     const val ABOUT = "settings/about"
     const val LOGS = "logs"
     fun reader(bookId: Long) = "reader/$bookId"
@@ -228,9 +230,28 @@ fun AppNavigation() {
 
             composable(Routes.TEXT_REPLACE_RULES) {
                 val vm: TextRuleViewModel = viewModel(
-                    factory = TextRuleViewModel.Factory(settingsRepo.textRules)
+                    factory = TextRuleViewModel.Factory(
+                        settingsRepo.textRules,
+                        HttpRuleTextSource()
+                    )
                 )
-                TextReplaceRulesScreen(vm = vm, onBack = { navController.popBackStack() })
+                TextReplaceRulesScreen(
+                    vm = vm,
+                    onBack = { navController.popBackStack() },
+                    onOpenRuleList = {
+                        navController.navigate(Routes.TEXT_REPLACE_RULES_LIST) { launchSingleTop = true }
+                    }
+                )
+            }
+
+            composable(Routes.TEXT_REPLACE_RULES_LIST) {
+                val vm: TextRuleViewModel = viewModel(
+                    factory = TextRuleViewModel.Factory(
+                        settingsRepo.textRules,
+                        HttpRuleTextSource()
+                    )
+                )
+                TextReplaceRuleListScreen(vm = vm, onBack = { navController.popBackStack() })
             }
 
             composable(Routes.ABOUT) {

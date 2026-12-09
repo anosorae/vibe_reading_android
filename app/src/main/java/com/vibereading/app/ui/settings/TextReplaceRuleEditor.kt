@@ -1,5 +1,6 @@
 package com.vibereading.app.ui.settings
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FindReplace
@@ -46,6 +48,7 @@ internal fun TextReplaceRuleEditor(
     isNew: Boolean,
     isSaving: Boolean,
     error: String?,
+    existingGroups: List<String>,
     onUpdate: ((ReplaceRule) -> ReplaceRule) -> Unit,
     onSave: () -> Unit,
     onCancel: () -> Unit,
@@ -73,6 +76,37 @@ internal fun TextReplaceRuleEditor(
                 shape = MaterialTheme.shapes.medium,
                 singleLine = true
             )
+
+            OutlinedTextField(
+                value = draft.group.orEmpty(),
+                onValueChange = { value -> onUpdate { it.copy(group = value) } },
+                label = { Text("分组（可选）") },
+                placeholder = { Text("例如：去广告；留空表示未分组") },
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                singleLine = true
+            )
+            if (existingGroups.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    RuleGroupChip(
+                        label = "未分组",
+                        selected = draft.groupName == null,
+                        onClick = { onUpdate { it.copy(group = null) } }
+                    )
+                    existingGroups.forEach { group ->
+                        RuleGroupChip(
+                            label = group,
+                            selected = draft.groupName == group,
+                            onClick = { onUpdate { it.copy(group = group) } }
+                        )
+                    }
+                }
+            }
 
             OutlinedTextField(
                 value = draft.pattern,

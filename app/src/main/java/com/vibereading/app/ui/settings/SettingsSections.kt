@@ -190,7 +190,7 @@ internal fun TextReplaceSection(onOpenRules: () -> Unit) {
     ) {
         SettingsNavigationRow(
             title = "替换净化规则",
-            subtitle = "正则/纯文本替换、作用范围、导入导出",
+            subtitle = "正则/纯文本替换、分组、导入导出",
             onClick = onOpenRules
         )
     }

@@ -1,10 +1,16 @@
 package com.vibereading.app.ui.settings
 
 import androidx.lifecycle.viewModelScope
+import com.vibereading.app.data.remote.RuleTextSource
 import com.vibereading.app.data.repository.TextRulePrefsStore
+import com.vibereading.app.domain.model.ReplaceRule
 import com.vibereading.app.inMemoryPreferenceStore
+import com.vibereading.app.log.AppLog
+import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -14,14 +20,36 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** 规则列表/编辑状态机：校验、保存、导入失败不覆盖现有规则。 */
+private class FakeRuleTextSource(
+    var result: Result<String> = Result.failure(IOException("未配置下载结果"))
+) : RuleTextSource {
+    val urls = mutableListOf<String>()
+
+    override suspend fun fetch(url: String): Result<String> {
+        urls += url
+        return result
+    }
+}
+
+private class HangingRuleTextSource : RuleTextSource {
+    val started = CompletableDeferred<Unit>()
+
+    override suspend fun fetch(url: String): Result<String> {
+        started.complete(Unit)
+        awaitCancellation()
+    }
+}
+
+/** 规则列表/编辑/导入/分组状态机。 */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class TextRuleViewModelTest {
@@ -30,6 +58,7 @@ class TextRuleViewModelTest {
 
     @Before
     fun setUp() {
+        AppLog.clear()
         Dispatchers.setMain(UnconfinedTestDispatcher())
         store = TextRulePrefsStore(inMemoryPreferenceStore())
     }
@@ -38,13 +67,30 @@ class TextRuleViewModelTest {
     fun tearDown() {
         vm?.viewModelScope?.cancel()
         Dispatchers.resetMain()
+        AppLog.clear()
     }
 
-    private fun newVm(): TextRuleViewModel =
-        TextRuleViewModel(store).also { vm = it }
+    private fun newVm(source: RuleTextSource = FakeRuleTextSource()): TextRuleViewModel =
+        TextRuleViewModel(store, source).also { vm = it }
 
-    private suspend fun savedRules(viewModel: TextRuleViewModel) = withTimeout(2_000) {
-        viewModel.uiState.first { it.rules.isNotEmpty() }.rules
+    private suspend fun seedRules(vararg rules: ReplaceRule) {
+        store.saveRules(rules.toList())
+    }
+
+    private suspend fun awaitRules(viewModel: TextRuleViewModel, count: Int): List<ReplaceRule> =
+        withTimeout(2_000) {
+            viewModel.uiState.first { it.loaded && it.rules.size == count }.rules
+        }
+
+    private suspend fun awaitPreview(viewModel: TextRuleViewModel): ImportPreview =
+        withTimeout(2_000) {
+            viewModel.uiState.first { it.importPreview != null }.importPreview!!
+        }
+
+    private suspend fun startRemoteDownload(viewModel: TextRuleViewModel, url: String) {
+        viewModel.openRemoteImport()
+        viewModel.updateRemoteUrl(url)
+        viewModel.downloadRemoteRules()
     }
 
     @Test
@@ -67,8 +113,7 @@ class TextRuleViewModelTest {
         viewModel.updateDraft { it.copy(name = "去广告", pattern = "广告", replacement = "") }
         viewModel.saveDraft()
 
-        val rules = savedRules(viewModel)
-        assertEquals(1, rules.size)
+        val rules = awaitRules(viewModel, 1)
         assertTrue(rules[0].id > 0)
         assertEquals(1, rules[0].order)
         assertEquals(null, viewModel.uiState.value.draft)
@@ -80,14 +125,16 @@ class TextRuleViewModelTest {
         viewModel.startNew()
         viewModel.updateDraft { it.copy(pattern = "广告", replacement = "") }
         viewModel.saveDraft()
-        val before = savedRules(viewModel)
+        val before = awaitRules(viewModel, 1)
 
-        val bad = viewModel.importJson("{坏 JSON")
+        val bad = viewModel.previewImportText("{坏 JSON", "粘贴的 JSON")
         assertNotNull(bad)
+        assertNull(viewModel.uiState.value.importPreview)
         assertEquals(before, store.rules.first())
 
-        val empty = viewModel.importJson("[]")
+        val empty = viewModel.previewImportText("[]", "粘贴的 JSON")
         assertTrue(empty!!.contains("未找到有效规则"))
+        assertNull(viewModel.uiState.value.importPreview)
         assertEquals(before, store.rules.first())
     }
 
@@ -97,7 +144,7 @@ class TextRuleViewModelTest {
         viewModel.startNew()
         viewModel.updateDraft { it.copy(pattern = "广告", replacement = "") }
         viewModel.saveDraft()
-        val rule = savedRules(viewModel).single()
+        val rule = awaitRules(viewModel, 1).single()
 
         viewModel.delete(rule.id)
         val state = withTimeout(2_000) {
@@ -105,5 +152,211 @@ class TextRuleViewModelTest {
         }
         assertTrue(state.rules.isEmpty())
         assertTrue(store.rules.first().isEmpty())
+    }
+
+    @Test
+    fun `network preview marks duplicates by target group and appends selected rules`() = runTest {
+        seedRules(
+            ReplaceRule(id = 1L, name = "旧", group = "分组A", pattern = "广告", replacement = "", order = 1)
+        )
+        val source = FakeRuleTextSource(
+            Result.success(
+                """
+                [
+                  {"name":"重复","group":"分组A","pattern":"广告","replacement":""},
+                  {"name":"新增","group":"分组A","pattern":"推广","replacement":""},
+                  {"name":"跨组","group":"分组B","pattern":"广告","replacement":""}
+                ]
+                """.trimIndent()
+            )
+        )
+        val viewModel = newVm(source)
+        awaitRules(viewModel, 1)
+        startRemoteDownload(viewModel, "https://example.com/rules.json")
+
+        val preview = awaitPreview(viewModel)
+        assertEquals(listOf(true, false, false), preview.candidates.map { it.duplicate })
+        assertEquals(listOf(false, true, true), preview.candidates.map { it.selected })
+        assertEquals(1, preview.duplicateCount)
+        assertEquals(listOf("https://example.com/rules.json"), source.urls)
+        assertFalse(viewModel.uiState.value.remote.visible)
+
+        viewModel.confirmImport()
+        val rules = awaitRules(viewModel, 3)
+        assertEquals(listOf("旧", "新增", "跨组"), rules.map { it.name })
+        assertEquals(listOf(1, 2, 3), rules.map { it.order })
+        assertEquals(3, rules.map { it.id }.toSet().size)
+        assertEquals(listOf("分组A", "分组A", "分组B"), rules.map { it.groupName })
+
+        val notice = withTimeout(2_000) {
+            viewModel.uiState.first { it.notice?.text?.contains("已导入") == true }.notice!!
+        }
+        assertTrue(notice.text.contains("跳过 1 条已存在"))
+    }
+
+    @Test
+    fun `changing import target group recomputes duplicates`() = runTest {
+        seedRules(
+            ReplaceRule(id = 1L, group = "分组A", pattern = "广告", replacement = "", order = 1)
+        )
+        val source = FakeRuleTextSource(
+            Result.success("""[{"name":"跨组","group":"分组B","pattern":"广告","replacement":""}]""")
+        )
+        val viewModel = newVm(source)
+        awaitRules(viewModel, 1)
+        startRemoteDownload(viewModel, "https://example.com/r.json")
+
+        var preview = awaitPreview(viewModel)
+        assertFalse(preview.candidates.single().duplicate)
+        assertTrue(preview.candidates.single().selected)
+
+        viewModel.setImportGroupTarget(ImportGroupTarget.Named("分组A"))
+        preview = viewModel.uiState.value.importPreview!!
+        assertTrue(preview.candidates.single().duplicate)
+        assertFalse(preview.candidates.single().selected)
+
+        viewModel.setImportGroupTarget(ImportGroupTarget.None)
+        preview = viewModel.uiState.value.importPreview!!
+        assertFalse(preview.candidates.single().duplicate)
+        assertTrue(preview.candidates.single().selected)
+    }
+
+    @Test
+    fun `manually selected duplicate is imported when user confirms`() = runTest {
+        seedRules(
+            ReplaceRule(id = 1L, name = "旧", group = "分组A", pattern = "广告", replacement = "", order = 1)
+        )
+        val source = FakeRuleTextSource(
+            Result.success("""[{"name":"新","group":"分组A","pattern":"广告","replacement":""}]""")
+        )
+        val viewModel = newVm(source)
+        awaitRules(viewModel, 1)
+        startRemoteDownload(viewModel, "https://example.com/r.json")
+
+        val preview = awaitPreview(viewModel)
+        assertTrue(preview.candidates.single().duplicate)
+        assertFalse(preview.candidates.single().selected)
+
+        viewModel.toggleImportRule(0)
+        assertTrue(viewModel.uiState.value.importPreview!!.candidates.single().selected)
+        viewModel.confirmImport()
+
+        val rules = awaitRules(viewModel, 2)
+        assertEquals(listOf("旧", "新"), rules.map { it.name })
+        assertEquals(listOf("分组A", "分组A"), rules.map { it.groupName })
+    }
+
+    @Test
+    fun `downloaded invalid json keeps rules and logs parse failure`() = runTest {
+        seedRules(ReplaceRule(id = 1L, pattern = "广告", replacement = "", order = 1))
+        val source = FakeRuleTextSource(Result.success("{坏 JSON"))
+        val viewModel = newVm(source)
+        awaitRules(viewModel, 1)
+        startRemoteDownload(viewModel, "https://example.com/r.json")
+
+        val remote = withTimeout(2_000) {
+            viewModel.uiState.first { it.remote.error != null }.remote
+        }
+        assertTrue(remote.error!!.contains("解析"))
+        assertTrue(AppLog.logs.any { "解析下载的替换净化规则失败" in it.message })
+        assertEquals(1, store.rules.first().size)
+    }
+
+    @Test
+    fun `download failure keeps rules and exposes error without preview`() = runTest {
+        seedRules(ReplaceRule(id = 1L, pattern = "广告", replacement = "", order = 1))
+        val source = FakeRuleTextSource(Result.failure(IOException("下载失败：HTTP 404")))
+        val viewModel = newVm(source)
+        awaitRules(viewModel, 1)
+        startRemoteDownload(viewModel, "https://example.com/r.json")
+
+        val remote = withTimeout(2_000) {
+            viewModel.uiState.first { it.remote.error != null }.remote
+        }
+        assertTrue(remote.error!!.contains("404"))
+        assertNull(viewModel.uiState.value.importPreview)
+        assertEquals(1, store.rules.first().size)
+    }
+
+    @Test
+    fun `unsupported url shows error without a network request`() = runTest {
+        val source = FakeRuleTextSource()
+        val viewModel = newVm(source)
+        startRemoteDownload(viewModel, "ftp://example.com/rules.json")
+
+        val remote = viewModel.uiState.value.remote
+        assertTrue(remote.error!!.contains("只支持"))
+        assertTrue(source.urls.isEmpty())
+    }
+
+    @Test
+    fun `closing remote import cancels an in-flight download`() = runTest {
+        val source = HangingRuleTextSource()
+        val viewModel = newVm(source)
+        startRemoteDownload(viewModel, "https://example.com/rules.json")
+        source.started.await()
+
+        viewModel.closeRemoteImport()
+
+        val state = viewModel.uiState.value
+        assertFalse(state.remote.visible)
+        assertNull(state.remote.error)
+        assertNull(state.importPreview)
+    }
+
+    @Test
+    fun `group filter rename and delete drive visible rules`() = runTest {
+        seedRules(
+            ReplaceRule(id = 1L, name = "A1", group = "分组A", pattern = "a1", order = 1),
+            ReplaceRule(id = 2L, name = "B1", group = "分组B", pattern = "b1", order = 2),
+            ReplaceRule(id = 3L, name = "U1", group = null, pattern = "u1", order = 3)
+        )
+        val viewModel = newVm()
+        awaitRules(viewModel, 3)
+        assertEquals(listOf("分组A", "分组B"), viewModel.uiState.value.groups)
+
+        viewModel.setGroupFilter(RuleGroupFilter.Named("分组A"))
+        assertEquals(listOf(1L), viewModel.uiState.value.visibleRules.map { it.id })
+
+        viewModel.startNew()
+        assertEquals("分组A", viewModel.uiState.value.draft?.groupName)
+        viewModel.cancelEdit()
+
+        viewModel.renameGroup("分组A", "分组C")
+        val renamed = withTimeout(2_000) {
+            viewModel.uiState.first { it.groupFilter == RuleGroupFilter.Named("分组C") }
+        }
+        assertEquals(listOf("分组B", "分组C"), renamed.groups)
+        assertEquals(listOf(1L), renamed.visibleRules.map { it.id })
+
+        viewModel.deleteGroup("分组B")
+        val deleted = withTimeout(2_000) {
+            viewModel.uiState.first { state ->
+                state.rules.first { it.id == 2L }.groupName == null
+            }
+        }
+        assertEquals(listOf("分组C"), deleted.groups)
+
+        viewModel.setGroupFilter(RuleGroupFilter.Ungrouped)
+        assertEquals(listOf(2L, 3L), viewModel.uiState.value.visibleRules.map { it.id })
+    }
+
+    @Test
+    fun `move in filtered group swaps visible neighbors only`() = runTest {
+        seedRules(
+            ReplaceRule(id = 1L, group = "分组A", pattern = "a", order = 1),
+            ReplaceRule(id = 2L, group = "分组B", pattern = "b", order = 2),
+            ReplaceRule(id = 3L, group = "分组A", pattern = "c", order = 3)
+        )
+        val viewModel = newVm()
+        awaitRules(viewModel, 3)
+        viewModel.setGroupFilter(RuleGroupFilter.Named("分组A"))
+
+        viewModel.move(1L, 1)
+
+        val state = viewModel.uiState.value
+        assertEquals(listOf(3L, 2L, 1L), state.rules.map { it.id })
+        assertEquals(listOf(3L, 1L), state.visibleRules.map { it.id })
+        assertEquals(2, state.rules.first { it.id == 2L }.order)
     }
 }

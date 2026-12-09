@@ -145,6 +145,38 @@ class TextRulePrefsStoreTest {
     }
 
     @Test
+    fun `import accepts a single rule object`() {
+        val rule = store.fromJson(
+            """{"name":"单条规则","pattern":"广告","replacement":"","group":"去广告"}"""
+        ).single()
+        assertEquals("单条规则", rule.name)
+        assertEquals("广告", rule.pattern)
+        assertEquals("去广告", rule.groupName)
+    }
+
+    @Test
+    fun `import keeps only the first group of legado multi group value`() {
+        val rule = store.fromJson("""[{"pattern":"a","group":"分组A,分组B"}]""").single()
+        assertEquals("分组A", rule.group)
+    }
+
+    @Test
+    fun `blank group is normalized to ungrouped`() {
+        val rule = store.fromJson("""[{"pattern":"a","group":"  "}]""").single()
+        assertEquals(null, rule.groupName)
+    }
+
+    @Test
+    fun `group round trips through save and read`() = runBlocking {
+        val rules = listOf(
+            ReplaceRule(id = 1L, name = "甲", group = "去广告", pattern = "a", order = 1),
+            ReplaceRule(id = 2L, name = "乙", group = null, pattern = "b", order = 2)
+        )
+        store.saveRules(rules)
+        assertEquals(listOf("去广告", null), store.rules.first().map { it.groupName })
+    }
+
+    @Test
     fun `import rejects newer version`() {
         val json = """{"version":99,"rules":[]}"""
         val err = runCatching { store.fromJson(json) }.exceptionOrNull()

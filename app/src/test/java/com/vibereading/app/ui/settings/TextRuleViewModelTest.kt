@@ -342,6 +342,23 @@ class TextRuleViewModelTest {
     }
 
     @Test
+    fun `enabled and disabled filters split visible rules`() = runTest {
+        seedRules(
+            ReplaceRule(id = 1L, pattern = "a", isEnabled = true, order = 1),
+            ReplaceRule(id = 2L, pattern = "b", isEnabled = false, order = 2),
+            ReplaceRule(id = 3L, pattern = "c", isEnabled = true, order = 3)
+        )
+        val viewModel = newVm()
+        awaitRules(viewModel, 3)
+
+        viewModel.setGroupFilter(RuleGroupFilter.Enabled)
+        assertEquals(listOf(1L, 3L), viewModel.uiState.value.visibleRules.map { it.id })
+
+        viewModel.setGroupFilter(RuleGroupFilter.Disabled)
+        assertEquals(listOf(2L), viewModel.uiState.value.visibleRules.map { it.id })
+    }
+
+    @Test
     fun `move in filtered group swaps visible neighbors only`() = runTest {
         seedRules(
             ReplaceRule(id = 1L, group = "分组A", pattern = "a", order = 1),

@@ -244,7 +244,7 @@ private fun ImportCandidateRow(
             )
             if (groupTarget == ImportGroupTarget.Keep && ownGroup != null) {
                 Text(
-                    "分组：$ownGroup",
+                    ownGroup,
                     fontSize = 11.sp,
                     lineHeight = 15.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant

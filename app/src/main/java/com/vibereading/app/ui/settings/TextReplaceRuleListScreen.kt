@@ -139,20 +139,24 @@ fun TextReplaceRuleListScreen(vm: TextRuleViewModel, onBack: () -> Unit) {
                         onManage = { showGroupManage = true }
                     )
                     Spacer(Modifier.height(10.dp))
-                    state.visibleRules.forEachIndexed { index, rule ->
-                        if (index > 0) SectionDivider()
-                        val globalIndex = state.rules.indexOfFirst { it.id == rule.id }
-                        RuleRow(
-                            index = if (globalIndex >= 0) globalIndex else index,
-                            rule = rule,
-                            canMoveUp = index > 0,
-                            canMoveDown = index < state.visibleRules.lastIndex,
-                            onToggle = { enabled -> vm.setEnabledForRule(rule.id, enabled) },
-                            onMoveUp = { vm.move(rule.id, -1) },
-                            onMoveDown = { vm.move(rule.id, 1) },
-                            onEdit = { vm.edit(rule.id) },
-                            onDelete = { pendingDelete = rule }
-                        )
+                    if (state.visibleRules.isEmpty()) {
+                        FilteredEmptyHint(onShowAll = { vm.setGroupFilter(RuleGroupFilter.All) })
+                    } else {
+                        state.visibleRules.forEachIndexed { index, rule ->
+                            if (index > 0) SectionDivider()
+                            val globalIndex = state.rules.indexOfFirst { it.id == rule.id }
+                            RuleRow(
+                                index = if (globalIndex >= 0) globalIndex else index,
+                                rule = rule,
+                                canMoveUp = index > 0,
+                                canMoveDown = index < state.visibleRules.lastIndex,
+                                onToggle = { enabled -> vm.setEnabledForRule(rule.id, enabled) },
+                                onMoveUp = { vm.move(rule.id, -1) },
+                                onMoveDown = { vm.move(rule.id, 1) },
+                                onEdit = { vm.edit(rule.id) },
+                                onDelete = { pendingDelete = rule }
+                            )
+                        }
                     }
                 }
             }
@@ -212,6 +216,19 @@ private fun RuleGroupFilterRow(
                 onClick = { onSelect(RuleGroupFilter.All) },
                 count = state.rules.size
             )
+            val enabledCount = state.rules.count { it.isEnabled }
+            RuleGroupChip(
+                label = "启用",
+                selected = state.groupFilter == RuleGroupFilter.Enabled,
+                onClick = { onSelect(RuleGroupFilter.Enabled) },
+                count = enabledCount
+            )
+            RuleGroupChip(
+                label = "未启用",
+                selected = state.groupFilter == RuleGroupFilter.Disabled,
+                onClick = { onSelect(RuleGroupFilter.Disabled) },
+                count = state.rules.size - enabledCount
+            )
             val ungroupedCount = state.rules.count { it.groupName == null }
             if (ungroupedCount > 0) {
                 RuleGroupChip(
@@ -237,6 +254,24 @@ private fun RuleGroupFilterRow(
             ) {
                 Text("管理", fontSize = 12.sp)
             }
+        }
+    }
+}
+
+@Composable
+private fun FilteredEmptyHint(onShowAll: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            "此筛选下暂无规则",
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        TextButton(onClick = onShowAll) {
+            Text("查看全部规则", fontSize = 12.sp)
         }
     }
 }
@@ -372,20 +407,22 @@ private fun RuleRow(
         )
 
         Spacer(Modifier.height(5.dp))
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-            modifier = Modifier.fillMaxWidth()
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
-                CompactPatternLine(label = "查", value = rule.pattern)
-                Spacer(Modifier.height(1.dp))
-                CompactPatternLine(
-                    label = "替",
-                    value = rule.replacement.ifEmpty { "（删除匹配内容）" },
-                    muted = rule.replacement.isEmpty()
-                )
-            }
+            PatternCapsule(
+                label = "查",
+                value = rule.pattern,
+                modifier = Modifier.weight(1f)
+            )
+            PatternCapsule(
+                label = "替",
+                value = rule.replacement.ifEmpty { "（删除匹配内容）" },
+                muted = rule.replacement.isEmpty(),
+                modifier = Modifier.weight(1f)
+            )
         }
 
         if (validationError != null) {
@@ -415,31 +452,47 @@ private fun RuleRow(
     }
 }
 
-/** 规则正文的紧凑一行：单字符标签 + 单行等宽内容，详情交给编辑器。 */
+/** 查找/替换各自一枚胶囊：单字符标签 + 单行等宽内容，详情交给编辑器。 */
 @Composable
-private fun CompactPatternLine(label: String, value: String, muted: Boolean = false) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            label,
-            modifier = Modifier.width(18.dp),
-            fontSize = 10.sp,
-            lineHeight = 15.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            value,
-            fontSize = 11.sp,
-            lineHeight = 15.sp,
-            fontFamily = FontFamily.Monospace,
-            color = if (muted) {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            } else {
-                MaterialTheme.colorScheme.onSurface
-            },
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
+private fun PatternCapsule(
+    label: String,
+    value: String,
+    muted: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                label,
+                modifier = Modifier.width(16.dp),
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                value,
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+                fontFamily = FontFamily.Monospace,
+                color = if (muted) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+        }
     }
 }
 
@@ -449,7 +502,7 @@ private fun ruleSummary(rule: ReplaceRule): String = buildList {
     if (rule.scopeTitle) add("标题")
     if (!rule.scopeContent && !rule.scopeTitle) add("未选择作用面")
     if (rule.scope.isNullOrBlank() && rule.excludeScope.isNullOrBlank()) add("全部书籍")
-    rule.groupName?.let { add("分组：$it") }
+    rule.groupName?.let { add(it) }
 }.joinToString(" · ")
 
 private fun scopeSummary(rule: ReplaceRule): String? {

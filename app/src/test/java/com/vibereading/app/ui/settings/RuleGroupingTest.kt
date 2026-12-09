@@ -33,6 +33,17 @@ class RuleGroupingTest {
     }
 
     @Test
+    fun `enabled and disabled filters split by state`() {
+        val rules = listOf(
+            ReplaceRule(id = 1L, pattern = "a", isEnabled = true),
+            ReplaceRule(id = 2L, pattern = "b", isEnabled = false),
+            ReplaceRule(id = 3L, pattern = "c", isEnabled = true)
+        )
+        assertEquals(listOf(1L, 3L), rules.filterByGroup(RuleGroupFilter.Enabled).map { it.id })
+        assertEquals(listOf(2L), rules.filterByGroup(RuleGroupFilter.Disabled).map { it.id })
+    }
+
+    @Test
     fun `import group target resolves against rule`() {
         val rule = ReplaceRule(group = "自带", pattern = "a")
         assertEquals("自带", ImportGroupTarget.Keep.groupFor(rule))

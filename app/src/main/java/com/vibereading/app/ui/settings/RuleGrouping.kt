@@ -2,9 +2,16 @@ package com.vibereading.app.ui.settings
 
 import com.vibereading.app.domain.model.ReplaceRule
 
-/** 规则列表的分组筛选；分组只是浏览维度，不影响规则执行顺序。 */
+/** 规则列表的分组/状态筛选；筛选只是浏览维度，不影响规则执行顺序。 */
 sealed interface RuleGroupFilter {
     data object All : RuleGroupFilter
+
+    /** 只看已启用的规则（与分组归属无关）。 */
+    data object Enabled : RuleGroupFilter
+
+    /** 只看已停用的规则（与分组归属无关）。 */
+    data object Disabled : RuleGroupFilter
+
     data object Ungrouped : RuleGroupFilter
     data class Named(val name: String) : RuleGroupFilter
 }
@@ -28,6 +35,8 @@ internal fun groupNamesOf(rules: List<ReplaceRule>): List<String> =
 internal fun List<ReplaceRule>.filterByGroup(filter: RuleGroupFilter): List<ReplaceRule> =
     when (filter) {
         RuleGroupFilter.All -> this
+        RuleGroupFilter.Enabled -> filter { it.isEnabled }
+        RuleGroupFilter.Disabled -> filter { !it.isEnabled }
         RuleGroupFilter.Ungrouped -> filter { it.groupName == null }
         is RuleGroupFilter.Named -> filter { it.groupName == filter.name }
     }

@@ -147,6 +147,16 @@ class SettingsViewModel(
         }
     }
 
+    /**
+     * 重新生成伴读 Token：新值落 DataStore 后，运行中的服务经 Token Flow 热更新
+     * （不重启服务器），旧地址与已打开网页/书签立即失效；服务未运行则下次开启生效。
+     */
+    fun regenerateWebCompanionToken() {
+        viewModelScope.launch {
+            settingsRepo.companion.regenerateToken()
+        }
+    }
+
     // ── Profile 管理 ──
 
     /** 切换活跃配置 */

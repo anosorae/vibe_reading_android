@@ -7,9 +7,11 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import com.vibereading.app.domain.model.AppAccent
 import com.vibereading.app.domain.model.LlmSettings
 import com.vibereading.app.domain.model.ThemeSettings
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -84,7 +86,8 @@ class SettingsSectionsTest {
                         running = false,
                         url = null,
                         onToggle = {},
-                        onCopyUrl = {}
+                        onCopyUrl = {},
+                        onRegenerateToken = {}
                     )
                     DebugSection(onOpenLogs = {})
                 }
@@ -94,9 +97,31 @@ class SettingsSectionsTest {
         compose.onNodeWithText("阅读体验").assertIsDisplayed()
         compose.onNodeWithText("优化你的阅读使用场景").assertIsDisplayed()
         compose.onNodeWithText("局域网网页阅读").assertIsDisplayed()
+        compose.onAllNodesWithText("重新生成 Token").assertCountEquals(0)
         compose.onNodeWithText("其他").assertIsDisplayed()
         compose.onNodeWithText("应用日志等工具").assertIsDisplayed()
         compose.onNodeWithText("日志").assertIsDisplayed()
+    }
+
+    @Test
+    fun `companion section exposes regenerate token entry only while running`() {
+        var regenerated = false
+        compose.setContent {
+            MaterialTheme {
+                WebCompanionSection(
+                    running = true,
+                    url = "http://192.168.1.10:9700/?token=abc",
+                    onToggle = {},
+                    onCopyUrl = {},
+                    onRegenerateToken = { regenerated = true }
+                )
+            }
+        }
+
+        compose.onNodeWithText("重新生成 Token").assertIsDisplayed()
+        compose.onNodeWithText("旧地址与已打开的网页会立即失效，需要用新地址重新打开").assertIsDisplayed()
+        compose.onNodeWithText("重新生成 Token").performClick()
+        assertTrue(regenerated)
     }
 
     @Test

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.FindReplace
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.HorizontalDivider
@@ -34,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -201,7 +203,8 @@ internal fun WebCompanionSection(
     running: Boolean,
     url: String?,
     onToggle: (Boolean) -> Unit,
-    onCopyUrl: (String) -> Unit
+    onCopyUrl: (String) -> Unit,
+    onRegenerateToken: () -> Unit
 ) {
     SectionCard(
         title = "阅读体验",
@@ -241,6 +244,24 @@ internal fun WebCompanionSection(
                     )
                 }
             }
+            Spacer(Modifier.height(4.dp))
+            TextButton(
+                onClick = onRegenerateToken,
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+            ) {
+                Icon(
+                    Icons.Outlined.Refresh,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text("重新生成 Token", style = MaterialTheme.typography.bodyMedium)
+            }
+            Text(
+                "旧地址与已打开的网页会立即失效，需要用新地址重新打开",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

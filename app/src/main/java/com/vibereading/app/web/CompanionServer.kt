@@ -17,10 +17,21 @@ import kotlinx.coroutines.runBlocking
  */
 class CompanionServer(
     port: Int,
-    private val token: String,
+    initialToken: String,
     private val api: CompanionApi,
     private val assets: AssetManager
 ) : NanoHTTPD(port) {
+
+    /**
+     * 运行期可热更新（设置页「重新生成 Token」）：新 Token 立即生效，
+     * 旧地址与浏览器 Cookie 随即 401，不需要重启服务器。
+     */
+    @Volatile
+    private var token: String = initialToken
+
+    fun updateToken(newToken: String) {
+        token = newToken
+    }
 
     private val gson = Gson()
 

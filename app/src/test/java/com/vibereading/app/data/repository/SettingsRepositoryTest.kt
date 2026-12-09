@@ -17,8 +17,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.File
@@ -110,6 +112,37 @@ class SettingsRepositoryTest {
         }
         val settings = repository.reading.settings.first()
         assertEquals("monospace", settings.fontFamily)
+    }
+
+    @Test
+    fun `companion token is generated once and reused`() = runBlocking {
+        val first = repository.companion.ensureToken()
+
+        assertEquals("Token 长度应与旧实现一致（128-bit 编码）", 24, first.length)
+        assertTrue("Token 只应包含 URL 安全字符", first.all { it.isLetterOrDigit() })
+        assertEquals("再次读取应复用同一 Token", first, repository.companion.ensureToken())
+        assertEquals(first, repository.companion.token.first())
+    }
+
+    @Test
+    fun `companion regenerateToken replaces persisted token`() = runBlocking {
+        val first = repository.companion.ensureToken()
+
+        val regenerated = repository.companion.regenerateToken()
+
+        assertNotEquals("重新生成应换新值", first, regenerated)
+        assertEquals(regenerated, repository.companion.token.first())
+        assertEquals("重新生成后 ensureToken 不应再改值", regenerated, repository.companion.ensureToken())
+    }
+
+    @Test
+    fun `companion token is visible to a newly assembled repository`() = runBlocking {
+        val token = repository.companion.ensureToken()
+
+        // 模拟 App 重启后重新装配 SettingsRepository：Token 必须原样读回
+        val reopened = SettingsRepository(RuntimeEnvironment.getApplication(), store)
+
+        assertEquals(token, reopened.companion.ensureToken())
     }
 }
 

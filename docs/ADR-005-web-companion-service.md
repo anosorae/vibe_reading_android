@@ -65,6 +65,13 @@
 - Web 端能力边界不扩大：仍只提供单章“开始/重试”，不提供取消，也不展示 SSE 流式译文。网页继续轮询 Room 中的章节耐久状态；准备、思考、流式文本等进程内实时状态不作为 Web API 契约。
 - 伴读服务活跃时仍由其 WakeLock/WifiLock 覆盖翻译保活；伴读未开启时，独立翻译前台服务按全部活动网络任务的集合启停，而不是随任一单章任务结束即停止。
 
+## 修订：伴读 Token 持久化与手动轮换（2026-12-09）
+
+本节覆盖第 2 节中“服务每次开启生成随机 Token”的原决策；鉴权方式（随机 Token、query/header/Cookie 三通道校验）不变。
+
+- Token 首次开启时生成并持久化到 DataStore（`web_companion_token`），跨服务重启、App 进程重启保持不变；地址仍为 `http://IP:9700/?token=xxx`。
+- 设置页提供「重新生成 Token」：新值落库后，运行中的服务通过 Token Flow 热切换到新值（`CompanionServer.updateToken()`，不重启服务器），旧地址与浏览器 Cookie 立即失效；服务未运行时下次开启生效。
+
 ## 后果
 
 - 新增依赖仅 NanoHTTPD 一个；权限（INTERNET/WAKE_LOCK/前台服务）与 cleartext 已具备。

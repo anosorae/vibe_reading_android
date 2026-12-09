@@ -123,7 +123,15 @@ fun SettingsScreen(
                         vm.toggleWebCompanion(enabled)
                     }
                 },
-                onCopyUrl = { clipboard.setText(AnnotatedString(it)) }
+                onCopyUrl = { clipboard.setText(AnnotatedString(it)) },
+                onRegenerateToken = {
+                    vm.regenerateWebCompanionToken()
+                    Toast.makeText(
+                        context,
+                        "Token 已重新生成，旧地址与已打开的网页已失效",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
             )
             DebugSection(onOpenLogs = onOpenLogs)
             SettingsIdentityCard(onClick = onOpenAbout, showWaveDecoration = true)

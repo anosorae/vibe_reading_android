@@ -28,10 +28,17 @@ import com.vibereading.app.log.startForegroundServiceLogged
 import com.vibereading.app.ui.reader.TranslationCoordinatorProvider
 import java.net.InetAddress
 import java.net.NetworkInterface
-import java.security.SecureRandom
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 /**
  * Web 伴读前台服务（ADR-005）：托管内嵌 HTTP 服务器，让同一 WiFi 下的电脑浏览器
@@ -39,7 +46,8 @@ import kotlinx.coroutines.flow.asStateFlow
  * 的 dataSync 前台服务模式：通知栏展示含 Token 的服务地址，持 WakeLock/WifiLock，
  * App 退后台/息屏后服务存活。
  *
- * Token 每次服务开启重新生成（进程重启后地址变化属预期，通知与设置页始终展示当前地址）。
+ * Token 持久化在 DataStore（`web_companion_token`）：首次开启生成后跨服务/进程重启
+ * 保持不变，直到用户手动「重新生成 Token」；运行中轮换由服务热更新，不重启服务器。
  */
 class WebCompanionService : Service() {
 
@@ -47,6 +55,9 @@ class WebCompanionService : Service() {
     private var wifiLock: WifiManager.WifiLock? = null
     private var server: CompanionServer? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+
+    /** 服务自身协程作用域：观察持久化 Token 变化并热更新，onDestroy 统一取消。 */
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     /** 系统时长上限已处理过：两个 onTimeout 重载只会执行一次收尾。 */
     private var timeoutHandled = false
@@ -61,8 +72,11 @@ class WebCompanionService : Service() {
             return START_NOT_STICKY
         }
         // Token 由 start() 经 Intent 传入（设置页在 start() 返回后即可展示地址）；
-        // START_STICKY 重启等 intent=null 场景回退到内存值或重新生成。
-        val token = intent?.getStringExtra(EXTRA_TOKEN) ?: currentToken ?: newToken()
+        // START_STICKY 进程重启（intent=null）时内存值已丢，同步读一次持久化偏好：
+        // 文件很小，且不能为了异步读取错过 startForeground 的时限。
+        val token = intent?.getStringExtra(EXTRA_TOKEN)
+            ?: currentToken
+            ?: runBlocking { SettingsRepository(applicationContext).companion.ensureToken() }
         currentToken = token
         // START_STICKY 系统重启（intent=null）也会走到这里，保持 isRunning 与真实状态一致
         isRunning = true
@@ -74,6 +88,7 @@ class WebCompanionService : Service() {
             acquireWifiLock()
             registerNetworkCallback()
             publishUrl()
+            observeTokenChanges(token)
         } else {
             // 端口被占等情况：服务无法提供功能，自行结束避免留下空前台通知
             stopSelf()
@@ -232,11 +247,39 @@ class WebCompanionService : Service() {
         val newUrl = currentUrl()
         if (newUrl == urlFlow.value) return
         _urlFlow.value = newUrl
-        if (newUrl != null) {
-            runCatching {
-                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                nm.notify(NOTIFICATION_ID, buildNotification(running = true))
-            }.onFailure { AppLog.put("伴读通知地址刷新失败", it) }
+        if (newUrl != null) postNotification()
+    }
+
+    /** 刷新常驻通知（地址/IP 或 Token 变化后调用）；服务未在前台时由调用方保证不调用。 */
+    private fun postNotification() {
+        runCatching {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.notify(NOTIFICATION_ID, buildNotification(running = true))
+        }.onFailure { AppLog.put("伴读通知刷新失败", it) }
+    }
+
+    /**
+     * 跟随持久化 Token：设置页「重新生成 Token」先落 DataStore，运行中的服务在这里
+     * 热切换到新值——旧地址与浏览器 Cookie 立即失效，无需重启服务器。
+     *
+     * 用 [initialToken] 而非 DataStore 首帧值做基线，覆盖「服务启动与手动轮换几乎同时」
+     * 的窗口：若首帧已与新值不同，会照常应用。
+     */
+    private fun observeTokenChanges(initialToken: String) {
+        serviceScope.launch {
+            var applied = initialToken
+            SettingsRepository(applicationContext).companion.token
+                .filterNotNull()
+                .distinctUntilChanged()
+                .collect { token ->
+                    if (token == applied) return@collect
+                    applied = token
+                    currentToken = token
+                    server?.updateToken(token)
+                    publishUrl()
+                    postNotification()
+                    AppLog.put("Web 伴读服务：Token 已重新生成")
+                }
         }
     }
 
@@ -265,6 +308,7 @@ class WebCompanionService : Service() {
     }
 
     override fun onDestroy() {
+        serviceScope.cancel()
         runCatching { server?.stop() }.onFailure { AppLog.put("伴读服务器停止异常", it) }
         server = null
         unregisterNetworkCallback()
@@ -297,7 +341,7 @@ class WebCompanionService : Service() {
         var isRunning: Boolean = false
             private set
 
-        /** 当前服务 Token（进程内存态，服务停止即失效）。 */
+        /** 当前服务 Token（进程内存态；持久值在 `CompanionPrefsStore.token`，服务停止不清除）。 */
         @Volatile
         var currentToken: String? = null
             private set
@@ -316,17 +360,19 @@ class WebCompanionService : Service() {
             return "http://$ip:$DEFAULT_PORT/?token=$token"
         }
 
-        /** 开启伴读服务（幂等；已运行时不重复启动，Token 不变）。 */
-        fun start(context: Context) {
+        /** 开启伴读服务（幂等；已运行时不重复启动，Token 保持不变）。 */
+        suspend fun start(context: Context) {
             if (isRunning) return
+            val appContext = context.applicationContext
+            // 先定 Token 再拉起服务：调用方（设置页）在 start() 返回后即可展示完整地址。
+            // 首次开启生成并持久化；之后跨服务/进程重启复用同一个值。
+            val token = SettingsRepository(appContext).companion.ensureToken()
             isRunning = true
             TranslationCoordinatorProvider.notifyCompanionServiceStateChanged()
-            // 先定 Token 再拉起服务：调用方（设置页）在 start() 返回后即可展示完整地址
-            val token = currentToken ?: newToken()
             currentToken = token
             _urlFlow.value = currentUrl()
-            val intent = Intent(context, WebCompanionService::class.java).putExtra(EXTRA_TOKEN, token)
-            if (!startForegroundServiceLogged(context, intent, "伴读服务 startForegroundService 失败")) {
+            val intent = Intent(appContext, WebCompanionService::class.java).putExtra(EXTRA_TOKEN, token)
+            if (!startForegroundServiceLogged(appContext, intent, "伴读服务 startForegroundService 失败")) {
                 isRunning = false
                 TranslationCoordinatorProvider.notifyCompanionServiceStateChanged()
                 currentToken = null
@@ -346,13 +392,6 @@ class WebCompanionService : Service() {
         /** 注册通知渠道，在 Application.onCreate 调用一次。 */
         fun createNotificationChannel(context: Context) =
             createQuietNotificationChannel(context, CHANNEL_ID, "Web 伴读服务")
-
-        /** 128-bit 随机 Token，URL 安全字符集。 */
-        private fun newToken(): String {
-            val alphabet = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-            val random = SecureRandom()
-            return buildString { repeat(24) { append(alphabet[random.nextInt(alphabet.length)]) } }
-        }
 
         /**
          * 请求系统「忽略电池优化」（ADR-005 局域网网页阅读）：手机锁屏并静置后 Android 进入

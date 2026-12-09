@@ -20,6 +20,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.vibereading.app.data.dict.DictDatabase
 import com.vibereading.app.data.remote.HttpRuleTextSource
+import com.vibereading.app.data.repository.BookGroupRepository
 import com.vibereading.app.data.repository.BookRepository
 import com.vibereading.app.data.repository.ChapterRepository
 import com.vibereading.app.data.repository.LlmProfileRepository
@@ -97,6 +98,7 @@ fun AppNavigation(
     }
 
     val bookRepo = remember { BookRepository(db.bookDao()) }
+    val bookGroupRepo = remember { BookGroupRepository(db.bookGroupDao()) }
     val chapterRepo = remember { ChapterRepository(db.chapterDao()) }
     val settingsRepo = remember { SettingsRepository(application) }
     val llmProfileRepo = remember { LlmProfileRepository(db.llmProfileDao(), settingsRepo) }
@@ -142,7 +144,7 @@ fun AppNavigation(
             ) {
                 val vm: BookshelfViewModel = viewModel(
                     factory = BookshelfViewModel.Factory(
-                        bookRepo, chapterRepo, settingsRepo, translationCoordinator
+                        bookRepo, chapterRepo, bookGroupRepo, settingsRepo, translationCoordinator
                     )
                 )
                 val settingsVm: SettingsViewModel = viewModel(

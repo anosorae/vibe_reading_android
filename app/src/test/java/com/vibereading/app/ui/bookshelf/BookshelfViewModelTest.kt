@@ -5,11 +5,13 @@ import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import com.vibereading.app.FakeTranslationService
 import com.vibereading.app.VibeReadingApp
+import com.vibereading.app.data.repository.BookGroupRepository
 import com.vibereading.app.data.repository.BookRepository
 import com.vibereading.app.data.repository.ChapterRepository
 import com.vibereading.app.data.repository.SettingsRepository
 import com.vibereading.app.domain.model.Book
 import com.vibereading.app.domain.model.Chapter
+import com.vibereading.app.domain.model.ShelfGroupFilter
 import com.vibereading.app.inMemoryPreferenceStore
 import com.vibereading.app.newInMemoryDb
 import com.vibereading.app.seedBookAndChapters
@@ -48,6 +50,7 @@ class BookshelfViewModelTest {
     private lateinit var db: com.vibereading.app.data.local.AppDatabase
     private lateinit var bookRepo: BookRepository
     private lateinit var chapterRepo: ChapterRepository
+    private lateinit var groupRepo: BookGroupRepository
     private lateinit var settings: SettingsRepository
     private lateinit var coordinatorScope: CoroutineScope
     private var vm: BookshelfViewModel? = null
@@ -59,6 +62,7 @@ class BookshelfViewModelTest {
         db = newInMemoryDb()
         bookRepo = BookRepository(db.bookDao())
         chapterRepo = ChapterRepository(db.chapterDao())
+        groupRepo = BookGroupRepository(db.bookGroupDao())
         settings = SettingsRepository(app, inMemoryPreferenceStore())
         coordinatorScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
@@ -75,7 +79,7 @@ class BookshelfViewModelTest {
         val coordinator = TranslationCoordinator(
             chapterRepo, FakeTranslationService(), coordinatorScope, app
         )
-        return BookshelfViewModel(bookRepo, chapterRepo, settings, coordinator).also { vm = it }
+        return BookshelfViewModel(bookRepo, chapterRepo, groupRepo, settings, coordinator).also { vm = it }
     }
 
     /** Room 用真实 IO 线程：等待走真实时钟，避免虚拟时间抢先超时。 */
@@ -239,5 +243,95 @@ class BookshelfViewModelTest {
 
         assertFalse(state.isLoading)
         assertNull(state.pendingOpenBookId)
+    }
+
+    @Test
+    fun `group filter narrows shelf to group and ungrouped`() = runTest {
+        seedBookAndChapters(db, bookId = 1L, chapterCount = 1, bookTitle = "玄幻书")
+        seedBookAndChapters(db, bookId = 2L, chapterCount = 1, bookTitle = "历史书")
+        val groupId = groupRepo.create("玄幻")
+        bookRepo.updateGroup(1L, groupId)
+        val viewModel = newVm()
+        awaitReal { viewModel.uiState.first { it.items.size == 2 && it.groups.size == 1 } }
+
+        viewModel.selectGroupFilter(groupId)
+        val grouped = awaitReal {
+            viewModel.uiState.first { it.groupFilter == groupId && it.filteredItems.size == 1 }
+        }
+        assertEquals(listOf("玄幻书"), grouped.filteredItems.map { it.book.title })
+
+        viewModel.selectGroupFilter(ShelfGroupFilter.UNGROUPED)
+        val ungrouped = awaitReal {
+            viewModel.uiState.first { it.groupFilter == ShelfGroupFilter.UNGROUPED && it.filteredItems.size == 1 }
+        }
+        assertEquals(listOf("历史书"), ungrouped.filteredItems.map { it.book.title })
+        assertEquals(2, ungrouped.items.size) // 分组筛选不影响全量列表
+    }
+
+    @Test
+    fun `search is applied inside selected group`() = runTest {
+        seedBookAndChapters(db, bookId = 1L, chapterCount = 1, bookTitle = "玄幻甲")
+        seedBookAndChapters(db, bookId = 2L, chapterCount = 1, bookTitle = "玄幻乙")
+        seedBookAndChapters(db, bookId = 3L, chapterCount = 1, bookTitle = "历史丙")
+        val groupId = groupRepo.create("玄幻")
+        bookRepo.updateGroup(1L, groupId)
+        bookRepo.updateGroup(2L, groupId)
+        val viewModel = newVm()
+        awaitReal { viewModel.uiState.first { it.items.size == 3 && it.groups.size == 1 } }
+
+        viewModel.selectGroupFilter(groupId)
+        awaitReal {
+            viewModel.uiState.first { it.groupFilter == groupId && it.filteredItems.size == 2 }
+        }
+        viewModel.setSearchQuery("乙")
+        val filtered = awaitReal { viewModel.uiState.first { it.filteredItems.size == 1 } }
+        assertEquals(listOf("玄幻乙"), filtered.filteredItems.map { it.book.title })
+    }
+
+    @Test
+    fun `deleting selected group falls back to all books`() = runTest {
+        seedBookAndChapters(db, bookId = 1L, chapterCount = 1, bookTitle = "甲书")
+        val groupId = groupRepo.create("甲组")
+        bookRepo.updateGroup(1L, groupId)
+        val viewModel = newVm()
+        viewModel.selectGroupFilter(groupId)
+        awaitReal { viewModel.uiState.first { it.groupFilter == groupId && it.groups.size == 1 } }
+
+        viewModel.deleteGroup(groupId)
+        val state = awaitReal {
+            viewModel.uiState.first { it.groups.isEmpty() && it.groupFilter == ShelfGroupFilter.ALL }
+        }
+
+        assertEquals(1, state.filteredItems.size)
+        // 删除分组只把书回落到未分组，不删书
+        assertNull(bookRepo.getBookByIdOnce(1L)!!.groupId)
+    }
+
+    @Test
+    fun `moveGroup swaps adjacent order`() = runTest {
+        val first = groupRepo.create("甲")
+        val second = groupRepo.create("乙")
+        val viewModel = newVm()
+        awaitReal { viewModel.uiState.first { it.groups.size == 2 } }
+
+        viewModel.moveGroup(second, up = true)
+        val moved = awaitReal { viewModel.uiState.first { it.groups.firstOrNull()?.id == second } }
+
+        assertEquals(listOf(second, first), moved.groups.map { it.id })
+    }
+
+    @Test
+    fun `assignGroup updates book group`() = runTest {
+        seedBookAndChapters(db, bookId = 1L, chapterCount = 1)
+        val groupId = groupRepo.create("甲组")
+        val viewModel = newVm()
+        awaitReal { viewModel.uiState.first { it.groups.size == 1 && it.items.size == 1 } }
+
+        viewModel.assignGroup(1L, groupId)
+        val state = awaitReal {
+            viewModel.uiState.first { it.items.single().book.groupId == groupId }
+        }
+
+        assertEquals(groupId, state.items.single().book.groupId)
     }
 }

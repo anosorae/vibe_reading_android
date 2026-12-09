@@ -5,17 +5,19 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import com.vibereading.app.data.local.dao.BookDao
+import com.vibereading.app.data.local.dao.BookGroupDao
 import com.vibereading.app.data.local.dao.ChapterDao
 import com.vibereading.app.data.local.dao.LlmProfileDao
 import com.vibereading.app.data.local.dao.ReadingTimeDao
 import com.vibereading.app.data.local.entity.BookEntity
+import com.vibereading.app.data.local.entity.BookGroupEntity
 import com.vibereading.app.data.local.entity.ChapterEntity
 import com.vibereading.app.data.local.entity.LlmProfileEntity
 import com.vibereading.app.data.local.entity.ReadingTimeEntity
 
 @Database(
-    entities = [BookEntity::class, ChapterEntity::class, LlmProfileEntity::class, ReadingTimeEntity::class],
-    version = 16,
+    entities = [BookEntity::class, ChapterEntity::class, LlmProfileEntity::class, ReadingTimeEntity::class, BookGroupEntity::class],
+    version = 17,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -23,6 +25,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun chapterDao(): ChapterDao
     abstract fun llmProfileDao(): LlmProfileDao
     abstract fun readingTimeDao(): ReadingTimeDao
+    abstract fun bookGroupDao(): BookGroupDao
 
     companion object {
         @Volatile
@@ -239,6 +242,28 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v16→v17：新增书架分组 book_groups 表，books 增可空 groupId 外键。
+         * 单分组归属；删除分组经 ON DELETE SET NULL 把组内书回落到未分组（不删书）。
+         */
+        val MIGRATION_16_17 = object : androidx.room.migration.Migration(16, 17) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS book_groups (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        name TEXT NOT NULL,
+                        orderIndex INTEGER NOT NULL,
+                        createdAt INTEGER NOT NULL
+                    )
+                """.trimIndent())
+                db.execSQL(
+                    "ALTER TABLE books ADD COLUMN groupId INTEGER DEFAULT NULL " +
+                        "REFERENCES book_groups(id) ON UPDATE NO ACTION ON DELETE SET NULL"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_books_groupId ON books(groupId)")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -246,7 +271,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "vibe_reading"
                 )
-                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16)
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17)
                     .build()
                 INSTANCE = instance
                 instance

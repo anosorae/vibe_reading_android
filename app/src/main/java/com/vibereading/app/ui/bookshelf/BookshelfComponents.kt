@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -35,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Search
@@ -42,6 +44,7 @@ import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,9 +60,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.vibereading.app.domain.model.BookGroup
 import com.vibereading.app.domain.model.BookShelfItem
+import com.vibereading.app.domain.model.ShelfGroupFilter
 
 /**
  * 书架顶栏：品牌名 / 副标题 + 两个圆钮（搜索、布局切换）。
@@ -160,7 +166,9 @@ internal fun BoxScope.BookshelfContent(
     onLongClickBook: (BookShelfItem) -> Unit,
     onMoreClickBook: (BookShelfItem) -> Unit,
     onSort: (String) -> Unit,
-    onToggleOrder: (String) -> Unit
+    onToggleOrder: (String) -> Unit,
+    onSelectGroupFilter: (Long) -> Unit,
+    onManageGroups: () -> Unit
 ) {
     when {
         state.isLoading -> CircularProgressIndicator(
@@ -173,8 +181,12 @@ internal fun BoxScope.BookshelfContent(
             SortBar(
                 sort = state.sort,
                 sortOrder = state.sortOrder,
+                groups = state.groups,
+                groupFilter = state.groupFilter,
                 onSort = onSort,
-                onToggleOrder = onToggleOrder
+                onToggleOrder = onToggleOrder,
+                onSelectGroupFilter = onSelectGroupFilter,
+                onManageGroups = onManageGroups
             )
             when {
                 state.filteredItems.isEmpty() -> Box(
@@ -182,7 +194,7 @@ internal fun BoxScope.BookshelfContent(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        "没有匹配「${searchText}」的书籍",
+                        emptyFilterMessage(state, searchText),
                         style = ShelfTypography.sortLabel,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -208,6 +220,20 @@ internal fun BoxScope.BookshelfContent(
             }
         }
     }
+}
+
+/**
+ * 空结果文案：搜索优先；否则区分「未分组 / 指定分组还没有书」，
+ * 避免用户误以为书被删了。
+ */
+private fun emptyFilterMessage(state: BookshelfUiState, searchText: String): String = when {
+    searchText.isNotBlank() -> "没有匹配「$searchText」的书籍"
+    state.groupFilter == ShelfGroupFilter.UNGROUPED -> "未分组还没有书籍"
+    state.groupFilter > 0 -> {
+        val groupName = state.groups.firstOrNull { it.id == state.groupFilter }?.name
+        if (groupName != null) "「$groupName」分组还没有书籍" else "该分组还没有书籍"
+    }
+    else -> "没有可显示的书籍"
 }
 
 @Composable
@@ -337,14 +363,18 @@ internal fun BoxScope.ShelfMessageBanner(message: String?) {
 
 /**
  * 排序行：设计基线里它是**裸文字**，没有卡片底 —— 它是一条筛选器，不是内容。
- * 刻意去掉了原先那个不可点的「全部书籍 ›」装饰：它长得像入口却点不动。
+ * 左侧排序、右侧分组筛选；「管理分组…」收在分组下拉末尾，保证没有分组时也有创建入口。
  */
 @Composable
 private fun SortBar(
     sort: String,
     sortOrder: String,
+    groups: List<BookGroup>,
+    groupFilter: Long,
     onSort: (String) -> Unit,
-    onToggleOrder: (String) -> Unit
+    onToggleOrder: (String) -> Unit,
+    onSelectGroupFilter: (Long) -> Unit,
+    onManageGroups: () -> Unit
 ) {
     val options = listOf(
         ShelfSort.RECENT to "最近阅读",
@@ -403,5 +433,78 @@ private fun SortBar(
                 }
             }
         }
+        Spacer(Modifier.weight(1f))
+        GroupFilterMenu(
+            groups = groups,
+            groupFilter = groupFilter,
+            onSelect = onSelectGroupFilter,
+            onManage = onManageGroups
+        )
     }
+}
+
+@Composable
+private fun GroupFilterMenu(
+    groups: List<BookGroup>,
+    groupFilter: Long,
+    onSelect: (Long) -> Unit,
+    onManage: () -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            modifier = Modifier.clickable { expanded = true },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Filled.Folder,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                groupFilterLabel(groups, groupFilter),
+                style = ShelfTypography.sortLabel,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 108.dp)
+            )
+            Icon(
+                Icons.Filled.ArrowDropDown,
+                contentDescription = "选择分组",
+                modifier = Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.onSurface
+            )
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text("全部分组") },
+                onClick = { expanded = false; onSelect(ShelfGroupFilter.ALL) }
+            )
+            DropdownMenuItem(
+                text = { Text("未分组") },
+                onClick = { expanded = false; onSelect(ShelfGroupFilter.UNGROUPED) }
+            )
+            groups.forEach { group ->
+                DropdownMenuItem(
+                    text = { Text(group.name) },
+                    onClick = { expanded = false; onSelect(group.id) }
+                )
+            }
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text("管理分组…") },
+                onClick = { expanded = false; onManage() }
+            )
+        }
+    }
+}
+
+/** 分组筛选当前值 → 文案；分组被删除的瞬间回退到「全部分组」。 */
+private fun groupFilterLabel(groups: List<BookGroup>, filter: Long): String = when (filter) {
+    ShelfGroupFilter.ALL -> "全部分组"
+    ShelfGroupFilter.UNGROUPED -> "未分组"
+    else -> groups.firstOrNull { it.id == filter }?.name ?: "全部分组"
 }

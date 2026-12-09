@@ -46,6 +46,8 @@ fun BookshelfScreen(
     var confirmDeleteBook by remember { mutableStateOf<BookShelfItem?>(null) }
     var sourceLangPickerBook by remember { mutableStateOf<BookShelfItem?>(null) }
     var confirmSourceLang by remember { mutableStateOf<Pair<BookShelfItem, String>?>(null) }
+    var groupManageVisible by remember { mutableStateOf(false) }
+    var groupPickerBook by remember { mutableStateOf<BookShelfItem?>(null) }
     var searchExpanded by remember { mutableStateOf(false) }
     var searchText by remember { mutableStateOf("") }
 
@@ -132,7 +134,9 @@ fun BookshelfScreen(
                     onLongClickBook = { menuBook = it },
                     onMoreClickBook = { menuBook = it },
                     onSort = vm::switchSort,
-                    onToggleOrder = vm::switchSortOrder
+                    onToggleOrder = vm::switchSortOrder,
+                    onSelectGroupFilter = vm::selectGroupFilter,
+                    onManageGroups = { groupManageVisible = true }
                 )
                 ShelfMessageBanner(message = message)
             }
@@ -142,6 +146,7 @@ fun BookshelfScreen(
     menuBook?.let { item ->
         BookActionsSheet(
             item = item,
+            groups = state.groups,
             onDismiss = { menuBook = null },
             onOpenBook = {
                 menuBook = null
@@ -149,6 +154,10 @@ fun BookshelfScreen(
             },
             onSelectSourceLanguage = {
                 sourceLangPickerBook = item
+                menuBook = null
+            },
+            onMoveToGroup = {
+                groupPickerBook = item
                 menuBook = null
             },
             onSelectCover = {
@@ -205,4 +214,32 @@ fun BookshelfScreen(
             confirmSourceLang = null
         }
     )
+
+    // 分组管理/选择面板的书籍数从全量书架条目派生，不额外查库
+    val groupBookCounts = remember(state.items) {
+        state.items.mapNotNull { it.book.groupId }.groupingBy { it }.eachCount()
+    }
+    if (groupManageVisible) {
+        ShelfGroupManageSheet(
+            groups = state.groups,
+            bookCounts = groupBookCounts,
+            onDismiss = { groupManageVisible = false },
+            onCreate = vm::createGroup,
+            onRename = vm::renameGroup,
+            onDelete = vm::deleteGroup,
+            onMove = vm::moveGroup
+        )
+    }
+    groupPickerBook?.let { item ->
+        ShelfGroupPickerSheet(
+            item = item,
+            groups = state.groups,
+            bookCounts = groupBookCounts,
+            onDismiss = { groupPickerBook = null },
+            onSelect = { groupId ->
+                vm.assignGroup(item.book.id, groupId)
+                groupPickerBook = null
+            }
+        )
+    }
 }

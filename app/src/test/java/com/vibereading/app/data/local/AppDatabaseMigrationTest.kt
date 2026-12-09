@@ -6,6 +6,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
+import com.vibereading.app.data.local.entity.BookGroupEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -30,13 +31,13 @@ class AppDatabaseMigrationTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Test
-    fun migrate5To16_dropsTranslatedColumn_andAddsRunId() {
+    fun migrate5To17_dropsTranslatedColumn_andAddsRunIdAndGroups() {
         val dbName = "migrate-5-6"
         createV5Database(context, dbName)
         try {
             // 用 Room + 迁移链打开：Room 严格校验迁移结果与当前实体 schema 一致
             val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
-                .addMigrations(AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9, AppDatabase.MIGRATION_9_10, AppDatabase.MIGRATION_10_11, AppDatabase.MIGRATION_11_12, AppDatabase.MIGRATION_12_13, AppDatabase.MIGRATION_13_14, AppDatabase.MIGRATION_14_15, AppDatabase.MIGRATION_15_16)
+                .addMigrations(AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9, AppDatabase.MIGRATION_9_10, AppDatabase.MIGRATION_10_11, AppDatabase.MIGRATION_11_12, AppDatabase.MIGRATION_12_13, AppDatabase.MIGRATION_13_14, AppDatabase.MIGRATION_14_15, AppDatabase.MIGRATION_15_16, AppDatabase.MIGRATION_16_17)
                 .build()
             runBlocking {
                 val book = db.bookDao().getBookById(1L)!!
@@ -61,6 +62,9 @@ class AppDatabaseMigrationTest {
             assertFalse("enableContextBoost 应被移除", "enableContextBoost" in profileColumns)
             assertFalse("contextChapters 应被移除", "contextChapters" in profileColumns)
             assertFalse("contextMaxChars 应被移除", "contextMaxChars" in profileColumns)
+            // v16→v17：书架分组表与 books.groupId
+            assertTrue("book_groups 应存在", "book_groups" in tables(sqlite))
+            assertTrue("groupId 应存在", "groupId" in columns(sqlite, "books"))
             assertNoForeignKeyViolations(sqlite)
             db.close()
         } finally {
@@ -69,7 +73,7 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
-    fun migrate2To15_fullChain_preservesData() {
+    fun migrate2To17_fullChain_preservesData() {
         val dbName = "migrate-2-13"
         val db = createV2Database(context, dbName)
 
@@ -86,6 +90,8 @@ class AppDatabaseMigrationTest {
         AppDatabase.MIGRATION_12_13.migrate(db)
         AppDatabase.MIGRATION_13_14.migrate(db)
         AppDatabase.MIGRATION_14_15.migrate(db)
+        AppDatabase.MIGRATION_15_16.migrate(db)
+        AppDatabase.MIGRATION_16_17.migrate(db)
 
         try {
             // v5→v6 后：lastReadPage（v3 加入）被 lastReadOffset 替代，translatedChapters 被移除
@@ -97,6 +103,9 @@ class AppDatabaseMigrationTest {
             assertTrue("languageMode 应存在", "languageMode" in bookColumns)
             // v12→v13：books 新增 sourceLanguage 列，存量书默认中文（ADR-003）
             assertTrue("sourceLanguage 应存在", "sourceLanguage" in bookColumns)
+            // v16→v17：books 新增可空 groupId 与 book_groups 表
+            assertTrue("groupId 应存在", "groupId" in bookColumns)
+            assertTrue("book_groups 应存在", "book_groups" in tables(db))
             val chapterColumns = columns(db, "chapters")
             assertTrue("errorMessage 应存在", "errorMessage" in chapterColumns)
             assertTrue("translationRunId 应存在", "translationRunId" in chapterColumns)
@@ -118,7 +127,7 @@ class AppDatabaseMigrationTest {
             assertFalse("contextMaxChars 应被移除", "contextMaxChars" in profileColumns)
 
             // 数据保留：进度 offset 归零（旧页码不转换），译文/状态保留
-            db.query("SELECT lastReadChapterId, lastReadOffset, lastReadAt, languageMode, sourceLanguage FROM books WHERE id = 1").use { c ->
+            db.query("SELECT lastReadChapterId, lastReadOffset, lastReadAt, languageMode, sourceLanguage, groupId FROM books WHERE id = 1").use { c ->
                 assertTrue(c.moveToFirst())
                 assertEquals(1L, c.getLong(0))
                 assertEquals(0, c.getInt(1))
@@ -126,6 +135,8 @@ class AppDatabaseMigrationTest {
                 // v9→v10：languageMode 默认中文；v12→v13：sourceLanguage 默认中文
                 assertEquals("zh", c.getString(3))
                 assertEquals("zh", c.getString(4))
+                // v16→v17：存量书未分组
+                assertNull(c.getString(5))
             }
             db.query("SELECT translatedContent, status, translationRunId, errorMessage FROM chapters WHERE id = 1").use { c ->
                 assertTrue(c.moveToFirst())
@@ -142,13 +153,13 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
-    fun migrate15To16_createsReadingTimeDaily_andPreservesData() {
+    fun migrate15To17_createsReadingTimeDaily_andPreservesData() {
         val dbName = "migrate-15-16"
         createV15Database(context, dbName)
         try {
-            // 用 Room + 迁移打开：Room 严格校验迁移结果与 v16 实体 schema 一致
+            // 用 Room + 迁移打开：Room 严格校验迁移结果与当前实体 schema 一致
             val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
-                .addMigrations(AppDatabase.MIGRATION_15_16)
+                .addMigrations(AppDatabase.MIGRATION_15_16, AppDatabase.MIGRATION_16_17)
                 .build()
             runBlocking {
                 val book = db.bookDao().getBookById(1L)!!
@@ -165,6 +176,37 @@ class AppDatabaseMigrationTest {
                 "reading_time_daily 应存在",
                 "reading_time_daily" in tables(sqlite)
             )
+            assertTrue("book_groups 应存在", "book_groups" in tables(sqlite))
+            assertNoForeignKeyViolations(sqlite)
+            db.close()
+        } finally {
+            context.deleteDatabase(dbName)
+        }
+    }
+
+    @Test
+    fun migrate16To17_createsBookGroups_andSetNullOnDelete() {
+        val dbName = "migrate-16-17"
+        createV16Database(context, dbName)
+        try {
+            val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+                .addMigrations(AppDatabase.MIGRATION_16_17)
+                .build()
+            runBlocking {
+                val book = db.bookDao().getBookById(1L)!!
+                assertEquals("测试书", book.title)
+                assertNull("存量书应未分组", book.groupId)
+
+                val groupId = db.bookGroupDao().insert(BookGroupEntity(name = "分组甲", orderIndex = 0))
+                assertTrue(db.bookDao().updateGroup(1L, groupId) > 0)
+                assertEquals(groupId, db.bookDao().getBookById(1L)!!.groupId)
+
+                db.bookGroupDao().delete(groupId)
+                assertNull("删除分组后书应回到未分组", db.bookDao().getBookById(1L)!!.groupId)
+            }
+            val sqlite = db.openHelper.writableDatabase
+            assertTrue("book_groups 应存在", "book_groups" in tables(sqlite))
+            assertTrue("books.groupId 应存在", "groupId" in columns(sqlite, "books"))
             assertNoForeignKeyViolations(sqlite)
             db.close()
         } finally {
@@ -299,6 +341,63 @@ class AppDatabaseMigrationTest {
                             "autoTranslateNext INTEGER NOT NULL, temperature REAL NOT NULL, topP REAL NOT NULL, " +
                             "isActive INTEGER NOT NULL)"
                     )
+                    db.execSQL(
+                        "INSERT INTO books (id, title, filePath, totalChapters, lastReadChapterId, lastReadOffset, lastReadAt, createdAt) " +
+                            "VALUES (1, '测试书', '/sdcard/a.txt', 2, 1, 42, 1000, 2000)"
+                    )
+                }
+
+                override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+            })
+            .build()
+        return factory.create(configuration).writableDatabase
+    }
+
+    /** 手工建 v16 库：v15 终态 + reading_time_daily（缺 room_master_table，Room 打开时执行迁移并校验）。 */
+    private fun createV16Database(context: Context, name: String): SupportSQLiteDatabase {
+        val factory = FrameworkSQLiteOpenHelperFactory()
+        val configuration = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(name)
+            .callback(object : SupportSQLiteOpenHelper.Callback(16) {
+                override fun onCreate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "CREATE TABLE books (" +
+                            "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                            "title TEXT NOT NULL, filePath TEXT NOT NULL, " +
+                            "totalChapters INTEGER NOT NULL, " +
+                            "lastReadChapterId INTEGER, lastReadOffset INTEGER NOT NULL DEFAULT 0, " +
+                            "lastReadAt INTEGER NOT NULL, createdAt INTEGER NOT NULL, " +
+                            "languageMode TEXT NOT NULL DEFAULT 'zh', " +
+                            "sourceLanguage TEXT NOT NULL DEFAULT 'zh', " +
+                            "format TEXT NOT NULL DEFAULT 'txt', coverPath TEXT)"
+                    )
+                    db.execSQL(
+                        "CREATE TABLE chapters (" +
+                            "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                            "bookId INTEGER NOT NULL, title TEXT NOT NULL, section TEXT, " +
+                            "chapterIndex INTEGER NOT NULL, content TEXT NOT NULL, " +
+                            "translatedContent TEXT, status INTEGER NOT NULL, errorMessage TEXT, " +
+                            "translationRunId INTEGER NOT NULL DEFAULT 0, " +
+                            "FOREIGN KEY(bookId) REFERENCES books(id) ON DELETE CASCADE)"
+                    )
+                    db.execSQL(
+                        "CREATE TABLE llm_profiles (" +
+                            "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                            "name TEXT NOT NULL, apiKey TEXT NOT NULL, apiBase TEXT NOT NULL, model TEXT NOT NULL, " +
+                            "chapterMaxChars INTEGER NOT NULL, maxOutputTokens INTEGER NOT NULL, " +
+                            "enableThinking INTEGER NOT NULL, enableExplainThinking INTEGER NOT NULL, " +
+                            "autoTranslateNext INTEGER NOT NULL, temperature REAL NOT NULL, topP REAL NOT NULL, " +
+                            "isActive INTEGER NOT NULL)"
+                    )
+                    db.execSQL(
+                        "CREATE TABLE reading_time_daily (" +
+                            "bookId INTEGER NOT NULL, epochDay INTEGER NOT NULL, seconds INTEGER NOT NULL, " +
+                            "PRIMARY KEY(bookId, epochDay), " +
+                            "FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE)"
+                    )
+                    db.execSQL("CREATE INDEX index_books_lastReadChapterId ON books(lastReadChapterId)")
+                    db.execSQL("CREATE INDEX index_chapters_bookId ON chapters(bookId)")
+                    db.execSQL("CREATE INDEX index_reading_time_daily_bookId ON reading_time_daily(bookId)")
                     db.execSQL(
                         "INSERT INTO books (id, title, filePath, totalChapters, lastReadChapterId, lastReadOffset, lastReadAt, createdAt) " +
                             "VALUES (1, '测试书', '/sdcard/a.txt', 2, 1, 42, 1000, 2000)"

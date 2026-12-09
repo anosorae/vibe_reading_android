@@ -50,13 +50,17 @@ class BookRepository(private val bookDao: BookDao) {
     suspend fun updateSourceLanguage(bookId: Long, sourceLanguage: String): Boolean =
         bookDao.updateSourceLanguage(bookId, sourceLanguage) > 0
 
+    /** 把书移动到指定分组（null = 未分组）。 */
+    suspend fun updateGroup(bookId: Long, groupId: Long?): Boolean =
+        bookDao.updateGroup(bookId, groupId) > 0
+
     private fun BookEntity.toDomain() = Book(
         id = id, title = title, filePath = filePath,
         totalChapters = totalChapters,
         lastReadChapterId = lastReadChapterId, lastReadOffset = lastReadOffset,
         lastReadAt = lastReadAt, languageMode = languageMode,
         sourceLanguage = sourceLanguage,
-        format = format, coverPath = coverPath, createdAt = createdAt
+        format = format, coverPath = coverPath, groupId = groupId, createdAt = createdAt
     )
 
     private fun Book.toEntity() = BookEntity(
@@ -65,7 +69,7 @@ class BookRepository(private val bookDao: BookDao) {
         lastReadChapterId = lastReadChapterId, lastReadOffset = lastReadOffset,
         lastReadAt = lastReadAt, languageMode = languageMode,
         sourceLanguage = sourceLanguage,
-        format = format, coverPath = coverPath, createdAt = createdAt
+        format = format, coverPath = coverPath, groupId = groupId, createdAt = createdAt
     )
 
     private fun BookWithProgress.toShelfItem() = BookShelfItem(

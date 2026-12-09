@@ -8,12 +8,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.vibereading.app.data.image.BookImageStore
+import com.vibereading.app.data.repository.BookGroupRepository
 import com.vibereading.app.data.repository.BookRepository
 import com.vibereading.app.data.repository.ChapterRepository
 import com.vibereading.app.data.repository.SettingsRepository
 import com.vibereading.app.domain.model.AppAccent
 import com.vibereading.app.domain.model.Book
+import com.vibereading.app.domain.model.BookGroup
 import com.vibereading.app.domain.model.BookShelfItem
+import com.vibereading.app.domain.model.ShelfGroupFilter
 import com.vibereading.app.domain.model.ThemeSettings
 import com.vibereading.app.domain.parser.EpubParser
 import com.vibereading.app.domain.parser.SourceLanguageDetector
@@ -50,6 +53,10 @@ data class BookshelfUiState(
     val layout: String = "grid",
     val sort: String = ShelfSort.RECENT,
     val sortOrder: String = SortOrder.DESC,
+    /** 书架分组列表（按展示顺序）；一本书最多属于一个分组。 */
+    val groups: List<BookGroup> = emptyList(),
+    /** 当前分组筛选：0 = 全部分组，-1 = 未分组，正数 = 分组 id。 */
+    val groupFilter: Long = ShelfGroupFilter.ALL,
     /** 外部应用「打开方式 / 分享」导入成功、待自动打开的新书 id（一次性事件）。 */
     val pendingOpenBookId: Long? = null
 )
@@ -57,6 +64,7 @@ data class BookshelfUiState(
 class BookshelfViewModel(
     private val bookRepo: BookRepository,
     private val chapterRepo: ChapterRepository,
+    private val groupRepo: BookGroupRepository,
     private val settingsRepo: SettingsRepository,
     private val translationCoordinator: TranslationCoordinator
 ) : ViewModel() {
@@ -69,34 +77,81 @@ class BookshelfViewModel(
     // 排序方式 + 排序方向合成流
     private val sortPref = combine(settingsRepo.bookshelf.sort, settingsRepo.bookshelf.sortOrder) { sort, order -> sort to order }
 
+    private data class ShelfPrefs(
+        val theme: ThemeSettings,
+        val layout: String,
+        val sort: String,
+        val sortOrder: String,
+        val query: String
+    )
+
+    private data class ShelfSnapshot(
+        val items: List<BookShelfItem>,
+        val filteredItems: List<BookShelfItem>,
+        val groups: List<BookGroup>,
+        val groupFilter: Long,
+        val prefs: ShelfPrefs
+    )
+
+    // 与书架列表无关的偏好合成流：主题 / 布局 / 排序 / 搜索
+    private val shelfPrefs = combine(
+        settingsRepo.theme.settings,
+        settingsRepo.bookshelf.layout,
+        sortPref,
+        searchQuery
+    ) { theme, layout, (sort, sortOrder), query ->
+        ShelfPrefs(theme, layout, sort, sortOrder, query)
+    }
+
     init {
         viewModelScope.launch {
             combine(
                 bookRepo.getShelfItems(),
-                settingsRepo.theme.settings,
-                settingsRepo.bookshelf.layout,
-                sortPref,
-                searchQuery
-            ) { items, theme, layout, (sort, sortOrder), query ->
-                val sorted = sortItems(items, sort, sortOrder)
-                val filtered = if (query.isBlank()) {
-                    sorted
-                } else {
-                    sorted.filter { it.book.title.contains(query.trim(), ignoreCase = true) }
+                groupRepo.groups,
+                settingsRepo.bookshelf.groupFilter,
+                shelfPrefs
+            ) { items, groups, groupFilter, prefs ->
+                val sorted = sortItems(items, prefs.sort, prefs.sortOrder)
+                // 「全部」之外先按分组过滤，再叠加书名搜索；items 保留全量供空书架/分组计数使用
+                val inGroup = sorted.filter {
+                    ShelfGroupFilter.matches(it.book.groupId, groupFilter)
                 }
+                val filtered = if (prefs.query.isBlank()) {
+                    inGroup
+                } else {
+                    inGroup.filter { it.book.title.contains(prefs.query.trim(), ignoreCase = true) }
+                }
+                ShelfSnapshot(sorted, filtered, groups, groupFilter, prefs)
+            }.collect { snapshot ->
                 // 只更新书架数据字段：整体替换会清掉 isLoading / shelfMessage /
                 // pendingOpenBookId 这些与列表发射无关的瞬时状态
                 _uiState.update {
                     it.copy(
-                        items = sorted,
-                        filteredItems = filtered,
-                        accent = theme.accent,
-                        layout = layout,
-                        sort = sort,
-                        sortOrder = sortOrder
+                        items = snapshot.items,
+                        filteredItems = snapshot.filteredItems,
+                        groups = snapshot.groups,
+                        groupFilter = snapshot.groupFilter,
+                        accent = snapshot.prefs.theme.accent,
+                        layout = snapshot.prefs.layout,
+                        sort = snapshot.prefs.sort,
+                        sortOrder = snapshot.prefs.sortOrder
                     )
                 }
-            }.collect {}
+            }
+        }
+        // 选中的分组被删除后自动回退「全部」，避免持久化一个不存在的筛选
+        viewModelScope.launch {
+            combine(groupRepo.groups, settingsRepo.bookshelf.groupFilter) { groups, filter ->
+                groups to filter
+            }.collect { (groups, filter) ->
+                if (filter > 0 && groups.none { it.id == filter }) {
+                    try {
+                        settingsRepo.bookshelf.saveGroupFilter(ShelfGroupFilter.ALL)
+                    } catch (e: Exception) {
+                        AppLog.put("分组已删除，重置书架筛选失败 groupId=$filter", e)
+                    }
+                }
+            }
         }
     }
 
@@ -114,6 +169,82 @@ class BookshelfViewModel(
 
     fun switchSortOrder(order: String) {
         viewModelScope.launch { settingsRepo.bookshelf.saveSortOrder(order) }
+    }
+
+    /** 切换分组筛选（0=全部，-1=未分组，正数=分组 id）。 */
+    fun selectGroupFilter(filter: Long) {
+        viewModelScope.launch { settingsRepo.bookshelf.saveGroupFilter(filter) }
+    }
+
+    fun createGroup(name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            try {
+                groupRepo.create(trimmed)
+            } catch (e: Exception) {
+                AppLog.put("创建书架分组失败 name=$trimmed", e)
+                _uiState.update { it.copy(shelfMessage = "创建分组失败") }
+            }
+        }
+    }
+
+    fun renameGroup(id: Long, name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            try {
+                groupRepo.rename(id, trimmed)
+            } catch (e: Exception) {
+                AppLog.put("重命名书架分组失败 groupId=$id", e)
+                _uiState.update { it.copy(shelfMessage = "重命名分组失败") }
+            }
+        }
+    }
+
+    fun deleteGroup(id: Long) {
+        viewModelScope.launch {
+            try {
+                groupRepo.delete(id)
+            } catch (e: Exception) {
+                AppLog.put("删除书架分组失败 groupId=$id", e)
+                _uiState.update { it.copy(shelfMessage = "删除分组失败") }
+                return@launch
+            }
+            // 删除的是当前筛选分组时立即回退，不必等 stale 监测流下一轮发射
+            if (_uiState.value.groupFilter == id) {
+                try {
+                    settingsRepo.bookshelf.saveGroupFilter(ShelfGroupFilter.ALL)
+                } catch (e: Exception) {
+                    AppLog.put("删除分组后重置筛选失败 groupId=$id", e)
+                }
+            }
+        }
+    }
+
+    fun moveGroup(id: Long, up: Boolean) {
+        viewModelScope.launch {
+            try {
+                groupRepo.move(id, up)
+            } catch (e: Exception) {
+                AppLog.put("调整书架分组顺序失败 groupId=$id", e)
+                _uiState.update { it.copy(shelfMessage = "调整分组顺序失败") }
+            }
+        }
+    }
+
+    /** 把书移动到指定分组；null = 未分组。 */
+    fun assignGroup(bookId: Long, groupId: Long?) {
+        viewModelScope.launch {
+            try {
+                if (!bookRepo.updateGroup(bookId, groupId)) {
+                    _uiState.update { it.copy(shelfMessage = "移动分组失败：书籍不存在") }
+                }
+            } catch (e: Exception) {
+                AppLog.put("移动书籍分组失败 bookId=$bookId", e)
+                _uiState.update { it.copy(shelfMessage = "移动分组失败") }
+            }
+        }
     }
 
     /** 书架排序：最近阅读 / 书名 / 上传时间，支持升序/降序。 */
@@ -159,6 +290,15 @@ class BookshelfViewModel(
                             it.pendingOpenBookId
                         }
                     )
+                }
+                // 新书默认未分组；清掉分组筛选，避免「导入成功却不在当前分组视图」。
+                // 单独兜住写偏好失败：导入已经成功，不能因此把横幅改成「上传失败」
+                if (_uiState.value.groupFilter != ShelfGroupFilter.ALL) {
+                    try {
+                        settingsRepo.bookshelf.saveGroupFilter(ShelfGroupFilter.ALL)
+                    } catch (e: Exception) {
+                        AppLog.put("导入后重置书架分组筛选失败", e)
+                    }
                 }
             } catch (e: Exception) {
                 AppLog.put("书籍上传失败", e)
@@ -340,12 +480,13 @@ class BookshelfViewModel(
     class Factory(
         private val bookRepo: BookRepository,
         private val chapterRepo: ChapterRepository,
+        private val groupRepo: BookGroupRepository,
         private val settingsRepo: SettingsRepository,
         private val translationCoordinator: TranslationCoordinator
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return BookshelfViewModel(bookRepo, chapterRepo, settingsRepo, translationCoordinator) as T
+            return BookshelfViewModel(bookRepo, chapterRepo, groupRepo, settingsRepo, translationCoordinator) as T
         }
     }
 }

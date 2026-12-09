@@ -69,4 +69,8 @@ interface BookDao {
     /** 更正本书原文语言（"zh" 或 "en"）；译文清空由 ChaptersDao.resetAllChaptersForBook 负责。 */
     @Query("UPDATE books SET sourceLanguage = :sourceLanguage WHERE id = :bookId")
     suspend fun updateSourceLanguage(bookId: Long, sourceLanguage: String): Int
+
+    /** 把书移动到指定分组（null = 未分组）；删除分组时的回落由外键 SET NULL 负责。 */
+    @Query("UPDATE books SET groupId = :groupId WHERE id = :bookId")
+    suspend fun updateGroup(bookId: Long, groupId: Long?): Int
 }

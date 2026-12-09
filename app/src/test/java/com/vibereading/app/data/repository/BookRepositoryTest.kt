@@ -1,6 +1,7 @@
 package com.vibereading.app.data.repository
 
 import com.vibereading.app.data.local.AppDatabase
+import com.vibereading.app.data.local.entity.BookGroupEntity
 import com.vibereading.app.domain.model.Book
 import com.vibereading.app.domain.model.Chapter
 import com.vibereading.app.newInMemoryDb
@@ -41,14 +42,29 @@ class BookRepositoryTest {
 
     @Test
     fun `insert and read back preserves all domain fields`() = runBlocking {
+        val groupId = db.bookGroupDao().insert(BookGroupEntity(name = "测试分组", orderIndex = 0))
         val book = Book(
             title = "测试书", filePath = "/tmp/a.epub", totalChapters = 7,
             lastReadChapterId = 3L, lastReadOffset = 42, lastReadAt = 123L,
             languageMode = "en", sourceLanguage = "en",
-            format = "epub", coverPath = "covers/9_abc.jpg", createdAt = 456L
+            format = "epub", coverPath = "covers/9_abc.jpg", groupId = groupId, createdAt = 456L
         )
         val id = repo.insert(book)
         assertEquals(book.copy(id = id), repo.getBookByIdOnce(id))
+    }
+
+    @Test
+    fun `updateGroup moves book between group and ungrouped`() = runBlocking {
+        seedBookAndChapters(db, bookId = 1L, chapterCount = 1)
+        val groupId = db.bookGroupDao().insert(BookGroupEntity(name = "甲组", orderIndex = 0))
+
+        assertTrue(repo.updateGroup(1L, groupId))
+        assertEquals(groupId, repo.getBookByIdOnce(1L)!!.groupId)
+
+        assertTrue(repo.updateGroup(1L, null))
+        assertNull(repo.getBookByIdOnce(1L)!!.groupId)
+
+        assertFalse(repo.updateGroup(999L, groupId))
     }
 
     @Test

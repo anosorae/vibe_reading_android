@@ -9,10 +9,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.HideImage
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
@@ -38,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.vibereading.app.data.image.BookImageStore
+import com.vibereading.app.domain.model.BookGroup
 import com.vibereading.app.domain.model.BookShelfItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -46,14 +48,20 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun BookActionsSheet(
     item: BookShelfItem,
+    groups: List<BookGroup>,
     onDismiss: () -> Unit,
     onOpenBook: () -> Unit,
     onSelectSourceLanguage: () -> Unit,
+    onMoveToGroup: () -> Unit,
     onSelectCover: () -> Unit,
     onSearchCover: () -> Unit,
     onRemoveCover: () -> Unit,
     onDelete: () -> Unit
 ) {
+    // 当前分组名用于菜单副标题；分组被删除后书已回落到未分组，这里按 id 查不到就显示「未分组」
+    val currentGroupName = item.book.groupId?.let { id ->
+        groups.firstOrNull { it.id == id }?.name
+    }
     // 内嵌封面备份是否存在：决定菜单显示「恢复原封面」还是「移除封面」（与 VM 用同一判据）。
     // 磁盘 stat 放 IO，菜单打开时只查一次
     val canRestoreCover by produceState(
@@ -95,8 +103,15 @@ internal fun BookActionsSheet(
                 headlineContent = { Text("本书原文语言") },
                 supportingContent = { Text(if (item.book.sourceLanguage == "en") "英文原版" else "中文原版") },
                 leadingContent = { Icon(Icons.Filled.Translate, contentDescription = null) },
-                trailingContent = { Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null) },
+                trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
                 modifier = Modifier.clickable(onClick = onSelectSourceLanguage)
+            )
+            ListItem(
+                headlineContent = { Text("移动到分组") },
+                supportingContent = { Text(currentGroupName ?: "未分组") },
+                leadingContent = { Icon(Icons.Filled.Folder, contentDescription = null) },
+                trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                modifier = Modifier.clickable(onClick = onMoveToGroup)
             )
             ListItem(
                 headlineContent = { Text(if (item.book.coverPath == null) "设置封面" else "更换封面") },

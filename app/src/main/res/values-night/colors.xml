@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- 深色启动窗口底色：与深色默认档（indigoDarkColorScheme）的 background 一致 -->
+    <color name="launch_background">#101A20</color>
+
+</resources>

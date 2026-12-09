@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="192dp"
+    android:height="192dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+    <!-- 系统启动页：画面预缩居中，平台居中裁剪后正好呈现全图 -->
+    <path android:pathData="M90.24,48 H197.76 A42.24,42.24 0 0 1 240,90.24 V197.76 A42.24,42.24 0 0 1 197.76,240 H90.24 A42.24,42.24 0 0 1 48,197.76 V90.24 A42.24,42.24 0 0 1 90.24,48 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="48"
+                android:endX="0"
+                android:endY="240"
+                android:startColor="#FF4AA3FF"
+                android:endColor="#FF0B6FDF" />
+        </aapt:attr>
+    </path>
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M48,172.44 C80,172.44 115.56,180.44 144,190.22 C172.44,180.44 208,172.44 240,172.44 L240,240 L48,240 Z" />
+    <path
+        android:fillColor="#FF052A5E"
+        android:pathData="M124.44,97.78 H163.56 C175.34,97.78 184.89,107.33 184.89,119.11 V133.33 C184.89,145.12 175.34,154.67 163.56,154.67 H124.44 C112.66,154.67 103.11,145.12 103.11,133.33 V119.11 C103.11,107.33 112.66,97.78 124.44,97.78 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M124.44,94.22 H163.56 C175.34,94.22 184.89,103.77 184.89,115.56 V129.78 C184.89,141.56 175.34,151.11 163.56,151.11 H124.44 C112.66,151.11 103.11,141.56 103.11,129.78 V115.56 C103.11,103.77 112.66,94.22 124.44,94.22 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M120.89,147.56 L110.22,167.11 L140.44,149.33 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF0A6FDE"
+        android:strokeWidth="4.62"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M125.87,109.33 L128.36,114.84 M114.67,119.47 L137.78,119.47 M132.62,120.18 L116.27,136 M119.82,120.18 L136.18,136" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF0A6FDE"
+        android:strokeWidth="4.62"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M161.78,109.87 L150.4,136 M161.78,109.87 L173.16,136 M153.78,128.36 L169.78,128.36" />
+</vector>

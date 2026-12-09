@@ -46,6 +46,8 @@ data class BookshelfUiState(
     val items: List<BookShelfItem> = emptyList(),
     val filteredItems: List<BookShelfItem> = emptyList(),
     val isLoading: Boolean = false,
+    /** 首次数据到达前为 true：书架首帧显示骨架屏，避免品牌页淡出后先闪一下「书架空空如也」。 */
+    val isInitialLoading: Boolean = true,
     /** 书架操作提示（导入结果 / 封面设置结果）；文案含「失败」时横幅显示红色。 */
     val shelfMessage: String? = null,
     val accent: AppAccent = AppAccent.VIBE,
@@ -134,7 +136,8 @@ class BookshelfViewModel(
                         accent = snapshot.prefs.theme.accent,
                         layout = snapshot.prefs.layout,
                         sort = snapshot.prefs.sort,
-                        sortOrder = snapshot.prefs.sortOrder
+                        sortOrder = snapshot.prefs.sortOrder,
+                        isInitialLoading = false
                     )
                 }
             }

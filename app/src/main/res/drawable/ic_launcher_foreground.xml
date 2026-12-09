@@ -1,7 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
-<inset xmlns:android="http://schemas.android.com/apk/res/android"
-    android:insetLeft="22dp"
-    android:insetTop="22dp"
-    android:insetRight="22dp"
-    android:insetBottom="22dp"
-    android:drawable="@drawable/ic_brand_mark" />
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 前景层：白色对话气泡 + 加粗的「文」「A」（缩进安全圆适配蒙版）；必须是 108dp vector，禁止用 inset 包壳 -->
+    <path
+        android:fillColor="#FF052A5E"
+        android:pathData="M45.75,34.5 H62.25 C67.22,34.5 71.25,38.53 71.25,43.5 V49.5 C71.25,54.47 67.22,58.5 62.25,58.5 H45.75 C40.78,58.5 36.75,54.47 36.75,49.5 V43.5 C36.75,38.53 40.78,34.5 45.75,34.5 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M45.75,33 H62.25 C67.22,33 71.25,37.03 71.25,42 V48 C71.25,52.97 67.22,57 62.25,57 H45.75 C40.78,57 36.75,52.97 36.75,48 V42 C36.75,37.03 40.78,33 45.75,33 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M44.25,55.5 L39.75,63.75 L52.5,56.25 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF0A6FDE"
+        android:strokeWidth="1.95"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M46.35,39.38 L47.4,41.7 M41.62,43.65 L51.38,43.65 M49.2,43.95 L42.3,50.62 M43.8,43.95 L50.7,50.62" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF0A6FDE"
+        android:strokeWidth="1.95"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M61.5,39.6 L56.7,50.62 M61.5,39.6 L66.3,50.62 M58.12,47.4 L64.88,47.4" />
+</vector>

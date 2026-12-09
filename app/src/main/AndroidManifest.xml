@@ -14,10 +14,11 @@
         android:name=".VibeReadingApp"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:usesCleartextTraffic="true"
-        android:theme="@style/Theme.VibeReading">
+        android:theme="@style/Theme.VibeReading.Starting">
 
         <!-- singleTop：外部「打开方式 / 分享」在 App 已在前台时走 onNewIntent，
              不再往栈顶压一个重复的 MainActivity 实例 -->

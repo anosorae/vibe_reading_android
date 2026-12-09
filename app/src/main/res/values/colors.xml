@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- 启动窗口底色：跟随系统深浅（values-night 里有深色版），
+         与 App 默认档（黛蓝）页面底色一致，消除启动闪白。 -->
+    <color name="launch_background">#F6F9FC</color>
+
+    <!-- 用户强制浅色 / 深色时使用的固定启动底色（MainActivity 按偏好显式选主题） -->
+    <color name="launch_background_light">#F6F9FC</color>
+    <color name="launch_background_dark">#101A20</color>
+
+</resources>

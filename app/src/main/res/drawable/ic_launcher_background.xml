@@ -5,19 +5,20 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- 背景层：品牌蓝竖向渐变 + 贴底出血的白色摊开书（书页上提适配蒙版可见区） -->
     <path android:pathData="M0,0 H108 V108 H0 Z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:type="linear"
                 android:startX="0"
                 android:startY="0"
-                android:endX="108"
+                android:endX="0"
                 android:endY="108"
-                android:startColor="#0A6FDE"
-                android:endColor="#4C6E92" />
+                android:startColor="#FF4AA3FF"
+                android:endColor="#FF0B6FDF" />
         </aapt:attr>
     </path>
     <path
-        android:fillColor="#38FFFFFF"
-        android:pathData="M0,77.76 C30.24,58.32 62.64,99.36 108,66.96 L108,108 L0,108 Z" />
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M0,64 C18,64 38,68.5 54,74 C70,68.5 90,64 108,64 L108,108 L0,108 Z" />
 </vector>

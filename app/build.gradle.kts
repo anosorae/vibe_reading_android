@@ -144,6 +144,9 @@ dependencies {
 
     // Core
     implementation("androidx.core:core-ktx:1.15.0")
+    // 启动页：Android 12+ SplashScreen API 的兼容库（API 26–30 走兼容实现），
+    // 配合 Theme.VibeReading.Starting 消除启动闪白与图标跳动（见 docs/ADR-008）
+    implementation("androidx.core:core-splashscreen:1.0.1")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")

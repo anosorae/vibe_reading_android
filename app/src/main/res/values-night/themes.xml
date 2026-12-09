@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- 深色下的 App 主题：启动主题与启动底色由 values-night/colors.xml 跟随，
+         这里只需要把父主题换成深色，避免 Compose 首帧之前露出浅色窗口。 -->
+    <style name="Theme.VibeReading" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/launch_background</item>
+    </style>
+
+</resources>

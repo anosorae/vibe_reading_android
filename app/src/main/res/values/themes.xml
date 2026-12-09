@@ -1,4 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.VibeReading" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <!-- 启动主题（AndroidManifest 的 application android:theme）：
+         Android 12+ 走平台 SplashScreen，API 26–30 由 core-splashscreen 兼容实现。
+         installSplashScreen() 之后切到 postSplashScreenTheme。
+         背景色与 App 默认档（黛蓝）页面底色一致 → 启动不再闪白；
+         图标用自包含的 ic_splash_icon（不依赖系统蒙版），与 App 品牌页画的是同一张图。 -->
+    <style name="Theme.VibeReading.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/launch_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_icon</item>
+        <item name="postSplashScreenTheme">@style/Theme.VibeReading</item>
+    </style>
+
+    <!-- 用户在设置里强制浅色/深色、且与系统当前深浅相反时，MainActivity 显式选用这两个变体
+         （否则 values-night 的启动底色会和 App 首帧对不上，启动瞬间闪一下）。
+         每个变体把 postSplashScreenTheme 也一起钉死，installSplashScreen() 之后不用再改主题。 -->
+    <style name="Theme.VibeReading.Starting.Light" parent="Theme.VibeReading.Starting">
+        <item name="windowSplashScreenBackground">@color/launch_background_light</item>
+        <item name="postSplashScreenTheme">@style/Theme.VibeReading.Light</item>
+    </style>
+
+    <style name="Theme.VibeReading.Starting.Dark" parent="Theme.VibeReading.Starting">
+        <item name="windowSplashScreenBackground">@color/launch_background_dark</item>
+        <item name="postSplashScreenTheme">@style/Theme.VibeReading.Dark</item>
+    </style>
+
+    <!-- App 主题：windowBackground 与页面底色一致，Compose 首帧之前不再露出 Material 的 #FAFAFA -->
+    <style name="Theme.VibeReading" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/launch_background</item>
+    </style>
+
+    <style name="Theme.VibeReading.Light" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/launch_background_light</item>
+    </style>
+
+    <style name="Theme.VibeReading.Dark" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/launch_background_dark</item>
+    </style>
+
 </resources>

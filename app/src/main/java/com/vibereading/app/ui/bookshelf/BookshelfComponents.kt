@@ -171,6 +171,9 @@ internal fun BoxScope.BookshelfContent(
     onManageGroups: () -> Unit
 ) {
     when {
+        // 首帧数据未到：骨架屏顶住版面（品牌页淡出后不会先闪一下空态）
+        state.isInitialLoading -> ShelfSkeleton()
+
         state.isLoading -> CircularProgressIndicator(
             modifier = Modifier.align(Alignment.Center),
             color = MaterialTheme.colorScheme.primary

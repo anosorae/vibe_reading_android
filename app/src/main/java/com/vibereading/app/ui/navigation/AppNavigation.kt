@@ -1,5 +1,6 @@
 package com.vibereading.app.ui.navigation
 
+import android.net.Uri
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.EnterTransition
@@ -41,6 +42,7 @@ import com.vibereading.app.ui.settings.TranslationParamsDetailScreen
 import com.vibereading.app.ui.stats.StatisticsViewModel
 import com.vibereading.app.web.WebCompanionService
 import com.vibereading.app.VibeReadingApp
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 
 object Routes {
@@ -58,10 +60,22 @@ object Routes {
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun AppNavigation() {
+fun AppNavigation(
+    pendingOpenUri: StateFlow<Uri?>,
+    onPendingOpenConsumed: () -> Unit
+) {
     val navController = rememberNavController()
     val application = navController.context.applicationContext as VibeReadingApp
     val db = application.database
+
+    // 外部应用「用其他应用打开 / 分享到译读」送进来的文件：先回到书架 route。
+    // 导入由书架 ViewModel 执行，导入结果横幅与「成功后自动打开新书」也都在书架侧完成。
+    val externalOpenUri by pendingOpenUri.collectAsState()
+    LaunchedEffect(externalOpenUri) {
+        if (externalOpenUri != null) {
+            navController.popBackStack(Routes.BOOKSHELF, inclusive = false)
+        }
+    }
 
     // 上次启动若崩溃，本次启动提示用户查看崩溃日志
     var showCrashPrompt by remember { mutableStateOf(CrashMark.consumeCrashed(application)) }
@@ -152,6 +166,8 @@ fun AppNavigation() {
                     onOpenTextReplaceRules = { navController.navigate(Routes.TEXT_REPLACE_RULES) { launchSingleTop = true } },
                     onOpenAbout = { navController.navigate(Routes.ABOUT) { launchSingleTop = true } },
                     onExitProfile = {},
+                    externalOpenUri = externalOpenUri,
+                    onExternalOpenConsumed = onPendingOpenConsumed,
                     coverTransition = { bookId ->
                         with(bookTransitionScope) { bookContainerBounds(bookId, this@composable) }
                     }

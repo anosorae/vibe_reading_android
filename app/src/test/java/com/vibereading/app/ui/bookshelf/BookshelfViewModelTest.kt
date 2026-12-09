@@ -28,6 +28,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -203,5 +204,40 @@ class BookshelfViewModelTest {
         assertFalse(state.isLoading)
         assertTrue(state.shelfMessage!!.startsWith("上传失败"))
         assertTrue(bookRepo.getShelfItems().first().isEmpty())
+    }
+
+    @Test
+    fun `uploadBook with autoOpen marks imported book to open`() = runTest {
+        val app = ApplicationProvider.getApplicationContext<VibeReadingApp>()
+        val txt = "第一章 起\n\n这是第一章的中文正文内容。".toByteArray()
+        val uri = Uri.parse("content://test/微信书.txt")
+        shadowOf(app.contentResolver).registerInputStream(uri, txt.inputStream())
+        val viewModel = newVm()
+
+        viewModel.uploadBook(app, uri, autoOpenAfterImport = true)
+        // 书架条目流（insert 触发）不得清掉这次性标记
+        val state = awaitReal { viewModel.uiState.first { it.pendingOpenBookId != null } }
+
+        val book = awaitReal { bookRepo.getShelfItems().first { it.isNotEmpty() } }.single().book
+        assertEquals(book.id, state.pendingOpenBookId)
+
+        viewModel.consumePendingOpenBook()
+        val consumed = awaitReal { viewModel.uiState.first { it.pendingOpenBookId == null } }
+        assertNull(consumed.pendingOpenBookId)
+    }
+
+    @Test
+    fun `uploadBook without autoOpen does not mark book to open`() = runTest {
+        val app = ApplicationProvider.getApplicationContext<VibeReadingApp>()
+        val txt = "第一章 起\n\n这是第一章的中文正文内容。".toByteArray()
+        val uri = Uri.parse("content://test/书架上传.txt")
+        shadowOf(app.contentResolver).registerInputStream(uri, txt.inputStream())
+        val viewModel = newVm()
+
+        viewModel.uploadBook(app, uri)
+        val state = awaitReal { viewModel.uiState.first { it.shelfMessage != null } }
+
+        assertFalse(state.isLoading)
+        assertNull(state.pendingOpenBookId)
     }
 }

@@ -19,14 +19,47 @@
         android:usesCleartextTraffic="true"
         android:theme="@style/Theme.VibeReading">
 
+        <!-- singleTop：外部「打开方式 / 分享」在 App 已在前台时走 onNewIntent，
+             不再往栈顶压一个重复的 MainActivity 实例 -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- 「用其他应用打开」：MIME 明确但路径可能不透明（MediaStore/FileProvider 数字 ID） -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="application/epub+zip" />
+            </intent-filter>
+
+            <!-- 「用其他应用打开」：MIME 缺失/不规范，但路径带扩展名（部分文件管理器、微信） -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:pathPattern=".*\\.txt" />
+                <data android:pathPattern=".*\\.TXT" />
+                <data android:pathPattern=".*\\.epub" />
+                <data android:pathPattern=".*\\.EPUB" />
+            </intent-filter>
+
+            <!-- 「分享到译读」：只注册 TXT/EPUB，不污染其它类型的分享面板 -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="application/epub+zip" />
             </intent-filter>
         </activity>
 

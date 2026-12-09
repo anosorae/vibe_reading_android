@@ -7,18 +7,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -36,6 +37,7 @@ import com.vibereading.app.ui.stats.StatisticsScreen
 import com.vibereading.app.ui.stats.StatisticsViewModel
 import com.vibereading.app.ui.theme.LocalIsDarkTheme
 import com.vibereading.app.ui.theme.LocalStableSystemBarInsets
+import kotlinx.coroutines.launch
 
 internal enum class AppTab(val label: String, val icon: ImageVector) {
     BOOKSHELF("书架", Icons.AutoMirrored.Filled.MenuBook),
@@ -63,10 +65,20 @@ internal fun AppShell(
     onOpenTextReplaceRules: () -> Unit,
     onOpenAbout: () -> Unit,
     onExitProfile: () -> Unit,
-    coverTransition: @Composable (Long) -> Modifier
+    coverTransition: @Composable (Long) -> Modifier,
+    externalOpenUri: Uri? = null,
+    onExternalOpenConsumed: () -> Unit = {}
 ) {
-    var selectedTabName by rememberSaveable { mutableStateOf(AppTab.BOOKSHELF.name) }
-    val selectedTab = AppTab.valueOf(selectedTabName)
+    // 三栏内容横向翻页：底栏点按与滑动手势共用同一个 PagerState。
+    // 选中态从 currentPage 派生（拖过半页即切换），底栏胶囊与加号按钮随之更新；
+    // PagerState 自带 saveable，旋转/进程重建后仍停在原来那一栏。
+    val tabs = AppTab.entries
+    val pagerState = rememberPagerState { tabs.size }
+    val selectedTab = tabs[pagerState.currentPage]
+    val scope = rememberCoroutineScope()
+    val selectTab: (AppTab) -> Unit = { tab ->
+        scope.launch { pagerState.animateScrollToPage(tab.ordinal) }
+    }
     val isDark = LocalIsDarkTheme.current
     val stableInsets = LocalStableSystemBarInsets.current
 
@@ -94,6 +106,15 @@ internal fun AppShell(
         uri?.let { bookshelfVm.uploadBook(context, it) }
     }
 
+    // 外部应用「打开方式 / 分享」送来的文件：先切回书架 Tab（导入进度与结果横幅都在书架），
+    // 再复用 ＋ 按钮的导入链路；成功后书架 ViewModel 置 pendingOpenBookId 自动打开新书
+    LaunchedEffect(externalOpenUri) {
+        val uri = externalOpenUri ?: return@LaunchedEffect
+        pagerState.scrollToPage(AppTab.BOOKSHELF.ordinal)
+        bookshelfVm.uploadBook(context, uri, autoOpenAfterImport = true)
+        onExternalOpenConsumed()
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -108,32 +129,37 @@ internal fun AppShell(
                     captureTick.intValue++
                 }
         ) {
-            when (selectedTab) {
-                AppTab.BOOKSHELF -> BookshelfScreen(
-                    vm = bookshelfVm,
-                    onOpenBook = onOpenBook,
-                    coverTransition = coverTransition,
-                    bottomChromePadding = bottomChromePadding
-                )
-                AppTab.STATISTICS -> StatisticsScreen(
-                    vm = statsVm,
-                    onOpenBook = onOpenBook,
-                    bottomChromePadding = bottomChromePadding
-                )
-                AppTab.PROFILE -> SettingsScreen(
-                    vm = settingsVm,
-                    onBack = {
-                        selectedTabName = AppTab.BOOKSHELF.name
-                        onExitProfile()
-                    },
-                    onOpenLogs = onOpenLogs,
-                    onOpenLlmSettings = onOpenLlmSettings,
-                    onOpenTranslationParams = onOpenTranslationParams,
-                    onOpenTextReplaceRules = onOpenTextReplaceRules,
-                    onOpenAbout = onOpenAbout,
-                    showTopBar = false,
-                    bottomChromePadding = bottomChromePadding
-                )
+            AppTabPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize()
+            ) { tab ->
+                when (tab) {
+                    AppTab.BOOKSHELF -> BookshelfScreen(
+                        vm = bookshelfVm,
+                        onOpenBook = onOpenBook,
+                        coverTransition = coverTransition,
+                        bottomChromePadding = bottomChromePadding
+                    )
+                    AppTab.STATISTICS -> StatisticsScreen(
+                        vm = statsVm,
+                        onOpenBook = onOpenBook,
+                        bottomChromePadding = bottomChromePadding
+                    )
+                    AppTab.PROFILE -> SettingsScreen(
+                        vm = settingsVm,
+                        onBack = {
+                            selectTab(AppTab.BOOKSHELF)
+                            onExitProfile()
+                        },
+                        onOpenLogs = onOpenLogs,
+                        onOpenLlmSettings = onOpenLlmSettings,
+                        onOpenTranslationParams = onOpenTranslationParams,
+                        onOpenTextReplaceRules = onOpenTextReplaceRules,
+                        onOpenAbout = onOpenAbout,
+                        showTopBar = false,
+                        bottomChromePadding = bottomChromePadding
+                    )
+                }
             }
         }
 
@@ -152,10 +178,32 @@ internal fun AppShell(
         GlassBottomBar(
             stableInsets = stableInsets,
             selectedTab = selectedTab,
-            onSelect = { selectedTabName = it.name },
+            onSelect = selectTab,
             captureLayer = captureLayer,
             captureTick = captureTick,
             modifier = Modifier.align(Alignment.BottomCenter)
         )
+    }
+}
+
+/**
+ * 三栏内容的横向翻页容器。
+ *
+ * 单独抽出来是给「滑动切页」一个独立的 Compose 测试入口：AppShell 依赖三个
+ * ViewModel，直接用手势测整套外壳成本过高。页 key 用枚举名固定，页面增删时
+ * Pager 的保存状态按 key 恢复，不会错位。
+ */
+@Composable
+internal fun AppTabPager(
+    state: PagerState,
+    modifier: Modifier = Modifier,
+    content: @Composable (AppTab) -> Unit
+) {
+    HorizontalPager(
+        state = state,
+        modifier = modifier,
+        key = { page -> AppTab.entries[page].name }
+    ) { page ->
+        content(AppTab.entries[page])
     }
 }

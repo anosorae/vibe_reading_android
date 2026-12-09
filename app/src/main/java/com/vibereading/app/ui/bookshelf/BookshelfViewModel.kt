@@ -49,7 +49,9 @@ data class BookshelfUiState(
     /** "list" | "grid" —— 默认值与 [BookshelfPrefsStore] 的持久化默认值保持一致（都是 grid） */
     val layout: String = "grid",
     val sort: String = ShelfSort.RECENT,
-    val sortOrder: String = SortOrder.DESC
+    val sortOrder: String = SortOrder.DESC,
+    /** 外部应用「打开方式 / 分享」导入成功、待自动打开的新书 id（一次性事件）。 */
+    val pendingOpenBookId: Long? = null
 )
 
 class BookshelfViewModel(
@@ -82,14 +84,18 @@ class BookshelfViewModel(
                 } else {
                     sorted.filter { it.book.title.contains(query.trim(), ignoreCase = true) }
                 }
-                _uiState.value = BookshelfUiState(
-                    items = sorted,
-                    filteredItems = filtered,
-                    accent = theme.accent,
-                    layout = layout,
-                    sort = sort,
-                    sortOrder = sortOrder
-                )
+                // 只更新书架数据字段：整体替换会清掉 isLoading / shelfMessage /
+                // pendingOpenBookId 这些与列表发射无关的瞬时状态
+                _uiState.update {
+                    it.copy(
+                        items = sorted,
+                        filteredItems = filtered,
+                        accent = theme.accent,
+                        layout = layout,
+                        sort = sort,
+                        sortOrder = sortOrder
+                    )
+                }
             }.collect {}
         }
     }
@@ -120,19 +126,40 @@ class BookshelfViewModel(
         }
     }
 
-    fun uploadBook(context: Context, uri: Uri) {
+    /** 导入结果：message 进书架横幅，bookId 供「外部打开」导入后自动跳转阅读器。 */
+    private data class ImportResult(val bookId: Long, val message: String)
+
+    /**
+     * 上传/外部打开导入书籍。
+     *
+     * @param autoOpenAfterImport 外部应用「打开方式 / 分享」触发时置 true：
+     *   成功后在 [BookshelfUiState.pendingOpenBookId] 标记新书，由书架 UI 自动打开。
+     */
+    fun uploadBook(context: Context, uri: Uri, autoOpenAfterImport: Boolean = false) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
             try {
                 val fileName = queryFileName(context, uri)
+                // 部分 provider 的显示名不带扩展名：用 MIME 兜底识别 EPUB
+                val isEpub = fileName.endsWith(".epub", ignoreCase = true) ||
+                    context.contentResolver.getType(uri) == "application/epub+zip"
                 // 解码/解析/落盘都在 IO 线程；Room suspend DAO 线程安全
-                val message = withContext(Dispatchers.IO) {
+                val result = withContext(Dispatchers.IO) {
                     val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                         ?: throw Exception("无法读取文件")
-                    if (fileName.endsWith(".epub", ignoreCase = true)) importEpub(bytes, fileName)
-                    else importTxt(bytes, fileName)
+                    if (isEpub) importEpub(bytes, fileName) else importTxt(bytes, fileName)
                 }
-                _uiState.update { it.copy(isLoading = false, shelfMessage = message) }
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        shelfMessage = result.message,
+                        pendingOpenBookId = if (autoOpenAfterImport) {
+                            result.bookId
+                        } else {
+                            it.pendingOpenBookId
+                        }
+                    )
+                }
             } catch (e: Exception) {
                 AppLog.put("书籍上传失败", e)
                 _uiState.update {
@@ -143,7 +170,7 @@ class BookshelfViewModel(
     }
 
     /** TXT 导入：解码 → 分章 → 判定原文语言 → 入库。 */
-    private suspend fun importTxt(bytes: ByteArray, fileName: String): String {
+    private suspend fun importTxt(bytes: ByteArray, fileName: String): ImportResult {
         val text = TxtParser.decodeBytes(bytes)
         val chapterDicts = TxtParser.parseText(text)
         if (chapterDicts.isEmpty()) throw Exception("未识别到任何章节")
@@ -162,14 +189,14 @@ class BookshelfViewModel(
             )
         )
         chapterRepo.insertAll(TxtParser.toChapters(bookId, chapterDicts))
-        return "「$title」上传成功，共 ${chapterDicts.size} 章"
+        return ImportResult(bookId, "「$title」上传成功，共 ${chapterDicts.size} 章")
     }
 
     /**
      * EPUB 导入（ADR-002 D1）：一次性解包转换为纯文本章节入库，不保留原文件。
      * 图片在导入期落盘私有目录（BookImageStore），封面写入 books.coverPath。
      */
-    private suspend fun importEpub(bytes: ByteArray, fileName: String): String {
+    private suspend fun importEpub(bytes: ByteArray, fileName: String): ImportResult {
         val parsed = EpubParser.parse(bytes) { imageBytes ->
             val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size, opts)
@@ -205,7 +232,7 @@ class BookshelfViewModel(
             bookRepo.update(newBook.copy(totalChapters = dicts.size))
         }
         chapterRepo.insertAll(TxtParser.toChapters(bookId, dicts))
-        return "「$title」导入成功，共 ${dicts.size} 章"
+        return ImportResult(bookId, "「$title」导入成功，共 ${dicts.size} 章")
     }
 
     fun deleteBook(bookId: Long) {
@@ -303,6 +330,11 @@ class BookshelfViewModel(
 
     fun clearMessage() {
         _uiState.update { it.copy(shelfMessage = null) }
+    }
+
+    /** 消费「导入后自动打开」的一次性标记（书架 UI 导航到阅读器后调用）。 */
+    fun consumePendingOpenBook() {
+        _uiState.update { it.copy(pendingOpenBookId = null) }
     }
 
     class Factory(

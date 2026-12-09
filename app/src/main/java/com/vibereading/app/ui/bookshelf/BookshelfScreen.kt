@@ -68,6 +68,15 @@ fun BookshelfScreen(
         }
     }
 
+    // 外部应用「打开方式 / 分享」导入成功：自动进入阅读器打开新书。
+    // ＋按钮上传不置位这个标记，行为与之前一致。
+    val pendingOpenBookId = state.pendingOpenBookId
+    LaunchedEffect(pendingOpenBookId) {
+        val bookId = pendingOpenBookId ?: return@LaunchedEffect
+        vm.consumePendingOpenBook()
+        onOpenBook(bookId)
+    }
+
     // 从阅读器返回时确保系统栏恢复（安全网：阅读器 onDispose 异步延迟时的兜底）
     val restoreView = LocalView.current
     val restoreActivity = context as? Activity

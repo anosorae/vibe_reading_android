@@ -1,14 +1,24 @@
 package com.vibereading.app.ui.navigation
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,5 +60,31 @@ class AppShellTest {
         compose.onNodeWithText("书架").assertIsDisplayed()
         compose.onNodeWithText("统计").assertIsDisplayed()
         compose.onNodeWithText("我的").assertIsDisplayed()
+    }
+
+    @Test
+    fun `swiping app tab pager moves between pages`() {
+        lateinit var pagerState: PagerState
+        compose.setContent {
+            MaterialTheme {
+                val state = rememberPagerState { AppTab.entries.size }
+                pagerState = state
+                AppTabPager(state = state, modifier = Modifier.fillMaxSize()) { tab ->
+                    Text(tab.label)
+                }
+            }
+        }
+
+        compose.onNodeWithText("书架").assertIsDisplayed()
+
+        compose.onRoot().performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        assertEquals(1, pagerState.currentPage)
+        compose.onNodeWithText("统计").assertIsDisplayed()
+
+        compose.onRoot().performTouchInput { swipeRight() }
+        compose.waitForIdle()
+        assertEquals(0, pagerState.currentPage)
+        compose.onNodeWithText("书架").assertIsDisplayed()
     }
 }

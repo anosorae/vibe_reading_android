@@ -109,7 +109,7 @@ fun newTempPreferenceFile(prefix: String): File = File.createTempFile(prefix, ".
 // ── 协程测试收尾 ──
 
 /**
- * 测试收尾的固定顺序：取消作用域 → 关库 → 卸载 Main。
+ * 测试收尾的固定顺序：取消作用域 → 等惰性打开完成 → 关库 → 卸载 Main。
  *
  * resetMain 可能与 Room 执行器线程上飞行中的最后一次 Main resume 并发，
  * coroutines-test 会抛 "Dispatchers.Main is used concurrently with setting it"
@@ -118,10 +118,20 @@ fun newTempPreferenceFile(prefix: String): File = File.createTempFile(prefix, ".
  *
  * 注意不要改成「cancelAndJoin 之后再 close」：join 等不到的飞行查询会让
  * db.close() 与它互锁（Robolectric 单连接下实测挂死整个 worker），
- * 保留裸 cancel 的原语义，只加固 resetMain。
+ * 保留裸 cancel 的原语义。
+ *
+ * 但 close 前必须先让 Room 的惰性打开走完：Room 2.6 的 close 先拿
+ * InvalidationTracker 写锁再关连接，而 onOpen 持有连接锁等读锁，
+ * 打开进行中 close 会与 onOpen 互锁（jstack 实测挂死）。同步触一次
+ * writableDatabase 把 onOpen 推完，再 close 就不会交叉。
  */
 fun teardownRoomAndMain(db: AppDatabase, vararg scopes: CoroutineScope?) {
     scopes.filterNotNull().forEach { it.cancel() }
+    try {
+        db.openHelper.writableDatabase
+    } catch (_: Exception) {
+        // 已关闭或打开失败时让 close 按原语义抛/忽略，不在收尾里掩盖原始问题
+    }
     db.close()
     resetMainPatiently()
 }

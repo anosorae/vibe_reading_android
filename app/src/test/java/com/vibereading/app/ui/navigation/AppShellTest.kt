@@ -18,7 +18,6 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
-import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -78,13 +77,13 @@ class AppShellTest {
         compose.onNodeWithText("书架").assertIsDisplayed()
 
         compose.onRoot().performTouchInput { swipeLeft() }
-        compose.waitForIdle()
-        assertEquals(1, pagerState.currentPage)
+        // 手势后 Pager 还要跑一段吸附动画；waitForIdle 在 CI 负载下可能先返回，
+        // 直接断言 currentPage 会偶发拿到 0。等到真正落页再断言。
+        compose.waitUntil(timeoutMillis = 5_000) { pagerState.currentPage == 1 }
         compose.onNodeWithText("统计").assertIsDisplayed()
 
         compose.onRoot().performTouchInput { swipeRight() }
-        compose.waitForIdle()
-        assertEquals(0, pagerState.currentPage)
+        compose.waitUntil(timeoutMillis = 5_000) { pagerState.currentPage == 0 }
         compose.onNodeWithText("书架").assertIsDisplayed()
     }
 }

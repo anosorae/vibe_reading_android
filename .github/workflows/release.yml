@@ -26,6 +26,14 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v5
 
+      # Robolectric 运行时按需从 Maven 下载 android-all（每次约 200MB），
+      # 下载抖动会让单测直接失败；缓存后只在依赖版本变化时重新拉取。
+      - name: Cache Robolectric Android jars
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts') }}
+
       - name: Decode Keystore
         run: |
           echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > app/release.keystore
@@ -39,7 +47,39 @@ jobs:
         run: ./gradlew assembleRelease
 
       - name: Run Unit Tests
-        run: ./gradlew testDebugUnitTest
+        run: ./gradlew testDebugUnitTest --stacktrace
+
+      # 公开仓库的 Actions 日志需要登录才能看；失败时把失败用例写进 job summary，
+      # 未登录也能直接看到是哪条测试挂了。报告同时存档，便于本地排查。
+      - name: Summarize unit test failures
+        if: failure()
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import glob
+          import xml.etree.ElementTree as ET
+
+          lines = []
+          for path in sorted(glob.glob("app/build/test-results/testDebugUnitTest/*.xml")):
+              root = ET.parse(path).getroot()
+              for case in root.iter("testcase"):
+                  for tag in ("failure", "error"):
+                      for node in case.findall(tag):
+                          message = (node.get("message") or tag).strip().splitlines()[0][:300]
+                          lines.append(f"- `{case.get('classname')}.{case.get('name')}`: {message}")
+
+          print("## Unit test failures")
+          print("\n".join(lines) if lines else "No JUnit XML failures found; check the Run Unit Tests log.")
+          PY
+
+      - name: Upload unit test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: |
+            app/build/reports/tests/testDebugUnitTest
+            app/build/test-results/testDebugUnitTest
+          if-no-files-found: ignore
 
       - name: Create Release
         uses: softprops/action-gh-release@v2

@@ -113,13 +113,7 @@ class WebCompanionService : Service() {
             .setContentTitle("Web 伴读已停止")
             .setContentText(full)
             .setStyle(NotificationCompat.BigTextStyle().bigText(full))
-            .setContentIntent(
-                PendingIntent.getActivity(
-                    this, 0,
-                    Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                    PendingIntent.FLAG_IMMUTABLE
-                )
-            )
+            .setContentIntent(mainActivityPendingIntent())
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
@@ -158,6 +152,26 @@ class WebCompanionService : Service() {
         if (!ok) stopSelf()
     }
 
+    /**
+     * 通知栏点按回 App 的唯一入口 Intent。
+     *
+     * 不能只带 `NEW_TASK`：App 已在任务栈中时（下拉通知栏时 App 仍算前台任务），
+     * 系统会在同一任务里再压一个 `MainActivity` 实例。用户按返回键只关掉这层
+     * 重复实例，露出下面那个同样的页面，表现为「有返回动画但还是当前页」。
+     * `CLEAR_TOP | SINGLE_TOP` 让启动复用栈中已有实例（走 `onNewIntent`），
+     * 返回键恢复为真正退出到桌面。
+     */
+    private fun mainActivityPendingIntent(): PendingIntent =
+        PendingIntent.getActivity(
+            this, 0,
+            Intent(this, MainActivity::class.java).addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            ),
+            PendingIntent.FLAG_IMMUTABLE
+        )
+
     private fun buildNotification(running: Boolean): Notification {
         val text = if (running) {
             currentUrl() ?: "http://<本机IP>:$DEFAULT_PORT"
@@ -172,13 +186,7 @@ class WebCompanionService : Service() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             // 点通知回 App（设置页里能复制地址、关服务）
-            .setContentIntent(
-                PendingIntent.getActivity(
-                    this, 0,
-                    Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                    PendingIntent.FLAG_IMMUTABLE
-                )
-            )
+            .setContentIntent(mainActivityPendingIntent())
             .addAction(
                 NotificationCompat.Action(
                     android.R.drawable.ic_menu_close_clear_cancel, "停止服务",

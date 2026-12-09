@@ -26,13 +26,8 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v5
 
-      # Robolectric 运行时按需从 Maven 下载 android-all（每次约 200MB），
-      # 下载抖动会让单测直接失败；缓存后只在依赖版本变化时重新拉取。
-      - name: Cache Robolectric Android jars
-        uses: actions/cache@v4
-        with:
-          path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts') }}
+      # Robolectric 的 android-all 由 Gradle 离线供给（见 app/build.gradle.kts
+      # 的 copyRobolectricDeps），不再在测试运行时从 Maven 拉取，无需 ~/.m2 缓存。
 
       - name: Decode Keystore
         run: |

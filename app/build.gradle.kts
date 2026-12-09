@@ -1,4 +1,5 @@
 import java.util.Properties
+import org.gradle.api.tasks.testing.Test
 
 plugins {
     id("com.android.application")
@@ -199,4 +200,28 @@ dependencies {
     testImplementation("androidx.sqlite:sqlite-framework:2.4.0")
     testImplementation("androidx.test:runner:1.6.2")
     testImplementation("androidx.test.ext:junit:1.2.1")
+}
+
+// ── Robolectric android-all 离线供给 ──
+// Robolectric 运行时默认按需从 Maven 拉 android-all 到 ~/.m2，CI 冷缓存时
+// 一次拉取抖动会让整批 Robolectric 单测在沙箱初始化阶段全灭（Failed to fetch
+// maven artifact）。改由 Gradle 解析下载（进 setup-gradle 持久化的依赖缓存），
+// 拷贝到固定目录并开启 offline 模式：测试运行期零网络拉取，本地与 CI 一致。
+// 两个构件版本须与 robolectric:4.14.1 对 SDK 34/35 期望的 android-all 修订一致。
+// 两个版本必须分属不同配置：同模块双版本声明在同一配置里会被冲突解析只留一个
+val robolectricDeps14 = configurations.detachedConfiguration(
+    dependencies.create("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
+)
+val robolectricDeps15 = configurations.detachedConfiguration(
+    dependencies.create("org.robolectric:android-all-instrumented:15-robolectric-12650502-i7")
+)
+val robolectricDepsDir = layout.buildDirectory.dir("robolectric-deps")
+tasks.register<Copy>("copyRobolectricDeps") {
+    from(robolectricDeps14, robolectricDeps15)
+    into(robolectricDepsDir)
+}
+tasks.withType<Test> {
+    dependsOn("copyRobolectricDeps")
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", robolectricDepsDir.get().asFile.absolutePath)
 }

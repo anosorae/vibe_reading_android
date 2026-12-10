@@ -33,7 +33,7 @@ fun LlmProfile.toLlmSettings(): LlmSettings = LlmSettings(
     topP = topP.coerceIn(0f, 1f)
 )
 
-/** 翻译管线传输对象 → 配置档案（用于 DataStore 旧数据迁移） */
+/** 翻译管线传输对象 → 配置档案（创建默认档案/编辑保存时用） */
 fun LlmSettings.toLlmProfile(name: String, id: Long = 0): LlmProfile = LlmProfile(
     id = id,
     name = name,

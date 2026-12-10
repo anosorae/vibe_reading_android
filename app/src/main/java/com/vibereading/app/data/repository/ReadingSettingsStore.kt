@@ -19,21 +19,17 @@ class ReadingSettingsStore(private val store: DataStore<Preferences>) {
 
     private object Keys {
         val FONT_SIZE = intPreferencesKey("font_size")
-        val FONT_FAMILY = stringPreferencesKey("font_family")
         val BG_COLOR_INDEX = intPreferencesKey("bg_color_index")
         val LINE_SPACING = intPreferencesKey("line_spacing")
         val PARAGRAPH_SPACING = intPreferencesKey("paragraph_spacing")
         val PAGE_FLIP_MODE = stringPreferencesKey("page_flip_mode")
         val PADDING_H = intPreferencesKey("padding_h")
         val PADDING_V = intPreferencesKey("padding_v")
-        val OVERLAY_CONTENT_GAP = intPreferencesKey("overlay_content_gap")  // 旧版兼容
         val HEADER_CONTENT_GAP = intPreferencesKey("header_content_gap")
         val FOOTER_CONTENT_GAP = intPreferencesKey("footer_content_gap")
         val LETTER_SPACING = floatPreferencesKey("letter_spacing")
         val JUSTIFY = booleanPreferencesKey("justify")
         val INDENT_EM = floatPreferencesKey("indent_em")
-        val TITLE_MODE = intPreferencesKey("title_mode")
-        val BOTTOM_JUSTIFY = booleanPreferencesKey("bottom_justify")
         val ONE_HAND_MODE = booleanPreferencesKey("one_hand_mode")
         val CUSTOM_FONT_URI = stringPreferencesKey("custom_font_uri")
         val EN_CUSTOM_FONT_URI = stringPreferencesKey("en_custom_font_uri")
@@ -48,21 +44,17 @@ class ReadingSettingsStore(private val store: DataStore<Preferences>) {
         .map { prefs ->
             ReadingSettings(
                 fontSize = prefs[Keys.FONT_SIZE] ?: 17,
-                // 旧版默认 serif 为遗留值，UI 已无该选项，读取时规范为系统字体
-                fontFamily = prefs[Keys.FONT_FAMILY]?.takeUnless { it == "serif" } ?: "default",
                 bgColorIndex = prefs[Keys.BG_COLOR_INDEX] ?: 0,
                 lineSpacing = prefs[Keys.LINE_SPACING] ?: 8,
                 paragraphSpacing = prefs[Keys.PARAGRAPH_SPACING] ?: 16,
                 pageFlipMode = prefs[Keys.PAGE_FLIP_MODE] ?: ReadingSettings.FLIP_PAGER,
                 paddingH = prefs[Keys.PADDING_H] ?: 22,
                 paddingV = prefs[Keys.PADDING_V] ?: 20,
-                headerContentGap = prefs[Keys.HEADER_CONTENT_GAP] ?: prefs[Keys.OVERLAY_CONTENT_GAP] ?: 20,
-                footerContentGap = prefs[Keys.FOOTER_CONTENT_GAP] ?: prefs[Keys.OVERLAY_CONTENT_GAP] ?: 20,
+                headerContentGap = prefs[Keys.HEADER_CONTENT_GAP] ?: 20,
+                footerContentGap = prefs[Keys.FOOTER_CONTENT_GAP] ?: 20,
                 letterSpacing = prefs[Keys.LETTER_SPACING] ?: 0f,
                 justify = prefs[Keys.JUSTIFY] ?: true,
                 indentEm = prefs[Keys.INDENT_EM] ?: 2f,
-                titleMode = prefs[Keys.TITLE_MODE] ?: 0,
-                bottomJustify = prefs[Keys.BOTTOM_JUSTIFY] ?: true,
                 oneHandMode = prefs[Keys.ONE_HAND_MODE] ?: false,
                 customFontUri = prefs[Keys.CUSTOM_FONT_URI],
                 fontId = prefs[Keys.FONT_ID],
@@ -76,7 +68,6 @@ class ReadingSettingsStore(private val store: DataStore<Preferences>) {
     suspend fun saveSettings(settings: ReadingSettings) {
         store.edit { prefs ->
             prefs[Keys.FONT_SIZE] = settings.fontSize
-            prefs[Keys.FONT_FAMILY] = settings.fontFamily
             prefs[Keys.BG_COLOR_INDEX] = settings.bgColorIndex
             prefs[Keys.LINE_SPACING] = settings.lineSpacing
             prefs[Keys.PARAGRAPH_SPACING] = settings.paragraphSpacing
@@ -88,8 +79,6 @@ class ReadingSettingsStore(private val store: DataStore<Preferences>) {
             prefs[Keys.LETTER_SPACING] = settings.letterSpacing
             prefs[Keys.JUSTIFY] = settings.justify
             prefs[Keys.INDENT_EM] = settings.indentEm
-            prefs[Keys.TITLE_MODE] = settings.titleMode
-            prefs[Keys.BOTTOM_JUSTIFY] = settings.bottomJustify
             prefs[Keys.ONE_HAND_MODE] = settings.oneHandMode
             prefs[Keys.HIDE_STATUS_BAR] = settings.hideStatusBar
             prefs[Keys.HIDE_NAVIGATION_BAR] = settings.hideNavigationBar

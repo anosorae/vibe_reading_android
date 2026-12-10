@@ -9,11 +9,9 @@ package com.vibereading.app.domain.model
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
 enum class AppAccent(val key: String) {
-    /** 兼容旧版本的暖色主题。 */
+    /** 原木（暖纸赭色，同时是阅读器弹窗固定皮肤的取色）。 */
     VIBE("vibe"),
-    /** 兼容旧版本的青简主题。 */
-    WEREAD("weread"),
-    /** 参考图使用的冰蓝主题。 */
+    /** 参考图使用的冰蓝主题（默认档）。 */
     INDIGO("indigo"),
     MOSS("moss"),
     LOTUS("lotus"),

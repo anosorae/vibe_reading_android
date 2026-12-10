@@ -1,7 +1,7 @@
 package com.vibereading.app.ui.reader
 
 import com.vibereading.app.domain.model.Chapter
-import com.vibereading.app.domain.model.ReadingSettings
+import com.vibereading.app.ui.reader.pagination.PageStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -24,7 +24,7 @@ class ReaderScrollTest {
 
     @Test
     fun `buildScrollChunks emits title and paragraphs per chapter`() {
-        val items = buildScrollChunks(listOf(ch1, ch2), ReadingSettings.TITLE_MODE_LEFT)
+        val items = buildScrollChunks(listOf(ch1, ch2), PageStyle.TITLE_MODE_LEFT)
         assertTrue(items[0] is ScrollItem.Title)
         assertEquals(11L, items[0].chapterId)
         val paraItems = items.filterIsInstance<ScrollItem.Paragraph>().filter { it.chapterId == 11L }
@@ -32,7 +32,7 @@ class ReaderScrollTest {
         assertEquals("第一段文字。", paraItems[0].paragraph.sourceText)
 
         // 隐藏标题：只剩段落项
-        val hidden = buildScrollChunks(listOf(ch1, ch2), ReadingSettings.TITLE_MODE_HIDDEN)
+        val hidden = buildScrollChunks(listOf(ch1, ch2), PageStyle.TITLE_MODE_HIDDEN)
         assertTrue(hidden.none { it is ScrollItem.Title })
         assertEquals(3, hidden.size)
     }
@@ -47,7 +47,7 @@ class ReaderScrollTest {
 
     @Test
     fun `indexInChunks falls back through containment then next then last`() {
-        val items = buildScrollChunks(listOf(ch1, ch2), ReadingSettings.TITLE_MODE_LEFT)
+        val items = buildScrollChunks(listOf(ch1, ch2), PageStyle.TITLE_MODE_LEFT)
         // 标题在 index 0，两段正文在 1、2，第二章标题/正文在后
         val ch1Para0 = items.indexOfFirst { it is ScrollItem.Paragraph && it.chapterId == 11L }
 

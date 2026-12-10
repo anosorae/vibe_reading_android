@@ -24,11 +24,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
-import com.vibereading.app.domain.model.Chapter
 import com.vibereading.app.ui.reader.ReaderPalette
-import com.vibereading.app.domain.parser.ReadingContentParser
-import com.vibereading.app.ui.reader.content.ReadingContent
-import com.vibereading.app.ui.reader.content.ReadingParagraph
 import com.vibereading.app.ui.reader.pagination.PageStyle
 import com.vibereading.app.ui.reader.pagination.ReaderMetrics
 import java.util.Locale
@@ -266,31 +262,3 @@ internal fun Modifier.bubbleTapGesture(
         }
     }
 }
-
-/**
- * 旧 UI parser 的兼容入口。真正的分段与 marker 配对只由 domain parser 完成，
- * 这样 LLM prompt、滚动内容和分页内容共享完全相同的 CRLF/CR/空白规则。
- */
-fun splitParagraphs(content: String): List<String> = ReadingContentParser.splitParagraphs(content)
-
-/** 统一章节内容构造入口；分页和滚动可共享同一段落范围数据。 */
-fun readingContent(chapter: Chapter): ReadingContent = ReadingContent.fromChapter(chapter)
-
-/** 带原文范围的滚动项，供 ReaderScreen 后续接线而不改变当前滚动渲染。 */
-data class ReadingScrollItem(
-    val paragraph: ReadingParagraph,
-    val sourceStartOffset: Int = paragraph.sourceStartOffset,
-    val sourceEndOffset: Int = paragraph.sourceEndOffset
-)
-
-fun ReadingContent.scrollItems(): List<ReadingScrollItem> =
-    paragraphs.map { ReadingScrollItem(it) }
-
-/** 保持旧 UI Pair API 可编译，但不再维护第二套解析实现。 */
-fun parseBilingualParagraphs(
-    translatedContent: String,
-    originalContent: String
-): List<Pair<String, String>> = ReadingContentParser.parseBilingualPairs(
-    translatedContent,
-    originalContent
-)

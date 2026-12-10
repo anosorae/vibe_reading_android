@@ -524,7 +524,6 @@ let fontSel = (() => {
   if (raw && raw.charAt(0) === '{') {
     try { return JSON.parse(raw); } catch (e) { /* 损坏则回退默认 */ }
   }
-  if (raw) return { k: 'b', v: parseInt(raw, 10) || 0 }; // 旧版格式
   return { k: 'b', v: 0 };
 })();
 function localFontCache() {

@@ -238,7 +238,7 @@ class TxtParserTest {
                 "下面列出已达成的成就。", "3、【该起床啦】", "叫醒青梅竹马就能达成。",
                 "4、【不要这么邋遢哟】", "整理衣服也有成就。", "5：这真的是章节标题吗？", "这仍然只是成就条目。"
             ),
-            ReadingContentParser.splitParagraphs(chapter.content)
+            ReadingContentParser.parseParagraphs(chapter.content).map { it.text }
         )
     }
 
@@ -407,7 +407,7 @@ class TxtParserTest {
         val chapter = TxtParser.parseText("第一章 甲\n\n第一段。\n第二段。\n第三段。\n\n").single()
         assertEquals("第一段。\n\n第二段。\n\n第三段。", chapter.content)
         val pairs = ReadingContentParser.parseBilingualParagraphs("[1] one\n[2] two\n[3] three", chapter.content)
-        assertEquals(listOf("第一段。", "第二段。", "第三段。"), pairs.map { it.chineseText })
+        assertEquals(listOf("第一段。", "第二段。", "第三段。"), pairs.map { it.original?.text.orEmpty() })
         assertTrue(pairs.all { it.original!!.isFrom(chapter.content) })
     }
 
@@ -418,7 +418,7 @@ class TxtParserTest {
         assertEquals(listOf("段落开头\n同段续行"), paragraphs.map { it.text })
         assertTrue(paragraphs.single().isFrom(chapter.content))
         val pair = ReadingContentParser.parseBilingualParagraphs("[1] one", chapter.content).single()
-        assertEquals("段落开头\n同段续行", pair.chineseText)
+        assertEquals("段落开头\n同段续行", pair.original?.text.orEmpty())
     }
 
     @Test

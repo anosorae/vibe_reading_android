@@ -101,7 +101,7 @@ fun AppNavigation(
     val bookGroupRepo = remember { BookGroupRepository(db.bookGroupDao()) }
     val chapterRepo = remember { ChapterRepository(db.chapterDao()) }
     val settingsRepo = remember { SettingsRepository(application) }
-    val llmProfileRepo = remember { LlmProfileRepository(db.llmProfileDao(), settingsRepo) }
+    val llmProfileRepo = remember { LlmProfileRepository(db.llmProfileDao()) }
     // 阅读时长：阅读器心跳写入，统计页聚合展示
     val readingTimeRepo = remember { ReadingTimeRepository(db.readingTimeDao()) }
     // 进程级共享的 LLM 服务实例（翻译 + 单词解释由同一个对象承担）

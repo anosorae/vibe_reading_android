@@ -3,7 +3,6 @@ package com.vibereading.app.data.repository
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
-import com.vibereading.app.domain.model.LlmSettings
 import com.vibereading.app.newPreferenceStore
 import com.vibereading.app.newTempPreferenceFile
 import org.robolectric.RobolectricTestRunner
@@ -18,8 +17,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -44,74 +41,6 @@ class SettingsRepositoryTest {
     fun tearDown() {
         scope.cancel()
         file.delete()
-    }
-
-    @Test
-    fun `migrateLlmKeysToProfile returns null when no keys exist`() = runBlocking {
-        val result = repository.llmLegacy.migrateToProfile()
-        assertNull(result)
-    }
-
-    @Test
-    fun `migrateLlmKeysToProfile reads existing DataStore keys`() = runBlocking {
-        // 先写入旧格式的 LLM 键
-        store.updateData { prefs ->
-            val mutable = prefs.toMutablePreferences()
-            mutable[stringPreferencesKey("api_key")] = "  test-key  "
-            mutable[stringPreferencesKey("api_base")] = "  https://api.example.com/v1/  "
-            mutable[stringPreferencesKey("model")] = "  gpt-4  "
-            mutable[booleanPreferencesKey("enable_thinking")] = true
-            mutable.toPreferences()
-        }
-        val result = repository.llmLegacy.migrateToProfile()
-        assertNotNull(result)
-        val settings = result!!
-        assertEquals("test-key", settings.apiKey)
-        assertEquals("https://api.example.com/v1", settings.apiBase) // 去尾斜线
-        assertEquals("gpt-4", settings.model)
-        assertEquals(true, settings.enableThinking)
-    }
-
-    @Test
-    fun `clearMigratedLlmKeys removes old keys and sets migrated flag`() = runBlocking {
-        // 先写入旧键
-        store.updateData { prefs ->
-            val mutable = prefs.toMutablePreferences()
-            mutable[stringPreferencesKey("api_key")] = "key"
-            mutable.toPreferences()
-        }
-        repository.llmLegacy.clearMigratedKeys()
-        // 再次迁移应该返回 null（已标记迁移）
-        val result = repository.llmLegacy.migrateToProfile()
-        assertNull(result)
-    }
-
-    @Test
-    fun `readingSettings defaults fontFamily to system default`() = runBlocking {
-        val settings = repository.reading.settings.first()
-        assertEquals("default", settings.fontFamily)
-    }
-
-    @Test
-    fun `readingSettings normalizes legacy serif to system default`() = runBlocking {
-        store.updateData { prefs ->
-            val mutable = prefs.toMutablePreferences()
-            mutable[stringPreferencesKey("font_family")] = "serif"
-            mutable.toPreferences()
-        }
-        val settings = repository.reading.settings.first()
-        assertEquals("default", settings.fontFamily)
-    }
-
-    @Test
-    fun `readingSettings keeps explicit fontFamily value`() = runBlocking {
-        store.updateData { prefs ->
-            val mutable = prefs.toMutablePreferences()
-            mutable[stringPreferencesKey("font_family")] = "monospace"
-            mutable.toPreferences()
-        }
-        val settings = repository.reading.settings.first()
-        assertEquals("monospace", settings.fontFamily)
     }
 
     @Test
@@ -145,6 +74,3 @@ class SettingsRepositoryTest {
         assertEquals(token, reopened.companion.ensureToken())
     }
 }
-
-private fun stringPreferencesKey(name: String) = androidx.datastore.preferences.core.stringPreferencesKey(name)
-private fun booleanPreferencesKey(name: String) = androidx.datastore.preferences.core.booleanPreferencesKey(name)

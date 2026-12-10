@@ -43,8 +43,8 @@ object TranslationPreflight {
 
     /** 是否存在可翻译段落：非空白且不是插图链接。 */
     fun hasTranslatableText(content: String): Boolean =
-        ReadingContentParser.splitParagraphs(content).any { p ->
-            val trimmed = p.trim()
+        ReadingContentParser.parseParagraphs(content).any { p ->
+            val trimmed = p.text.trim()
             trimmed.isNotEmpty() && IllustrationLink.parse(trimmed) == null
         }
 }

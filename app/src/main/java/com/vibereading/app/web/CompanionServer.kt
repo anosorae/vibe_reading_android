@@ -210,8 +210,8 @@ class CompanionServer(
                          font-family:system-ui,-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">
             <div style="max-width:34em;margin:0 auto">
             <h1 style="font-size:18px;margin:0 0 14px">这个地址的访问 Token 不对</h1>
-            <p style="margin:0 0 12px">Token 每次在手机上开启 Web 伴读都会重新生成，旧书签、旧地址和
-            从地址栏复制出来的地址都会失效。</p>
+            <p style="margin:0 0 12px">该地址携带的 Token 已失效（手机上更换过 Token，或复制时截断了地址），
+            旧地址会立即打不开。</p>
             <p style="margin:0">请在手机 App「设置 → Web 伴读」里点一下那条地址复制，粘贴到地址栏打开；
             手机通知栏里的地址也可以。</p>
             </div>

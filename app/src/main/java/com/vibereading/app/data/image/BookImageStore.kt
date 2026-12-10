@@ -286,11 +286,10 @@ object BookImageStore {
         try {
             // 删整本书目录（含 images 子目录），避免留下空壳
             File(requireInit(), bookId.toString()).deleteRecursively()
-            // 封面按「{bookId}.xxx / {bookId}_xxx」全名前缀匹配：覆盖老式 {id}.jpg、
-            // 内嵌备份 {id}_embedded.jpg、用户封面 {id}_{hash}.jpg 与残留 .tmp；
-            // 用全名而非 nameWithoutExtension，否则 {id}_{hash} 会被漏删（用分隔符避免误删 70.jpg）
+            // 封面按「{bookId}_xxx」全名前缀匹配：覆盖内嵌备份 {id}_embedded.jpg、
+            // 用户封面 {id}_{hash}.jpg 与残留 .tmp（用下划线分隔符避免误删 bookId=7 时的 70_*.jpg）
             coverDir()?.listFiles()
-                ?.filter { it.name.startsWith("$bookId.") || it.name.startsWith("${bookId}_") }
+                ?.filter { it.name.startsWith("${bookId}_") }
                 ?.forEach { it.delete() }
         } catch (e: Exception) {
             AppLog.put("删书图片清理失败 bookId=$bookId", e)

@@ -27,7 +27,7 @@ class ReadingContentParserTest {
         val paragraphs = ReadingContentParser.parseParagraphs("第一行\n\n")
 
         assertEquals(listOf("第一行"), paragraphs.map { it.text })
-        assertEquals(listOf("第一行"), ReadingContentParser.splitParagraphs("第一行"))
+        assertEquals(listOf("第一行"), ReadingContentParser.parseParagraphs("第一行").map { it.text })
     }
 
     @Test
@@ -94,14 +94,14 @@ class ReadingContentParserTest {
     fun `已有章节的缩进续行和首尾空行不改变既有译文标记对应关系`() {
         val content = "甲\n  乙\n\n丙"
         val pairs = ReadingContentParser.parseBilingualParagraphs("[1] one\n[2] two", content)
-        assertEquals(listOf("甲\n  乙", "丙"), pairs.map { it.chineseText })
+        assertEquals(listOf("甲\n  乙", "丙"), pairs.map { it.original?.text.orEmpty() })
         assertEquals(listOf("one", "two"), pairs.map { it.translatedText })
         assertEquals(content.indexOf("丙"), pairs[1].original!!.startOffset)
         assertTrue(pairs.all { it.original!!.isFrom(content) })
 
         val edgeBlanks = "\n甲\n乙\n"
         val legacyPairs = ReadingContentParser.parseBilingualParagraphs("[1] one", edgeBlanks)
-        assertEquals(listOf("甲\n乙"), legacyPairs.map { it.chineseText })
+        assertEquals(listOf("甲\n乙"), legacyPairs.map { it.original?.text.orEmpty() })
         assertTrue(legacyPairs.single().original!!.isFrom(edgeBlanks))
     }
 
@@ -113,7 +113,7 @@ class ReadingContentParserTest {
 
         assertEquals(listOf(1, 2), pairs.map { it.marker })
         assertEquals(listOf("one", "two"), pairs.map { it.translatedText })
-        assertEquals(listOf("甲", "乙"), pairs.map { it.chineseText })
+        assertEquals(listOf("甲", "乙"), pairs.map { it.original?.text.orEmpty() })
         assertEquals(0, pairs[0].original?.startOffset)
         assertEquals(3, pairs[1].original?.startOffset)
     }
@@ -125,7 +125,7 @@ class ReadingContentParserTest {
         assertEquals(9, pair.marker)
         assertEquals("orphan", pair.translatedText)
         assertFalse(pair.original != null)
-        assertEquals("", pair.chineseText)
+        assertEquals("", pair.original?.text.orEmpty())
     }
 
     @Test
@@ -134,7 +134,7 @@ class ReadingContentParserTest {
 
         assertEquals(listOf(1, 2, 3), pairs.map { it.marker })
         assertEquals(listOf("one", "", "three"), pairs.map { it.translatedText })
-        assertEquals(listOf("甲", "乙", "丙"), pairs.map { it.chineseText })
+        assertEquals(listOf("甲", "乙", "丙"), pairs.map { it.original?.text.orEmpty() })
         assertEquals(3, pairs[1].original?.startOffset)
     }
 

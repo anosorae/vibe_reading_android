@@ -2,7 +2,6 @@ package com.vibereading.app.domain.model
 
 data class ReadingSettings(
     val fontSize: Int = 17,
-    val fontFamily: String = "default", // 系统默认字体族："default"=跟随系统 UI 字体（非安卓默认 Roboto）；另有 serif/sans-serif/monospace
     val bgColorIndex: Int = 0,
     val lineSpacing: Int = 8,          // extra sp added on top of the base line height
     val paragraphSpacing: Int = 16,    // dp between paragraphs
@@ -15,8 +14,6 @@ data class ReadingSettings(
     val letterSpacing: Float = 0f,     // 字间距（em，-0.5~0.5，与字号成比例；Legado 预设 0.1）
     val justify: Boolean = true,       // 两端对齐（对齐 Legado textFullJustify 全局默认开）
     val indentEm: Float = 2f,          // 首行缩进（em，两全角空格 ≈ 2em）
-    val titleMode: Int = 0,            // 章节标题：0 左对齐 / 1 居中 / 2 隐藏（默认值，不进面板）
-    val bottomJustify: Boolean = true, // 底部对齐：页内行距重分布使末行沉底（默认值，不进面板）
     val oneHandMode: Boolean = false,  // 单手模式：分页模式下点击左右两侧均翻下一页（默认关）
     val customFontUri: String? = null, // SAF 导入的自定义字体 content:// URI（null=未导入）
     val fontId: String? = null,        // 内置开源字体 id（null=未选）；渲染优先级 customFontUri > fontId
@@ -33,11 +30,6 @@ data class ReadingSettings(
         const val FLIP_COVER = "cover"
         const val FLIP_NO_ANIM = "no_anim"
         const val FLIP_SIMULATION = "simulation"
-
-        // 标题模式（对齐 Legado titleMode）
-        const val TITLE_MODE_LEFT = 0
-        const val TITLE_MODE_CENTER = 1
-        const val TITLE_MODE_HIDDEN = 2
     }
 }
 

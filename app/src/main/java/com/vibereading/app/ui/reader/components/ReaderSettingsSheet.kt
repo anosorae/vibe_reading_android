@@ -254,7 +254,7 @@ fun ReaderSettingsSheet(
                     onSelectSystem = { slot ->
                         onUpdate(
                             if (slot == FontSlot.CN)
-                                settings.copy(customFontUri = null, fontId = null, fontFamily = "default")
+                                settings.copy(customFontUri = null, fontId = null)
                             else
                                 settings.copy(enFontId = null)
                         )

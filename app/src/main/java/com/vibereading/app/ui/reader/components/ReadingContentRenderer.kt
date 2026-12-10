@@ -14,7 +14,6 @@ import com.vibereading.app.ui.reader.ReaderPalette
 import com.vibereading.app.ui.reader.pagination.PageStyle
 import com.vibereading.app.ui.reader.pagination.ReaderMetrics
 import com.vibereading.app.ui.reader.content.ReadingParagraph
-import com.vibereading.app.domain.model.ReadingSettings
 import java.util.Locale
 
 @Composable
@@ -24,9 +23,9 @@ fun ReadingChapterTitle(
     palette: ReaderPalette,
     pageStyle: PageStyle
 ) {
-    if (pageStyle.titleMode == ReadingSettings.TITLE_MODE_HIDDEN) return
+    if (pageStyle.titleMode == PageStyle.TITLE_MODE_HIDDEN) return
     val align = when (pageStyle.titleMode) {
-        ReadingSettings.TITLE_MODE_CENTER -> TextAlign.Center
+        PageStyle.TITLE_MODE_CENTER -> TextAlign.Center
         else -> TextAlign.Start
     }
     Column(

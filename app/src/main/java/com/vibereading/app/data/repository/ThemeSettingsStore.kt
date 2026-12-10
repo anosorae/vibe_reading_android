@@ -12,16 +12,12 @@ import kotlinx.coroutines.flow.map
 
 /**
  * 全局主题（亮暗模式 + 强调色）；由 [SettingsRepository.theme] 提供。
- *
- * 旧版只有 accent（"theme" 键存 "vibe"/"weread"）；新版拆为 themeMode + accent，
- * 读取旧键自动迁移为对应 accent，themeMode 默认 SYSTEM。
  */
 class ThemeSettingsStore(private val store: DataStore<Preferences>) {
 
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val ACCENT = stringPreferencesKey("accent")
-        val LEGACY_THEME = stringPreferencesKey("theme")
     }
 
     val settings: Flow<ThemeSettings> = store.safeData("读取主题设置失败，回退默认值")
@@ -31,7 +27,7 @@ class ThemeSettingsStore(private val store: DataStore<Preferences>) {
                 "dark" -> ThemeMode.DARK
                 else -> ThemeMode.SYSTEM
             }
-            val accent = AppAccent.fromKey(prefs[Keys.ACCENT] ?: prefs[Keys.LEGACY_THEME])
+            val accent = AppAccent.fromKey(prefs[Keys.ACCENT])
             ThemeSettings(themeMode = themeMode, accent = accent)
         }
 
@@ -43,7 +39,6 @@ class ThemeSettingsStore(private val store: DataStore<Preferences>) {
                 ThemeMode.DARK -> "dark"
             }
             prefs[Keys.ACCENT] = settings.accent.key
-            prefs.remove(Keys.LEGACY_THEME)
         }
     }
 }

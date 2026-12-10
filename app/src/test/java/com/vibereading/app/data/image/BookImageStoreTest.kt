@@ -96,19 +96,20 @@ class BookImageStoreTest {
         assertEquals("orientation=6 应旋转 90°，宽高互换", 200, rotatedBitmap.height)
         rotatedBitmap.recycle()
 
-        // ── 6. 删书清理：按 {bookId}. / {bookId}_ 全名前缀匹配 ──
-        File(coversDir, "7.jpg").writeBytes(byteArrayOf(1))          // 老版本遗留命名
+        // ── 6. 删书清理：按 {bookId}_ 全名前缀匹配（旧 {id}.jpg 命名不再兼容）──
+        File(coversDir, "7.jpg").writeBytes(byteArrayOf(1))          // 旧命名：新口径下不清理
         File(coversDir, "7_embedded.jpg").writeBytes(byteArrayOf(1))
         File(coversDir, "7_abcdef0123456789.jpg").writeBytes(byteArrayOf(1))
-        File(coversDir, "7.jpg.tmp").writeBytes(byteArrayOf(1))      // 残留临时文件
+        File(coversDir, "7_abcdef0123456789.jpg.tmp").writeBytes(byteArrayOf(1)) // 残留临时文件
         File(coversDir, "70.jpg").writeBytes(byteArrayOf(1))         // bookId=7 不得误删 70
         File(coversDir, "8_abcdef0123456789.jpg").writeBytes(byteArrayOf(1))
 
         BookImageStore.deleteBookFiles(7L)
 
-        listOf("7.jpg", "7_embedded.jpg", "7_abcdef0123456789.jpg", "7.jpg.tmp").forEach {
+        listOf("7_embedded.jpg", "7_abcdef0123456789.jpg", "7_abcdef0123456789.jpg.tmp").forEach {
             assertFalse("删书应清理 $it", File(coversDir, it).exists())
         }
+        assertTrue("旧命名 7.jpg 不在清理范围", File(coversDir, "7.jpg").exists())
         assertTrue("不得误删 70.jpg", File(coversDir, "70.jpg").exists())
         assertTrue("不得误删其他书的封面", File(coversDir, "8_abcdef0123456789.jpg").exists())
 

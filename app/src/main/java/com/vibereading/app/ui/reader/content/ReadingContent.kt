@@ -60,7 +60,7 @@ data class ReadingContent(
          * 不改写 [Chapter.content]、译文 `[N]` 配对或阅读进度 offset（见 CONTEXT.md）。
          */
         fun fromChapter(chapter: Chapter, purifier: TextPurifier?): ReadingContent {
-            val originals = ReadingContentParser.parseOriginalParagraphs(chapter.content)
+            val originals = ReadingContentParser.parseParagraphs(chapter.content)
             val translation = chapter.translatedContent?.takeIf { it.isNotBlank() }
             // 插图段判定只看原文；即使模型对空洞编号回了散落译文也不当作文本显示
             fun illustrationOf(text: String): IllustrationLink? =
@@ -93,7 +93,7 @@ data class ReadingContent(
                             translatedText = if (illustration != null) null else {
                                 pair.translatedText.takeIf { it.isNotBlank() }?.let(::displayText)
                             },
-                            // -1 是无原文范围的兼容哨兵，供旧的 Int offset API 使用。
+                            // -1 是无原文范围的哨兵：无法绑定原文的译文绝不伪造 offset=0。
                             sourceStartOffset = original?.startOffset ?: NO_SOURCE_OFFSET,
                             sourceEndOffset = original?.endOffset ?: NO_SOURCE_OFFSET,
                             illustration = illustration
@@ -111,22 +111,7 @@ data class ReadingContent(
             )
         }
 
-        /** 旧调用方仍使用 Int offset；负值明确表示没有可定位的原文范围。 */
+        /** 无可定位原文范围的哨兵 offset（负值）。 */
         const val NO_SOURCE_OFFSET = -1
     }
 }
-
-/**
- * 旧 UI 辅助 API 的兼容视图。实际分段由 [ReadingContentParser] 完成，避免 UI
- * 再维护一套 CRLF/空白行规则。
- */
-data class SourceParagraph(
-    val text: String,
-    val start: Int,
-    val end: Int
-)
-
-fun sourceParagraphs(content: String): List<SourceParagraph> =
-    ReadingContentParser.parseParagraphs(content).map {
-        SourceParagraph(it.text, it.startOffset, it.endOffset)
-    }

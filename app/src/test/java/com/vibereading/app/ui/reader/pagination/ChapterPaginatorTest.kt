@@ -293,11 +293,11 @@ class ChapterPaginatorTest {
         )
         val text = "第一章 甲\n　　${expected[0]}\n　　${expected[1]}\n\n　　${expected[2]}\n"
         val chapter = TxtParser.toChapters(1L, TxtParser.parseText(text)).single()
-        val settings = ReadingSettings(indentEm = 2f, justify = false, bottomJustify = false)
+        val settings = ReadingSettings(indentEm = 2f, justify = false)
         val paginator = ChapterPaginator(
             chapterId = chapter.id,
             items = BookWindow.buildChapterItems(chapter, "zh"),
-            style = PageStyle.of(settings, Density(1f)),
+            style = PageStyle.of(settings, Density(1f)).copy(bottomJustify = false),
             mode = "zh",
             contentWidthPx = 240f,
             contentHeightPx = 200f,

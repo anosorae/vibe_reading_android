@@ -71,7 +71,7 @@ class ReaderViewModelTranslationConcurrencyTest {
             chapterContent = { "正文-${it + 1}" }
         )
         val settingsRepo = SettingsRepository(app, inMemoryPreferenceStore())
-        val profileRepo = LlmProfileRepository(db.llmProfileDao(), settingsRepo)
+        val profileRepo = LlmProfileRepository(db.llmProfileDao())
         profileRepo.addProfile(LlmProfile(name = "测试", apiKey = "key"))
         val profileId = profileRepo.profiles.firstValue { it.isNotEmpty() }.first().id
         profileRepo.setActive(profileId)

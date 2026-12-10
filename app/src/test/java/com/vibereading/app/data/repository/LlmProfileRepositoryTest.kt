@@ -1,18 +1,8 @@
 package com.vibereading.app.data.repository
 
-import android.content.Context
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
-import androidx.test.core.app.ApplicationProvider
 import com.vibereading.app.data.local.AppDatabase
 import com.vibereading.app.domain.model.LlmProfile
 import com.vibereading.app.newInMemoryDb
-import com.vibereading.app.newPreferenceStore
-import com.vibereading.app.newTempPreferenceFile
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -24,35 +14,25 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.io.File
 
 /**
- * LlmProfileRepository 单测：真实 Room 内存库验证 isActive 语义与默认档案迁移。
+ * LlmProfileRepository 单测：真实 Room 内存库验证 isActive 语义与默认档案创建。
  */
 @RunWith(RobolectricTestRunner::class)
 class LlmProfileRepositoryTest {
 
-    private val context: Context = ApplicationProvider.getApplicationContext()
     private lateinit var db: AppDatabase
     private lateinit var repo: LlmProfileRepository
-    private lateinit var scope: CoroutineScope
-    private lateinit var store: DataStore<Preferences>
-    private lateinit var storeFile: File
 
     @Before
     fun setUp() {
         db = newInMemoryDb()
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        storeFile = newTempPreferenceFile("vibe-llm-profiles")
-        store = newPreferenceStore(scope, storeFile)
-        repo = LlmProfileRepository(db.llmProfileDao(), SettingsRepository(context, store))
+        repo = LlmProfileRepository(db.llmProfileDao())
     }
 
     @After
     fun tearDown() {
-        scope.cancel()
         db.close()
-        storeFile.delete()
     }
 
     /** 直接落库一个档案（复用生产的 [toEntity] 映射，避免手抄字段导致漏测）。 */
@@ -85,7 +65,7 @@ class LlmProfileRepositoryTest {
     }
 
     @Test
-    fun `ensureDefaultProfile migrates from DataStore once`() = runBlocking {
+    fun `ensureDefaultProfile creates default profile once`() = runBlocking {
         assertNull(repo.activeProfile.first())
         repo.ensureDefaultProfile()
         val created = repo.activeProfile.first()
@@ -97,24 +77,6 @@ class LlmProfileRepositoryTest {
         assertEquals(1, db.llmProfileDao().count())
     }
 
-    @Test
-    fun `ensureDefaultProfile fills empty-key placeholder with debug config`() = runBlocking {
-        // 已存在的自动占位档案（无 apiKey）且 local.properties 配了调试 LLM → 启动补齐
-        val id = insertProfile("默认配置", isActive = true)
-        db.llmProfileDao().update(
-            db.llmProfileDao().getById(id)!!.copy(apiKey = "", apiBase = "https://api.deepseek.com")
-        )
-
-        repo.ensureDefaultProfile()
-
-        val active = repo.activeProfile.first()!!
-        val debugBase = com.vibereading.app.BuildConfig.DEBUG_LLM_API_BASE.trim().trimEnd('/')
-        val debugKey = com.vibereading.app.BuildConfig.DEBUG_LLM_API_KEY.trim()
-        if (debugKey.isNotEmpty()) {
-            assertEquals("空 key 占位档案应被调试配置补齐", debugKey, active.apiKey)
-            if (debugBase.isNotEmpty()) assertEquals(debugBase, active.apiBase)
-        }
-    }
 
     @Test
     fun `ensureDefaultProfile does not overwrite user key`() = runBlocking {

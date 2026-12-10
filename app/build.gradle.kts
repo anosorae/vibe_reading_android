@@ -25,13 +25,10 @@ fun gitVersionCode(): Int {
     return major * 10000 + minor * 100 + patch
 }
 
-// ── 从 local.properties 读取调试用 LLM 默认配置（已 gitignore，不入库） ──
+// ── 从 local.properties 读取本地配置（已 gitignore，不入库；仅签名配置用） ──
 val localProps = Properties()
 val localPropsFile = rootProject.file("local.properties")
 if (localPropsFile.exists()) localProps.load(localPropsFile.inputStream())
-val debugLlmApiBase = localProps.getProperty("llm.api.base", "")
-val debugLlmApiKey = localProps.getProperty("llm.api.key", "")
-val debugLlmModel = localProps.getProperty("llm.model", "")
 
 // ── Release 签名配置：优先读环境变量（CI），否则读 local.properties（本地） ──
 val keystorePath = System.getenv("KEYSTORE_PATH") ?: localProps.getProperty("keystore.path", "")
@@ -49,11 +46,6 @@ android {
         targetSdk = 35
         versionCode = gitVersionCode()
         versionName = gitVersionName()
-
-        // 调试用 LLM 默认配置（从 local.properties 注入，DataStore 无值时回退）
-        buildConfigField("String", "DEBUG_LLM_API_BASE", "\"$debugLlmApiBase\"")
-        buildConfigField("String", "DEBUG_LLM_API_KEY", "\"$debugLlmApiKey\"")
-        buildConfigField("String", "DEBUG_LLM_MODEL", "\"$debugLlmModel\"")
 
         ksp {
             arg("room.schemaLocation", "$projectDir/schemas")
@@ -146,7 +138,7 @@ dependencies {
     // Core
     implementation("androidx.core:core-ktx:1.15.0")
     // 启动页：Android 12+ SplashScreen API 的兼容库（API 26–30 走兼容实现），
-    // 配合 Theme.VibeReading.Starting 消除启动闪白与图标跳动（见 docs/ADR-008）
+    // 配合 Theme.VibeReading.Starting 消除启动闪白与图标跳动
     implementation("androidx.core:core-splashscreen:1.0.1")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")

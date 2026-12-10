@@ -51,7 +51,7 @@ class ReaderViewModelInitializationTest {
             books.updateLastReadProgress(1, ids[1], 42)
             settings.reading.saveSettings(ReadingSettings(fontSize = 23))
             val reader = ReaderViewModel(1, books, ChapterRepository(db.chapterDao()), settings,
-                LlmProfileRepository(db.llmProfileDao(), settings), FakeTranslationService(), appContext = app)
+                LlmProfileRepository(db.llmProfileDao()), FakeTranslationService(), appContext = app)
             vm = reader
             // Room 使用真实 IO 线程，等待也用真实时钟，避免虚拟超时抢先推进。
             val first = withContext(Dispatchers.Default) {
@@ -97,7 +97,7 @@ class ReaderViewModelInitializationTest {
                     bookRepo = BookRepository(db.bookDao()),
                     chapterRepo = ChapterRepository(db.chapterDao()),
                     settingsRepo = settings,
-                    llmProfileRepo = LlmProfileRepository(db.llmProfileDao(), settings),
+                    llmProfileRepo = LlmProfileRepository(db.llmProfileDao()),
                     translationService = FakeTranslationService(),
                     appContext = app
                 )

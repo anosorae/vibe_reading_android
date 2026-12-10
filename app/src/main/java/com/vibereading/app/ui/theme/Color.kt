@@ -7,7 +7,7 @@ import androidx.compose.ui.graphics.Color
 // 这里每个取值的**约束条件是 WCAG 对比度**，不是事后补测：正文与「带文字的容器」要求
 // ≥4.5:1，描边、状态圆点等非文本图形要求 ≥3:1，分隔线刻意低对比。
 // 改动任何一个值后跑 `python tools/check_theme_contrast.py`，它会按下面的约束逐对复核，
-// 并检查 Theme.kt 里 4 套 colorScheme 是否把 M3 的角色都填满了（漏填会静默落回
+// 并检查全部 colorScheme 是否把 M3 的角色都填满了（漏填会静默落回
 // Material 基线的淡紫调）。
 //
 // 两个易踩的点：
@@ -49,7 +49,7 @@ object VibeColors {
     val AmberLight = Color(0xFFF5EAD2)
     val OnAmberLight = Color(0xFF4E3A0D)
 
-    // 第三色（深琥珀）：浅底当文字 4.58:1，白字压其上 4.90:1。青简浅色档共用。
+    // 第三色（深琥珀）：浅底当文字 4.58:1，白字压其上 4.90:1。
     val Tertiary = Color(0xFF8E6B2C)
     val OnTertiary = Color(0xFFFFFFFF)
 
@@ -62,9 +62,6 @@ object VibeColors {
     val BlueMuted = Color(0xFF5B7FA8)
 }
 
-// ── 青简 (Weread) 浅色 ──
-// 冷调米底 + 松青主色。次色与提醒色是青简自有的：原先直接借用原木的苔绿/琥珀，
-// 在薄荷青主色旁边几乎读不出差异。
 
 // 黛蓝 (Indigo) 浅色 —— 默认档。
 //
@@ -194,29 +191,6 @@ object InkColors {
     val OnRedContainer = Color(0xFF5E201C)
 }
 
-object WereadColors {
-    val White = Color(0xFFFFFFFF)
-    val Cream = Color(0xFFF3F2EC)
-    val SurfaceVariant = Color(0xFFEAE8DF)
-    val ContainerLow = Color(0xFFF0EFE9)
-    val ContainerHigh = Color(0xFFE4E2D8)
-    val ContainerHighest = Color(0xFFDEDCD2)
-    val Sand = Color(0xFFD5D3CA)        // outlineVariant
-    val Outline = Color(0xFF8A8478)     // outline：浅底 3.31:1
-    val Charcoal = Color(0xFF2C2825)    // 与冷底共用同一炭黑，保证正文字重一致
-    val WarmGray = Color(0xFF63615A)    // onSurfaceVariant：5.05:1
-
-    // 主色（松青）：浅底当文字 4.65:1，白字 5.21:1
-    val Accent = Color(0xFF2D7964)
-    val AccentLight = Color(0xFF5BBFA0)  // 装饰用亮青，不承担文字对比
-    val AccentContainer = Color(0xFFDBEDE6)
-    val OnAccentContainer = Color(0xFF10453A)
-
-    // 次色（雾松）：浅底 5.03:1
-    val Secondary = Color(0xFF4E6E60)
-    val SecondaryContainer = Color(0xFFE0EAE4)
-    val OnSecondaryContainer = Color(0xFF2A4638)
-}
 
 // ── 深色系（对齐 Legado values-night 的亮色调整）──
 // 深色档表面阶梯与浅色相反：越高越亮。
@@ -257,41 +231,6 @@ object VibeDarkColors {
     val InverseOnSurface = Color(0xFF1B1815)
 }
 
-// 青简深色：冷黑底 + 薄荷绿主色
-object WereadDarkColors {
-    val White = Color(0xFFFFFFFF)
-    val ContainerLowest = Color(0xFF0F1311)
-    val Background = Color(0xFF141917)
-    val ContainerLow = Color(0xFF1E2623)
-    val Surface = Color(0xFF1A211E)
-    val Container = Color(0xFF232B28)
-    val SurfaceVariant = Color(0xFF232B28)
-    val ContainerHigh = Color(0xFF2E3733)
-    val ContainerHighest = Color(0xFF39433E)
-    val OnBackground = Color(0xFFE6ECE9)
-    val OnSurface = Color(0xFFE6ECE9)
-    val OnSurfaceVariant = Color(0xFFA8B4AF)
-    val Outline = Color(0xFF74807A)        // 暗底 3.7:1
-    val OutlineVariant = Color(0xFF3F4A45) // 分隔线
-    val Primary = Color(0xFF5CC5A2)
-    val OnPrimary = Color(0xFF06312A)
-    val PrimaryContainer = Color(0xFF1E5C49)
-    val OnPrimaryContainer = Color(0xFFC9EEE0)
-    val Secondary = Color(0xFF8FC0AE)
-    val OnSecondary = Color(0xFF0F2E25)
-    val SecondaryContainer = Color(0xFF2A4C40)
-    val OnSecondaryContainer = Color(0xFFC3E4D7)
-    val Tertiary = Color(0xFFE0BE79)
-    val OnTertiary = Color(0xFF3D2E08)
-    val TertiaryContainer = Color(0xFF544113)
-    val OnTertiaryContainer = Color(0xFFF2E0BB)
-    val Error = Color(0xFFF2A392)
-    val OnError = Color(0xFF5C1F16)
-    val ErrorContainer = Color(0xFF5A2A22)
-    val OnErrorContainer = Color(0xFFFFDAD4)
-    val InverseSurface = Color(0xFFE6ECE9)
-    val InverseOnSurface = Color(0xFF141917)
-}
 
 /**
  * 章节状态色的**深色档**：阅读器的 5 档背景里有一档是深色（DarkNight），全局主题的深色档

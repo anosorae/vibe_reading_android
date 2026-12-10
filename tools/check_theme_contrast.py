@@ -7,13 +7,13 @@
 这些不常用的角色 —— 结果是「暖米色底上浮出一层淡紫弹窗」，构建和日志都看不出来。
 同理，手写的语义色很容易在「亮度」上翻车（白字压浅橙只有 2.5:1）。
 
-做法：直接从 Color.kt / Theme.kt / PaletteSchemes.kt 解析出**全部** 12 套 colorScheme 的
+做法：直接从 Color.kt / Theme.kt / PaletteSchemes.kt 解析出**全部** 10 套 colorScheme 的
 实际取值，然后
 1. 检查 35 个核心 M3 角色是否都显式赋值；
 2. 按下方 CONTRACT 逐对核对 WCAG 对比度（正文 ≥4.5:1、图形/描边 ≥3:1）；
 3. 核对共用语义色在阅读器 5 档背景上仍 ≥3:1（这些色不跟随全局主题）。
 
-PaletteSchemes.kt 里的 8 套（黛蓝/苔绿/藕荷/青简 的亮暗）不是直接写 `lightColorScheme(`，
+PaletteSchemes.kt 里的 8 套（黛蓝/苔绿/藕荷/墨白 的亮暗）不是直接写 `lightColorScheme(`，
 而是调 `lightPaletteScheme(...)` / `darkPaletteScheme(...)` 构造器，所以要先把构造器体内的
 `角色 = 表达式` 取出来，再用调用点的具名参数替换进去 —— 否则这 8 套一直是**检查盲区**
 （实测：黛蓝的 `secondary` 曾长期只有 4.17:1，超过 CONTRACT 阈值却没人发现）。

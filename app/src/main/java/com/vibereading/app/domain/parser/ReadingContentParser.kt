@@ -28,24 +28,12 @@ data class ReadingParagraph(
         endOffset <= content.length && content.substring(startOffset, endOffset) == text
 }
 
-typealias OriginalParagraph = ReadingParagraph
-
-/** 翻译段落与原文段落的稳定对应关系。 */
+/** 翻译段落与原文段落的稳定对应关系（方向无关：[translatedText] 为译文侧，[original] 为原文侧）。 */
 data class BilingualParagraph(
     val marker: Int?,
     val translatedText: String,
     val original: ReadingParagraph?
-) {
-    /** 与 UI 旧命名保持直观兼容。 */
-    val englishText: String
-        get() = translatedText
-
-    val chineseText: String
-        get() = original?.text.orEmpty()
-
-    val originalParagraph: ReadingParagraph?
-        get() = original
-}
+)
 
 /**
  * 章节正文解析器。它是纯 Kotlin，不依赖 Android 或 Compose，可作为翻译提示词、
@@ -90,12 +78,6 @@ object ReadingContentParser {
             ReadingParagraph(content.substring(start, end), start, end)
         }
     }
-
-    /** 原文段落的明确命名入口。 */
-    fun parseOriginalParagraphs(content: String): List<ReadingParagraph> = parseParagraphs(content)
-
-    /** 兼容原 splitParagraphs API 的纯文本视图。 */
-    fun splitParagraphs(content: String): List<String> = parseParagraphs(content).map { it.text }
 
     /**
      * 解析带 [N] 标记的译文，并把每个标记绑定到原文段落及其 offset。
@@ -163,13 +145,6 @@ object ReadingContentParser {
         }
         return result
     }
-
-    /** 兼容旧 UI 的 Pair 结构，实际解析仍由本解析器完成。 */
-    fun parseBilingualPairs(
-        translatedContent: String,
-        originalContent: String
-    ): List<Pair<String, String>> = parseBilingualParagraphs(translatedContent, originalContent)
-        .map { it.translatedText to it.chineseText }
 
     private fun pairUnmarked(
         translatedContent: String,

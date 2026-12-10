@@ -39,16 +39,20 @@ data class PageStyle(
     val cn: TextStyle,          // 双语对中的中文原文（小一号）
     val title: TextStyle,       // 章节标题（大号粗体）
     val paragraphSpacingPx: Float,
-    val bottomJustify: Boolean = true, // 底部对齐：页内行距重分布使末行沉底
-    val titleMode: Int = ReadingSettings.TITLE_MODE_LEFT // 0 左 / 1 居中 / 2 隐藏
+    val bottomJustify: Boolean = true, // 底部对齐：页内行距重分布使末行沉底（排版引擎参数，恒开）
+    val titleMode: Int = TITLE_MODE_LEFT // 0 左 / 1 居中 / 2 隐藏（排版引擎参数，生产恒左对齐）
 ) {
     companion object {
+        // 章节标题模式（对齐 Legado titleMode）；不持久化，仅排版引擎/测试用
+        const val TITLE_MODE_LEFT = 0
+        const val TITLE_MODE_CENTER = 1
+        const val TITLE_MODE_HIDDEN = 2
         /** 由 ReadingSettings 构造排版样式（分页与滚动共用同一口径，对齐 Legado 微信读书预设）。
          *  cnFont/enFont 为中英分体字体；正文 body 在 en 模式显示英文（用 enFont）、zh 模式显示中文（用 cnFont），
          *  中文气泡 cnFont 与标题恒用中文字体。 */
         fun of(settings: ReadingSettings, density: Density, mode: String = "zh", cnFont: FontFamily? = null, enFont: FontFamily? = null): PageStyle {
-            // 中文字体优先自定义/内置，否则系统字体（fontFamilyOf 按名字符串）；英文字体跟随中文或独立
-            val cnFamily = cnFont ?: fontFamilyOf(settings.fontFamily)
+            // 中文字体优先自定义/内置，否则跟随设备系统字体；英文字体跟随中文或独立
+            val cnFamily = cnFont ?: FontFamily.Default
             val enFamily = enFont ?: cnFamily
             // 首行缩进：以正文字号换算绝对 sp 值，卷标/标题字号不同时仍视觉对齐
             // （em 单位相对于当前字号，标题大字号 2em > 正文 2em > 卷标小字号 2em，不对齐）
@@ -86,8 +90,8 @@ data class PageStyle(
                     textIndent = cnIndent  // 与卷标/正文首行对齐
                 ),
                 paragraphSpacingPx = with(density) { settings.paragraphSpacing.dp.toPx() },
-                bottomJustify = settings.bottomJustify,
-                titleMode = settings.titleMode
+                bottomJustify = true,
+                titleMode = TITLE_MODE_LEFT
             )
         }
     }
@@ -303,7 +307,7 @@ class ChapterPaginator(
 
             when (item) {
                 is FlowItem.Title -> {
-                    if (style.titleMode == ReadingSettings.TITLE_MODE_HIDDEN) {
+                    if (style.titleMode == PageStyle.TITLE_MODE_HIDDEN) {
                         pos++
                         continue
                     }
@@ -621,14 +625,4 @@ class ChapterPaginator(
             return (imageW * scale).coerceAtLeast(1f) to (imageH * scale).coerceAtLeast(1f)
         }
     }
-}
-
-/** 根据 ReadingSettings 的字体名字符串解析 FontFamily。
- *  "default"（及未知值）跟随设备系统 UI 字体（Typeface.DEFAULT，体现厂商/系统设置的字体）；
- *  仅 "sans-serif/monospace/serif" 等显式族名映射到对应风格。 */
-fun fontFamilyOf(name: String): FontFamily = when (name) {
-    "sans-serif" -> FontFamily.SansSerif
-    "monospace" -> FontFamily.Monospace
-    "serif" -> FontFamily.Serif
-    else -> FontFamily.Default
 }

@@ -55,10 +55,10 @@ fun StableSystemBarInsetsProvider(content: @Composable () -> Unit) {
 
 /**
  * 全局主题（对齐 Legado themeMode / ThemeConfig）：
- * themeMode = 跟随系统 / 浅色 / 深色；accent = 原木 / 青简。
+ * themeMode = 跟随系统 / 浅色 / 深色；accent = 原木 / 黛蓝 / 苔绿 / 藕荷 / 墨白。
  * 阅读器页面的背景色/文字色由 ReadingSettings + ReaderBgPresets 独立控制，不依赖本主题。
  *
- * 4 套 colorScheme 必须把 M3 的色彩角色**全部**显式填上：未填的角色会静默落回
+ * 全部 colorScheme（原木在本文件、其余四档在 PaletteSchemes.kt）必须把 M3 的色彩角色**全部**显式填上：未填的角色会静默落回
  * `lightColorScheme()`/`darkColorScheme()` 的 Material 基线值（淡紫调），而底部弹窗、
  * 对话框、下拉菜单、`surfaceTint` 恰好都读这些角色 —— 只填常用角色会得到「暖米底上
  * 浮出一层淡紫弹窗」。`python tools/check_theme_contrast.py` 会检查是否有遗漏。
@@ -80,7 +80,6 @@ fun VibeReadingTheme(
 
     val colorScheme = when (settings.accent) {
         AppAccent.VIBE -> if (dark) vibeDarkColorScheme() else vibeColorScheme()
-        AppAccent.WEREAD -> if (dark) wereadDarkColorScheme() else wereadColorScheme()
         AppAccent.INDIGO -> if (dark) indigoDarkColorScheme() else indigoColorScheme()
         AppAccent.MOSS -> if (dark) mossDarkColorScheme() else mossColorScheme()
         AppAccent.LOTUS -> if (dark) lotusDarkColorScheme() else lotusColorScheme()
@@ -236,84 +235,4 @@ private fun vibeDarkColorScheme() = darkColorScheme(
     scrim = Color.Black,
     inverseSurface = VibeDarkColors.InverseSurface,
     inverseOnSurface = VibeDarkColors.InverseOnSurface
-)
-
-// ── 青简 (Weread) ──
-
-private fun wereadColorScheme() = lightColorScheme(
-    primary = WereadColors.Accent,
-    onPrimary = WereadColors.White,
-    primaryContainer = WereadColors.AccentContainer,
-    onPrimaryContainer = WereadColors.OnAccentContainer,
-    inversePrimary = WereadDarkColors.Primary,
-    secondary = WereadColors.Secondary,
-    onSecondary = WereadColors.White,
-    secondaryContainer = WereadColors.SecondaryContainer,
-    onSecondaryContainer = WereadColors.OnSecondaryContainer,
-    tertiary = VibeColors.Tertiary,
-    onTertiary = VibeColors.OnTertiary,
-    tertiaryContainer = VibeColors.AmberLight,
-    onTertiaryContainer = VibeColors.OnAmberLight,
-    error = VibeColors.RedMuted,
-    onError = WereadColors.White,
-    errorContainer = VibeColors.RedContainer,
-    onErrorContainer = VibeColors.OnRedContainer,
-    background = WereadColors.Cream,
-    onBackground = WereadColors.Charcoal,
-    surface = WereadColors.Cream,
-    onSurface = WereadColors.Charcoal,
-    surfaceVariant = WereadColors.SurfaceVariant,
-    onSurfaceVariant = WereadColors.WarmGray,
-    surfaceTint = WereadColors.Accent,
-    surfaceDim = WereadColors.ContainerHigh,
-    surfaceBright = WereadColors.White,
-    surfaceContainerLowest = WereadColors.White,
-    surfaceContainerLow = WereadColors.ContainerLow,
-    surfaceContainer = WereadColors.SurfaceVariant,
-    surfaceContainerHigh = WereadColors.ContainerHigh,
-    surfaceContainerHighest = WereadColors.ContainerHighest,
-    outline = WereadColors.Outline,
-    outlineVariant = WereadColors.Sand,
-    scrim = Color.Black,
-    inverseSurface = VibeColors.Ink,
-    inverseOnSurface = WereadColors.Cream
-)
-
-private fun wereadDarkColorScheme() = darkColorScheme(
-    primary = WereadDarkColors.Primary,
-    onPrimary = WereadDarkColors.OnPrimary,
-    primaryContainer = WereadDarkColors.PrimaryContainer,
-    onPrimaryContainer = WereadDarkColors.OnPrimaryContainer,
-    inversePrimary = WereadColors.Accent,
-    secondary = WereadDarkColors.Secondary,
-    onSecondary = WereadDarkColors.OnSecondary,
-    secondaryContainer = WereadDarkColors.SecondaryContainer,
-    onSecondaryContainer = WereadDarkColors.OnSecondaryContainer,
-    tertiary = WereadDarkColors.Tertiary,
-    onTertiary = WereadDarkColors.OnTertiary,
-    tertiaryContainer = WereadDarkColors.TertiaryContainer,
-    onTertiaryContainer = WereadDarkColors.OnTertiaryContainer,
-    error = WereadDarkColors.Error,
-    onError = WereadDarkColors.OnError,
-    errorContainer = WereadDarkColors.ErrorContainer,
-    onErrorContainer = WereadDarkColors.OnErrorContainer,
-    background = WereadDarkColors.Background,
-    onBackground = WereadDarkColors.OnBackground,
-    surface = WereadDarkColors.Surface,
-    onSurface = WereadDarkColors.OnSurface,
-    surfaceVariant = WereadDarkColors.SurfaceVariant,
-    onSurfaceVariant = WereadDarkColors.OnSurfaceVariant,
-    surfaceTint = WereadDarkColors.Primary,
-    surfaceDim = WereadDarkColors.Background,
-    surfaceBright = WereadDarkColors.ContainerHighest,
-    surfaceContainerLowest = WereadDarkColors.ContainerLowest,
-    surfaceContainerLow = WereadDarkColors.ContainerLow,
-    surfaceContainer = WereadDarkColors.Container,
-    surfaceContainerHigh = WereadDarkColors.ContainerHigh,
-    surfaceContainerHighest = WereadDarkColors.ContainerHighest,
-    outline = WereadDarkColors.Outline,
-    outlineVariant = WereadDarkColors.OutlineVariant,
-    scrim = Color.Black,
-    inverseSurface = WereadDarkColors.InverseSurface,
-    inverseOnSurface = WereadDarkColors.InverseOnSurface
 )

@@ -82,7 +82,14 @@ object LogUtils {
 
     /** 写入设备/应用信息，作为每次启动的首条日志，便于排查环境相关 bug。 */
     fun logDeviceInfo() {
-        d("DeviceInfo") { deviceInfoText(LogContext.get(), includeUserAgent = true) }
+        // 整段拼装放到日志后台线程：读取 WebView 默认 UA 会同步加载 WebView
+        // provider（冷启动可达秒级），在 Application.onCreate 主线程做这件事会
+        // 拉长进程绑定阶段，放大 TopResumedActivityChangeItem 抢在
+        // LaunchActivityItem 之前执行的竞态窗口（曾实测冷启动闪退：
+        // Activity client record must not be null）。
+        logExecutor.execute {
+            d("DeviceInfo") { deviceInfoText(LogContext.get(), includeUserAgent = true) }
+        }
     }
 
     /**

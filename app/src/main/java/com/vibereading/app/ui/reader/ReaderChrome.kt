@@ -28,8 +28,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.CircularProgressIndicator
@@ -158,7 +163,8 @@ fun ReaderTopToolbar(
     accentColor: Color,
     isDark: Boolean,
     onBack: () -> Unit,
-    onToggleMode: (String) -> Unit
+    onToggleMode: (String) -> Unit,
+    onSearchClick: () -> Unit = {}
 ) {
     // 阅读器 chrome 固定配色：不随全局主题（切换主题色时阅读页内部保持稳定）
     val chrome = readerChromeColors(isDark)
@@ -185,6 +191,9 @@ fun ReaderTopToolbar(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
             )
+            IconButton(onClick = onSearchClick) {
+                Icon(Icons.Filled.Search, "书内搜索", tint = chrome.text)
+            }
             // Mode toggle + 翻译状态小圆点（与目录同款）
             Row(
                 modifier = Modifier
@@ -332,6 +341,75 @@ fun ReaderBottomBar(
                     enabled = isRetryEnabled
                 )
                 BottomAction("设置", Icons.Filled.Settings, labelColor, onOpenSettings)
+            }
+        }
+    }
+}
+
+/**
+ * 书内搜索底栏（对齐 Legado `SearchMenu` 的底部布局，表面/配色与普通底栏同口径）：
+ * 上一行「上一处 · 第X/Y处 · 当前章节 · 下一处」，下一行「结果 / 主菜单 / 退出」。
+ * 搜索态时取代普通底栏出现。
+ */
+@Composable
+fun ReaderSearchBar(
+    hitCount: Int,
+    currentIndex: Int,
+    currentChapterTitle: String?,
+    barColor: Color,
+    isDark: Boolean,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    onOpenResults: () -> Unit,
+    onMainMenu: () -> Unit,
+    onExit: () -> Unit
+) {
+    val chrome = readerChromeColors(isDark)
+    val labelColor = chrome.mutedText
+    Surface(
+        color = barColor.copy(alpha = 0.97f),
+        contentColor = chrome.text,
+        shadowElevation = 4.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onPrev, enabled = hitCount > 1) {
+                    Icon(Icons.Filled.KeyboardArrowUp, "上一处", tint = labelColor)
+                }
+                Text(
+                    text = if (hitCount > 0) {
+                        "第 ${currentIndex + 1} / $hitCount 处" +
+                            (currentChapterTitle?.let { " · $it" } ?: "")
+                    } else {
+                        "无结果"
+                    },
+                    fontSize = 12.sp,
+                    color = labelColor,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onNext, enabled = hitCount > 1) {
+                    Icon(Icons.Filled.KeyboardArrowDown, "下一处", tint = labelColor)
+                }
+            }
+            HorizontalDivider(color = chrome.divider)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                BottomAction("结果", Icons.Filled.List, labelColor, onOpenResults)
+                BottomAction("主菜单", Icons.Filled.Menu, labelColor, onMainMenu)
+                BottomAction("退出", Icons.Filled.Close, labelColor, onExit)
             }
         }
     }

@@ -308,7 +308,11 @@ fun SelectableParagraphText(
     locale: Locale = Locale.ENGLISH,
     highlightColor: Color = Color.Transparent,
     contentWidthPx: Int = 0,
-    justifyLastLine: Boolean = false
+    justifyLastLine: Boolean = false,
+    /** 书内搜索命中在本文本中的区间（本片段坐标）；前景强调色 + 背景色渲染，与选区 span 可共存（选区优先）。 */
+    searchRange: IntRange? = null,
+    searchForeground: Color = Color.Unspecified,
+    searchBackground: Color = Color.Transparent
 ) {
     // 两端对齐（CjkJustifier 内部门控：非 Justify 时原样返回纯文本）。span 接管后必须以
     // Start 渲染，避免平台 inter-word justify 在 span 之上二次拉伸空格；未接管时回退平台
@@ -329,8 +333,29 @@ fun SelectableParagraphText(
     }
     val baseAnnotated = justifiedInfo.annotated
 
+    // 搜索高亮 span：只改前景/背景色不参与测量，叠在两端对齐 span 之上不改变换行；
+    // 两分支（无选区状态/有选区状态）都生效，避免菜单出现时高亮闪掉
+    val validSearchRange = searchRange?.takeIf {
+        it.first >= 0 && it.last < text.length && it.first <= it.last &&
+            searchForeground != Color.Unspecified
+    }
+    val searchAnnotated = remember(baseAnnotated, validSearchRange, searchForeground, searchBackground) {
+        if (validSearchRange != null) {
+            buildAnnotatedString {
+                append(baseAnnotated)
+                addStyle(
+                    SpanStyle(color = searchForeground, background = searchBackground),
+                    validSearchRange.first,
+                    validSearchRange.last + 1
+                )
+            }
+        } else {
+            baseAnnotated
+        }
+    }
+
     if (selectionState == null) {
-        Text(text = baseAnnotated, style = effectiveStyle, color = color, modifier = modifier)
+        Text(text = searchAnnotated, style = effectiveStyle, color = color, modifier = modifier)
         return
     }
 
@@ -340,10 +365,10 @@ fun SelectableParagraphText(
     val isSelected = selectionState.isSelecting && selectionState.paragraphKey == paragraphKey
     val selStart = selectionState.selectionStart
     val selEnd = selectionState.selectionEnd
-    val annotated = remember(baseAnnotated, isSelected, selStart, selEnd) {
+    val annotated = remember(searchAnnotated, isSelected, selStart, selEnd) {
         if (isSelected && selStart >= 0 && selEnd <= text.length && selStart < selEnd) {
             buildAnnotatedString {
-                append(baseAnnotated)
+                append(searchAnnotated)
                 addStyle(
                     SpanStyle(background = highlightColor),
                     selStart,
@@ -351,7 +376,7 @@ fun SelectableParagraphText(
                 )
             }
         } else {
-            baseAnnotated
+            searchAnnotated
         }
     }
 

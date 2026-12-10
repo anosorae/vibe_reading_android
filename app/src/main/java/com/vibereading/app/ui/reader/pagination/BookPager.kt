@@ -40,7 +40,9 @@ import com.vibereading.app.ui.reader.components.ReadingChapterTitle
 import com.vibereading.app.ui.reader.components.ReadingIllustrationBlock
 import com.vibereading.app.ui.reader.components.SelectableParagraphText
 import com.vibereading.app.ui.reader.components.TextSelectionState
+import com.vibereading.app.domain.parser.BookTextSearcher
 import com.vibereading.app.domain.parser.IllustrationLink
+import com.vibereading.app.ui.reader.originalInBody
 import com.vibereading.app.ui.theme.VibeColors
 import java.util.Locale
 
@@ -366,6 +368,26 @@ fun PageRenderer(
                         }
                         is PageUnit.Para -> {
                             val key = ParagraphKey(unit.chapterId, unit.paraIndex)
+                            // 书内搜索高亮（片段坐标）：命中段一致且原文侧在正文模式时，
+                            // 按片段在整段展示文本中的起点把整段区间裁剪到本片段
+                            val searchHitForUnit = interactions.searchHit?.takeIf {
+                                it.chapterId == unit.chapterId && it.paragraphIndex == unit.paraIndex
+                            }
+                            val fragmentSearchRange: (Int) -> IntRange? = { bodyLength ->
+                                val hitRange = searchHitForUnit?.displayRange
+                                if (
+                                    hitRange == null || searchHitForUnit == null ||
+                                    !originalInBody(interactions.searchSourceLanguage, mode, searchHitForUnit.translatedPresent)
+                                ) {
+                                    null
+                                } else {
+                                    BookTextSearcher.intersectFragment(
+                                        hitRange,
+                                        (unit.sourceStartOffset - searchHitForUnit.paragraphSourceStart).coerceAtLeast(0),
+                                        bodyLength
+                                    )
+                                }
+                            }
                             if (mode == "zh") {
                                 // zh 模式：mainLayout 即中文侧排版，直接渲染 cnText（无气泡）；
                                 // 英文书译文未就绪回退英文原文（ADR-003）；
@@ -389,7 +411,10 @@ fun PageRenderer(
                                     highlightColor = palette.selectionHighlight,
                                     // 中文两端对齐：段落在下一页延续时本片段末行仍需拉伸
                                     contentWidthPx = contentWidthPx,
-                                    justifyLastLine = unit.paragraphContinues
+                                    justifyLastLine = unit.paragraphContinues,
+                                    searchRange = fragmentSearchRange(bodyText.length),
+                                    searchForeground = palette.accent,
+                                    searchBackground = palette.selectionHighlight
                                 )
                             } else {
                                 // en 模式
@@ -410,7 +435,8 @@ fun PageRenderer(
                                         contentWidthPx = contentWidthPx,
                                         bubbleEnabled = interactions.bubbleEnabled,
                                         // 段落在下一页延续时本片段末行仍需拉伸（与分页测量/仿真位图同口径）
-                                        justifyLastLine = unit.paragraphContinues
+                                        justifyLastLine = unit.paragraphContinues,
+                                        searchRange = fragmentSearchRange(unit.enText!!.length)
                                     )
                                 } else {
                                     // 双语未就绪：显示存在的一侧（中文书=中文原文回退，英文书=英文原文），
@@ -420,8 +446,9 @@ fun PageRenderer(
                                         lineHeight = (pageStyle.body.lineHeight.value +
                                             with(density) { unit.lineHeightExtraPx.toSp().value }).sp
                                     ) else baseStyle
+                                    val singleBodyText = unit.enText ?: unit.cnText
                                     SelectableParagraphText(
-                                        text = unit.enText ?: unit.cnText,
+                                        text = singleBodyText,
                                         style = bodyStyle,
                                         color = palette.bodyText,
                                         modifier = Modifier
@@ -433,7 +460,10 @@ fun PageRenderer(
                                         highlightColor = palette.selectionHighlight,
                                         // 中文书未译回退中文原文时同样两端对齐（英文文本被 CjkJustify 门控跳过）
                                         contentWidthPx = contentWidthPx,
-                                        justifyLastLine = unit.paragraphContinues
+                                        justifyLastLine = unit.paragraphContinues,
+                                        searchRange = fragmentSearchRange(singleBodyText.length),
+                                        searchForeground = palette.accent,
+                                        searchBackground = palette.selectionHighlight
                                     )
                                 }
                             }

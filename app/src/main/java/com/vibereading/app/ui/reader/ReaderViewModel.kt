@@ -125,6 +125,35 @@ class ReaderViewModel(
     )
     val llmEditState: StateFlow<LlmEditState> = llmEdit.state
 
+    // ── 书内搜索控制器（同 LlmEditController 先例：独立状态流，宿主通过 BookSearchHost 读本 VM 上下文） ──
+    /** 阅读器屏幕层注册的搜索跳转通道（分页走 pagerSession.jumpTo / 滚动走 scrollSession.jumpTo）；
+     *  未注册（组件未组合/单测）时回退 [navigateTo]。 */
+    internal var searchJumpToPosition: ((Long, Int) -> Unit)? = null
+
+    private val bookSearch = BookSearchController(
+        scope = viewModelScope,
+        host = object : BookSearchHost {
+            override suspend fun loadAllChapters(): List<Chapter> =
+                chapterRepo.getChaptersByBookList(bookId)
+
+            override fun currentPosition(): ReadingPosition? = _uiState.value.position
+            override fun currentMode(): String = _uiState.value.mode
+            override fun currentSourceLanguage(): String = _uiState.value.sourceLanguage
+            override fun bookTitle(): String = _uiState.value.bookTitle
+            override fun replaceRules(): List<ReplaceRule> = _uiState.value.replaceRules
+
+            override fun navigateToPosition(chapterId: Long, offset: Int) {
+                val handler = searchJumpToPosition
+                if (handler != null) handler(chapterId, offset) else navigateTo(chapterId, offset)
+            }
+
+            override fun switchDisplayMode(mode: String) {
+                if (_uiState.value.mode != mode) switchMode(mode)
+            }
+        }
+    )
+    val bookSearchState: StateFlow<BookSearchUiState> = bookSearch.state
+
     init {
         // 书籍/目标单章与设置并行准备，首屏不再等待整书正文读取。
         viewModelScope.launch {
@@ -392,8 +421,59 @@ class ReaderViewModel(
     }
 
     fun toggleToolbar() {
+        // 搜索态下中央点按只切搜索条（同 Legado showActionMenu 的搜索菜单优先），普通工具栏保持收起
+        if (bookSearch.state.value.active) {
+            bookSearch.toggleBarVisibility()
+            _uiState.update { it.copy(toolbarVisible = false) }
+            return
+        }
         _uiState.update { it.copy(toolbarVisible = !it.toolbarVisible) }
     }
+
+    // ── 书内搜索转发（实现在 BookSearchController） ──
+
+    fun openBookSearch(initialQuery: String?) = bookSearch.open(initialQuery)
+
+    fun dismissBookSearchSheet() = bookSearch.dismissSheet()
+
+    fun submitBookSearch(query: String, isRegex: Boolean, usePurifiedText: Boolean) =
+        bookSearch.submitSearch(query, isRegex, usePurifiedText)
+
+    fun stopBookSearch() = bookSearch.stopSearch()
+
+    fun setBookSearchOptions(isRegex: Boolean, usePurifiedText: Boolean) =
+        bookSearch.setOptions(isRegex, usePurifiedText)
+
+    fun jumpToBookSearchHit(index: Int) {
+        bookSearch.jumpToHit(index)
+        // 搜索条接管底栏：普通工具栏同步收起，避免上下两条底栏叠影（顶栏入口打开搜索时 toolbarVisible 仍为 true）
+        if (bookSearch.state.value.active) {
+            _uiState.update { it.copy(toolbarVisible = false) }
+        }
+    }
+
+    fun prevBookSearchHit() = bookSearch.prevHit()
+
+    fun nextBookSearchHit() = bookSearch.nextHit()
+
+    fun exitBookSearch() = bookSearch.exitSearch()
+
+    /** 搜索条「主菜单」：收起搜索条并唤出普通工具栏（会话保持，中央点按仍切搜索条）。 */
+    fun showBookSearchMainMenu() {
+        bookSearch.showMainMenu()
+        _uiState.update { it.copy(toolbarVisible = true) }
+    }
+
+    fun confirmBookSearchRestore() = bookSearch.confirmRestore()
+
+    fun declineBookSearchRestore() = bookSearch.declineRestore()
+
+    /** 系统返回拦截钩子：true = 已消费（退出搜索/弹窗恢复），由 ReaderSystemUiEffects 调用。 */
+    fun handleBookSearchBack(): Boolean = bookSearch.handleBack()
+
+    /** 搜索当前命中的高亮门控指纹是否仍与展示净化一致（会话外/非搜索态恒 false）。 */
+    fun bookSearchFingerprintMatches(fingerprint: String): Boolean =
+        bookSearch.state.value.purifierFingerprint == fingerprint
 
     fun toggleCatalog() = openOverlay({ catalogVisible }) { copy(catalogVisible = true) }
 
@@ -415,6 +495,7 @@ class ReaderViewModel(
     }
 
     fun dismissAllOverlays() {
+        bookSearch.dismissBar()
         _uiState.update { it.copy(toolbarVisible = false, catalogVisible = false, settingsVisible = false, llmSettingsVisible = false) }
     }
 

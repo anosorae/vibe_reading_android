@@ -85,8 +85,13 @@ class ReaderPagerSession internal constructor(
 
     internal fun clearJumpIfReached(window: BookWindow, activeChapterId: Long?) {
         val target = jumpTarget ?: return
-        val pageOffset = window.offsetOfPage(pagerState.currentPage)?.first
-        if (activeChapterId == target && window.chapterOfPage(pagerState.currentPage) == target && pageOffset == jumpOffset) {
+        // 落地判定：当前页已是 jumpOffset 所在页（indexOf 选页口径与主 effect 一致）。
+        // 不能只看「同章」：同章跳转在途时当前页本就在目标章，提前清除会取消主 effect 的在途定位；
+        // 也不能退回旧的「页首 offset == jumpOffset」：书内搜索命中多在页中间，永不成立会让
+        // jumpTarget 残留，手动翻章时被主 effect 当程序化跳转拽回去。
+        // 清除后若邻居排版还没补齐，邻居 effect 会按 position.offset（与 jumpOffset 同步写入）再定位一次。
+        val expectedPage = window.indexOf(target, jumpOffset.toLong()) ?: return
+        if (activeChapterId == target && pagerState.currentPage == expectedPage) {
             jumpTarget = null
         }
     }
@@ -124,7 +129,9 @@ fun rememberReaderPagerSession(
         }
     }
 
-    LaunchedEffect(window, state.activeChapterId, session.jumpTarget) {
+    // jumpOffset 必须进 key：同章连续跳转（如书内搜索下一处）时 jumpTarget 章节 id 不变，
+    // 只以章节为 key 时 effect 不重跑、页面停在原地（计数前进但视觉不动）
+    LaunchedEffect(window, state.activeChapterId, session.jumpTarget, session.jumpOffset) {
         if (!isPagerMode) return@LaunchedEffect
         val activeId = state.activeChapterId ?: return@LaunchedEffect
         val programmatic = session.jumpTarget != null

@@ -58,7 +58,9 @@ fun BilingualParagraph(
     bubbleEdgeExtendDp: Float = 0f,
     contentWidthPx: Int = 0,
     bubbleEnabled: Boolean = true,
-    justifyLastLine: Boolean = false
+    justifyLastLine: Boolean = false,
+    /** 书内搜索命中在英文侧正文片段中的区间（调用方已判定原文侧在正文才传入）。 */
+    searchRange: IntRange? = null
 ) {
     val density = LocalDensity.current
     // 续段顶格：与排版器测量口径一致，无首行缩进
@@ -86,7 +88,10 @@ fun BilingualParagraph(
                 highlightColor = palette.selectionHighlight,
                 // 译文残留中文（人名/地名/引语）时同样两端对齐，与分页器测量口径一致；纯英文被 CJK 门控跳过
                 contentWidthPx = contentWidthPx,
-                justifyLastLine = justifyLastLine
+                justifyLastLine = justifyLastLine,
+                searchRange = searchRange,
+                searchForeground = palette.accent,
+                searchBackground = palette.selectionHighlight
             )
             if (chineseText.isNotBlank()) {
                 ChineseBubble(

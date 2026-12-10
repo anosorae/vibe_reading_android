@@ -30,7 +30,9 @@ fun SelectionToolbar(
     onLookup: (String) -> Unit,
     onExplain: (String) -> Unit,
     onCopy: (String) -> Unit,
-    onDismissRequest: () -> Unit = { selectionState.clear() }
+    onDismissRequest: () -> Unit = { selectionState.clear() },
+    /** 「全文搜索」：以当前选区文本为查询词打开书内搜索（同 Legado TextActionMenu）。 */
+    onSearchInBook: (String) -> Unit = {}
 ) {
     val density = LocalDensity.current
 
@@ -49,6 +51,7 @@ fun SelectionToolbar(
             ToolbarButton("查词", palette, Modifier.clickable { onLookup(selectionState.selectedText) })
             ToolbarButton("解释", palette, Modifier.clickable { onExplain(selectionState.selectedText) })
             ToolbarButton("复制", palette, Modifier.clickable { onCopy(selectionState.selectedText) })
+            ToolbarButton("全文搜索", palette, Modifier.clickable { onSearchInBook(selectionState.selectedText) })
         }
     }
 }

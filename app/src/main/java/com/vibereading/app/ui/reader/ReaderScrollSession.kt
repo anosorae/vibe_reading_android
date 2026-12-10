@@ -24,10 +24,13 @@ class ReaderScrollSession internal constructor(val listState: LazyListState) {
         internal set
     var pendingJumpChapter by mutableStateOf<Long?>(null)
         private set
+    var pendingJumpOffset by mutableStateOf(0)
+        private set
 
-    fun jumpTo(id: Long, navigate: (Long, Int) -> Unit) {
+    fun jumpTo(id: Long, offset: Int = 0, navigate: (Long, Int) -> Unit) {
         pendingJumpChapter = id
-        navigate(id, 0)
+        pendingJumpOffset = offset
+        navigate(id, offset)
     }
 
     internal fun finishJump() {
@@ -79,10 +82,15 @@ fun rememberReaderScrollSession(
             updateProgress(visibleItem.chapterId, visibleItem.sourceStartOffset)
         }
     }
-    LaunchedEffect(state.activeChapterId, session.chunks.size) {
+    // pendingJumpOffset/Chapter 进 key：同章连续跳转时 activeChapterId 不变，
+    // 只靠章 id 时 effect 不重跑且 pending 永不清除（可见项跟踪会被一直抑制）
+    LaunchedEffect(
+        state.activeChapterId, session.chunks.size,
+        session.pendingJumpChapter, session.pendingJumpOffset
+    ) {
         val pending = session.pendingJumpChapter
         if (pending != null && pending == state.activeChapterId) {
-            session.chunks.indexInChunks(state.activeChapterId)?.let { index ->
+            session.chunks.indexInChunks(state.activeChapterId, session.pendingJumpOffset)?.let { index ->
                 session.suppressTracking = true
                 listState.scrollToItem(index)
                 delay(300)

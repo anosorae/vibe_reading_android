@@ -34,7 +34,9 @@ fun ReaderSystemUiEffects(
     onBack: () -> Unit,
     resumeReadingTime: () -> Unit = {},
     pauseReadingTime: () -> Unit = {},
-    flushReadingTime: suspend () -> Unit = {}
+    flushReadingTime: suspend () -> Unit = {},
+    /** 离场拦截：返回 true 表示本次返回已被消费（书内搜索退出/恢复弹窗），不离场也不藏系统栏。 */
+    interceptLeave: () -> Boolean = { false }
 ): () -> Unit {
     val lifecycleOwner = LocalLifecycleOwner.current
     val view = LocalView.current
@@ -58,7 +60,8 @@ fun ReaderSystemUiEffects(
             }
         }
     }
-    val leaveReader: () -> Unit = {
+    val leaveReader: () -> Unit = leave@{
+        if (interceptLeave()) return@leave
         restoreSystemBars()
         syncProgress()
         currentPauseReadingTime()

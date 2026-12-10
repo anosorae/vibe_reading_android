@@ -20,5 +20,9 @@ data class ReaderLayoutSpec(
 data class ReaderContentInteractions(
     val selectionState: TextSelectionState? = null,
     val bubbleEnabled: Boolean = true,
-    val onIllustrationClick: ((String) -> Unit)? = null
+    val onIllustrationClick: ((String) -> Unit)? = null,
+    /** 书内搜索当前命中的高亮（非搜索态/净化指纹不一致时为 null，只影响渲染不影响导航）。 */
+    val searchHit: BookSearchHit? = null,
+    /** 书籍原文语言（zh/en），供分页片段判定原文侧是否在正文；滚动路径经 ReadingParagraphItem 参数传递。 */
+    val searchSourceLanguage: String = "zh"
 )

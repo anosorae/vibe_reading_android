@@ -73,6 +73,9 @@
 | **词典库 (Dict Database)** | 内嵌 ECDICT 精简版 SQLite（约 50 万常用词条，只含 word/phonetic/translation/pos 四列）；构建时 gzip 预压缩为 `assets/dict/ecdict.dict`，首次查词解压到内部存储 | 在线词典 |
 | **词条名 (Word vs Lemma)** | 两个模型刻意不合并：`DictEntry.word` 是 ECDICT **精确查得的词形**（用户选中的那个形式）；`WordExplanation.lemma` 是 LLM 给出的**规范化词条**（基本形式，词组场景保留完整词组）。同理 `DictEntry.phonetic/pos` 可为空（源数据可能缺失），`WordExplanation` 的对应字段非空（prompt 要求未知填空串）——nullability 差异是语义差异，不是重复定义 | 统一为一个词典模型（已否决） |
 | **单词解释 (Word Explanation)** | 选词工具栏「解释」按钮调用 LLM（非流式）返回 `WordExplanation`（音标/词性/释义/例句等 JSON）；与离线「查词」并列，依赖已配置的 API Key | 查词 |
+| **全文搜索 (Full-Text Search)** | 阅读器内按关键词在全书**原文侧段落**中逐章扫描（不搜译文/插图段/章节标题），结果页增量出条、点击跳到命中并高亮（强调色前景 + 选区底色）；支持正则与「净化后搜索」两开关（净化关时搜原文、导航 offset 精确，高亮在展示文本中按段内第 N 次命中重定位）；入口为顶栏搜索按钮与选词工具栏「全文搜索」 | 书内搜索、查找 |
+| **搜索命中 (Search Hit)** | `BookSearchHit`：章节 id + 段落序号 + 章节原文 offset（导航坐标）+ 展示文本中的高亮区间（可为空，被净化规则改没时只导航不高亮）+ 上下文片段（命中左右各 20 字） | 搜索结果页码 |
+| **搜索前位置 (Pre-Search Position)** | 首次跳转到命中前捕获的 `ReadingPosition`，仅内存会话态不落库；退出搜索后保留，系统返回时弹窗询问是否恢复——恢复则静默回该位置、选留则停在当前命中，两答复后快照清除且选择在本次阅读会话内记住 | 搜索前进度 |
 | **LLM 配置档案 (LLM Profile)** | `llm_profiles` 表中的翻译服务配置（名称/API Key/API Base/模型/单章字符上限/最大输出Token/思考模式/采样温度/Top P 等），多档案共存，`isActive` 标记当前生效档案；`LlmSettings` 是其翻译/连接测试使用的运行时子集 | 单一全局配置 |
 | **应用日志 (App Log)** | 运行时事件日志：内存环形缓冲（`AppLog`，上限 100 条）+ 异步文件日志（`LogUtils`，`<externalCacheDir>/logs/`）；错误路径统一调用 `AppLog.put` 落日志，用户经「设置 → 调试 → 日志」查看 | 崩溃日志 |
 | **Web 伴读服务 (Web Companion)** | 手机 App 内嵌的局域网网页阅读服务：同一 WiFi 下的电脑浏览器可阅读手机库中的书籍（书架、双语正文、插图、封面），进度与手机共享；手机是唯一书库与配置源，伴读端不承担书籍导入、删除和翻译配置管理 | 多端账户同步 |
@@ -101,6 +104,7 @@
 | 内嵌 HTTP 服务 | `web/` 包（`CompanionServer` 路由 + `WebCompanionService` 前台服务托管）+ `assets/web/`（无构建单页前端） |
 | 翻译网络服务 | `TranslationService`（`LlmApiService` 实现） |
 | 选词状态与分词 | `TextSelectionState` + `SelectableParagraphText` + `findWordBoundary` |
+| 书内搜索匹配与会话 | 纯匹配 `BookTextSearcher`（domain/parser）；命中模型、逐章扫描、跳转与恢复状态机 `BookSearchController` + `BookSearchHost`（ReaderViewModel 实现）；结果页 `BookSearchSheet`、搜索条 `ReaderSearchBar` |
 | 选择手柄 | `SelectionHandles`（双端拖拽手柄，覆盖层渲染）+ `TextSelectionState`（双端选区） |
 | 词典数据访问 | `DictDatabase`（只读 SQLite，asset 解压后打开） |
 | 单词解释 | `LlmApiService.explainWord()` → `WordExplanation`（`ReaderViewModel.explainWord` 入口） |

@@ -63,6 +63,7 @@ private fun ReaderScreenContent(
 ) {
     val state by vm.uiState.collectAsState()
     val llmEdit by vm.llmEditState.collectAsState()
+    val bookSearch by vm.bookSearchState.collectAsState()
     val context = LocalContext.current
     val density = LocalDensity.current
     val settings = state.readingSettings
@@ -79,7 +80,8 @@ private fun ReaderScreenContent(
     val themeAccent = MaterialTheme.colorScheme.primary
     val isPagerMode = settings.pageFlipMode != ReadingSettings.FLIP_SCROLL
     val anyOverlayVisible = state.toolbarVisible || state.catalogVisible ||
-        state.settingsVisible || state.llmSettingsVisible
+        state.settingsVisible || state.llmSettingsVisible ||
+        bookSearch.barVisible || bookSearch.sheetVisible
 
     val measurer = rememberTextMeasurer()
     val backgroundMeasurer = rememberTextMeasurer(cacheSize = 8)
@@ -201,7 +203,8 @@ private fun ReaderScreenContent(
         onBack = onBack,
         resumeReadingTime = vm::resumeReadingTime,
         pauseReadingTime = vm::pauseReadingTime,
-        flushReadingTime = vm::flushReadingTime
+        flushReadingTime = vm::flushReadingTime,
+        interceptLeave = { vm.handleBookSearchBack() }
     )
 
     val overlayVisibleState = rememberUpdatedState(anyOverlayVisible)
@@ -244,19 +247,41 @@ private fun ReaderScreenContent(
             },
             openTextRules = onOpenTextReplaceRules
         )
+        // 书内搜索跳转通道：与目录跳转同一对 session 入口（分页带 offset、滚动带 offset），
+        // 注册到 VM 供控制器跳命中/恢复位置时调用（SideEffect 每组合刷新闭包，与 screenActions 同模式）
+        vm.searchJumpToPosition = { id, offset ->
+            if (isPagerMode) {
+                pagerSession.jumpTo(id, offset) { chapterId, chapterOffset -> vm.navigateTo(chapterId, chapterOffset) }
+            } else {
+                scrollSession.jumpTo(id, offset) { chapterId, chapterOffset -> vm.navigateTo(chapterId, chapterOffset) }
+            }
+        }
     }
 
-    val contentInteractions = remember(anyOverlayVisible, simFlip.isRunning, overlayRuntime) {
+    // 搜索高亮门控：会话活跃且展示净化指纹未变才渲染命中区间（指纹变化时只导航不高亮）
+    val currentPurifierFingerprint = if (purifier == null) "" else ruleFingerprint
+    val searchHitForRender = if (
+        bookSearch.active && bookSearch.purifierFingerprint == currentPurifierFingerprint
+    ) {
+        bookSearch.currentHit()
+    } else {
+        null
+    }
+    val contentInteractions = remember(
+        anyOverlayVisible, simFlip.isRunning, overlayRuntime, searchHitForRender, state.sourceLanguage
+    ) {
         ReaderContentInteractions(
             selectionState = if (anyOverlayVisible || simFlip.isRunning) null else selectionState,
             bubbleEnabled = !anyOverlayVisible,
-            onIllustrationClick = { overlayRuntime.previewIllustrationPath = it }
+            onIllustrationClick = { overlayRuntime.previewIllustrationPath = it },
+            searchHit = searchHitForRender,
+            searchSourceLanguage = state.sourceLanguage
         )
     }
     val catalogGroups = remember(state.chapters) { buildCatalogGroups(state.chapters) }
     val overlayModel = ReaderOverlayModel(
         state, layout, window, pagerState, catalogGroups, opening, isPagerMode, isDark,
-        background, accent, themeAccent, llmEdit, purifier
+        background, accent, themeAccent, llmEdit, purifier, bookSearch
     )
     val gestureKey = ReaderGestureLayoutKey(
         settings.paddingH, settings.paddingV, layout.geometry.statusBarPx, layout.geometry.navBarPx,

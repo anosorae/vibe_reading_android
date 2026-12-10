@@ -32,6 +32,10 @@ import com.vibereading.app.domain.model.Chapter
 import com.vibereading.app.domain.model.ReadingSettings
 import com.vibereading.app.domain.parser.SourceLanguageDetector
 import com.vibereading.app.domain.parser.TextPurifier
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import com.vibereading.app.ui.reader.components.BookSearchSheet
 import com.vibereading.app.ui.reader.components.CatalogBottomSheet
 import com.vibereading.app.ui.reader.components.CatalogGroup
 import com.vibereading.app.ui.reader.components.DictPopup
@@ -78,7 +82,9 @@ data class ReaderOverlayModel(
     /** LLM 配置编辑会话状态（编辑草稿/测试结果），来自 LlmEditController */
     val llmEdit: LlmEditState,
     /** 替换净化规则：标题在页眉/目录也要与正文展示一致 */
-    val purifier: TextPurifier? = null
+    val purifier: TextPurifier? = null,
+    /** 书内搜索会话状态（结果页/搜索条/恢复弹窗共用） */
+    val bookSearch: BookSearchUiState = BookSearchUiState()
 )
 
 interface ReaderOverlayActions : LlmSettingsSheetActions {
@@ -98,6 +104,20 @@ interface ReaderOverlayActions : LlmSettingsSheetActions {
     fun openTextReplaceRules()
     fun dismissDictPopup()
     fun dismissExplainPopup()
+    // 书内搜索
+    fun openBookSearch()
+    fun searchInBook(word: String)
+    fun dismissBookSearchSheet()
+    fun submitBookSearch(query: String, isRegex: Boolean, usePurifiedText: Boolean)
+    fun stopBookSearch()
+    fun setBookSearchOptions(isRegex: Boolean, usePurifiedText: Boolean)
+    fun jumpToBookSearchHit(index: Int)
+    fun prevBookSearchHit()
+    fun nextBookSearchHit()
+    fun showBookSearchMainMenu()
+    fun exitBookSearch()
+    fun confirmBookSearchRestore()
+    fun declineBookSearchRestore()
 }
 
 /** 内容内覆盖层与 modal 的唯一 z-order。 */
@@ -124,7 +144,7 @@ fun BoxScope.ReaderContentOverlays(
             model.layout.palette.titleText, model.accent
         )
     }
-    if (model.isPagerMode && model.window.pageCount > 0 && !state.toolbarVisible) {
+    if (model.isPagerMode && model.window.pageCount > 0 && !state.toolbarVisible && !model.bookSearch.barVisible) {
         PageInfoOverlays(model.window, state.chapters, state.activeChapterId, model.pagerState, model.layout, model.purifier)
     }
     AnimatedVisibility(
@@ -136,7 +156,8 @@ fun BoxScope.ReaderContentOverlays(
         ReaderTopToolbar(
             state.bookTitle, state.mode, state.activeChapter?.status, model.background,
             model.themeAccent, model.isDark,
-            actions::leaveReader, actions::switchMode
+            actions::leaveReader, actions::switchMode,
+            onSearchClick = actions::openBookSearch
         )
     }
 
@@ -166,10 +187,32 @@ fun BoxScope.ReaderContentOverlays(
             onOpenSettings = actions::toggleSettings
         )
     }
+    AnimatedVisibility(
+        model.bookSearch.active && model.bookSearch.barVisible,
+        enter = slideInVertically { it } + fadeIn(),
+        exit = slideOutVertically { it } + fadeOut(),
+        modifier = Modifier.align(Alignment.BottomCenter).onGloballyPositioned {
+            runtime.bottomBarHeightDp = with(density) { it.size.height.toDp() }.value
+        }
+    ) {
+        ReaderSearchBar(
+            hitCount = model.bookSearch.hits.size,
+            currentIndex = model.bookSearch.currentIndex,
+            currentChapterTitle = model.bookSearch.currentHit()?.chapterTitle,
+            barColor = model.background,
+            isDark = model.isDark,
+            onPrev = actions::prevBookSearchHit,
+            onNext = actions::nextBookSearchHit,
+            onOpenResults = actions::openBookSearch,
+            onMainMenu = actions::showBookSearchMainMenu,
+            onExit = actions::exitBookSearch
+        )
+    }
     val activeChapter = state.activeChapter
     val showStatusPanel = state.isStreaming || (
         activeNeedsTranslation && activeChapter != null && activeChapter.status != Chapter.STATUS_DONE &&
-            !state.catalogVisible && !state.settingsVisible && !state.llmSettingsVisible
+            !state.catalogVisible && !state.settingsVisible && !state.llmSettingsVisible &&
+            !model.bookSearch.barVisible
         )
     TranslationStatusPanel(
         state, model.layout.pageStyle, model.isDark, runtime.bottomBarHeightDp,
@@ -195,7 +238,11 @@ fun BoxScope.ReaderContentOverlays(
                 Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
                 selectionState.clear()
             },
-            onDismissRequest = selectionState::dismissToolbar
+            onDismissRequest = selectionState::dismissToolbar,
+            onSearchInBook = { word ->
+                selectionState.clear()
+                actions.searchInBook(word)
+            }
         )
     }
     SelectionHandles(
@@ -255,6 +302,31 @@ fun ReaderModalOverlays(model: ReaderOverlayModel, actions: ReaderOverlayActions
                 )
             }
             LlmSettingsSheet(sheetState, actions, model.accent)
+        }
+        if (model.bookSearch.sheetVisible) {
+            BookSearchSheet(
+                state = model.bookSearch,
+                accentColor = model.accent,
+                isDark = model.isDark,
+                onDismiss = actions::dismissBookSearchSheet,
+                onSubmit = actions::submitBookSearch,
+                onStop = actions::stopBookSearch,
+                onOptionsChanged = actions::setBookSearchOptions,
+                onHitClick = actions::jumpToBookSearchHit
+            )
+        }
+        if (model.bookSearch.restorePromptVisible) {
+            AlertDialog(
+                onDismissRequest = actions::declineBookSearchRestore,
+                title = { Text("恢复搜索前的位置") },
+                text = { Text("是否回到搜索前的阅读位置？") },
+                confirmButton = {
+                    TextButton(onClick = actions::confirmBookSearchRestore) { Text("恢复") }
+                },
+                dismissButton = {
+                    TextButton(onClick = actions::declineBookSearchRestore) { Text("留在当前位置") }
+                }
+            )
         }
     }
 }

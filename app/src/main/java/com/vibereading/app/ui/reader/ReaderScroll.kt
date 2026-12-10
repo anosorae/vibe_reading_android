@@ -134,7 +134,8 @@ fun ScrollReader(
                     paddingH = layout.paddingH,
                     // 中文两端对齐：滚动内容区宽度（与 LazyColumn 水平 padding 后的约束一致）
                     contentWidthPx = layout.geometry.contentWidthPx.toInt(),
-                    bubbleEnabled = interactions.bubbleEnabled
+                    bubbleEnabled = interactions.bubbleEnabled,
+                    searchHit = interactions.searchHit
                 )
             }
         }

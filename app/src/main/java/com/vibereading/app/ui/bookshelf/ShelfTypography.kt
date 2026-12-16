@@ -56,8 +56,23 @@ internal object ShelfTypography {
 
     /** 列表行书名 */
     val rowTitle = TextStyle(
-        fontSize = 14.5.sp,
-        lineHeight = 19.sp,
+        fontSize = 16.sp,
+        lineHeight = 21.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = (-0.1).sp
+    )
+
+    /** 列表行次级信息（当前章/未开始） */
+    val rowMeta = TextStyle(
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        fontWeight = FontWeight.Normal
+    )
+
+    /** 列表行进度百分比 */
+    val rowNumeric = TextStyle(
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
         fontWeight = FontWeight.SemiBold
     )
 

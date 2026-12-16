@@ -2,7 +2,6 @@ package com.vibereading.app.ui.bookshelf
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -13,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,26 +20,31 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.vibereading.app.domain.model.BookShelfItem
-import com.vibereading.app.ui.components.appCardColor
 
 /**
  * 网格书卡（方案 A）：封面直接落在页面底色上，不套白色卡片容器；
@@ -50,21 +55,23 @@ import com.vibereading.app.ui.components.appCardColor
 internal fun BookGridCard(
     item: BookShelfItem,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
+    onLongClick: (Rect) -> Unit,
     coverHeight: Dp,
     coverModifier: Modifier = Modifier
 ) {
     val book = item.book
     val read = readChapters(item.progress, book.totalChapters)
     val coverShape = RoundedCornerShape(ShelfMetrics.CardCorner)
+    var bounds by remember { mutableStateOf(Rect.Zero) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .onGloballyPositioned { bounds = it.boundsInRoot() }
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onClick,
-                onLongClick = onLongClick
+                onLongClick = { onLongClick(bounds) }
             )
     ) {
         Box(
@@ -120,75 +127,78 @@ internal fun BookGridCard(
     }
 }
 
-/** 列表行：同一套轻材质语言，白色圆角卡内放宽信息密度。 */
+/**
+ * 列表行（方案 A）：与网格共用同一套「无白卡」语言——封面平铺在页面底色上，
+ * 行间用一条从文字起点开始的极细内缩分隔线区分，不再给每本书套一个带投影的白色厚卡。
+ * 信息也收敛为三层：书名 / 当前章 / 进度条 + 百分比，去掉重复的章节数说明。
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun BookRow(
     item: BookShelfItem,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    onMoreClick: () -> Unit,
+    onLongClick: (Rect) -> Unit,
+    onMoreClick: (Rect) -> Unit,
+    showDivider: Boolean,
     coverModifier: Modifier = Modifier
 ) {
     val book = item.book
-    val read = readChapters(item.progress, book.totalChapters)
-    val coverShape = RoundedCornerShape(8.dp)
-    Surface(
-        modifier = Modifier.fillMaxWidth().combinedClickable(
-            interactionSource = remember { MutableInteractionSource() },
-            indication = null,
-            onClick = onClick,
-            onLongClick = onLongClick
-        ),
-        shape = RoundedCornerShape(20.dp),
-        color = appCardColor(),
-        shadowElevation = 4.dp
+    val coverShape = RoundedCornerShape(ShelfMetrics.ListCoverCorner)
+    var bounds by remember { mutableStateOf(Rect.Zero) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { bounds = it.boundsInRoot() }
     ) {
-        Row(modifier = Modifier.padding(12.dp)) {
-            val coverWidth = 54.dp
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = ShelfMetrics.ListRowMinHeight)
+                .combinedClickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onClick,
+                    onLongClick = { onLongClick(bounds) }
+                )
+                .padding(vertical = ShelfMetrics.ListRowVerticalPadding),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Box(
                 modifier = Modifier
-                    .width(coverWidth)
-                    .height(coverWidth / ShelfMetrics.CoverAspect)
+                    .width(ShelfMetrics.ListCoverWidth)
+                    .height(ShelfMetrics.ListCoverWidth / ShelfMetrics.CoverAspect)
                     .then(coverModifier)
-                    .shadow(6.dp, coverShape)
+                    .shadow(
+                        elevation = 3.dp,
+                        shape = coverShape,
+                        ambientColor = Color.Black.copy(alpha = 0.05f),
+                        spotColor = Color.Black.copy(alpha = 0.08f)
+                    )
                     .clip(coverShape)
             ) {
                 BookCover(title = book.title, coverPath = book.coverPath, modifier = Modifier.fillMaxSize())
             }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        book.title,
-                        style = ShelfTypography.rowTitle,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    ListMoreButton(onMoreClick)
-                }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = ShelfMetrics.ListContentGap)
+            ) {
                 Text(
-                    item.lastReadChapterTitle ?: "未开始阅读",
-                    style = ShelfTypography.cardMeta,
+                    book.title,
+                    style = ShelfTypography.rowTitle,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    item.lastReadChapterTitle ?: "尚未开始阅读",
+                    style = ShelfTypography.rowMeta,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    buildString {
-                        append("共 ${book.totalChapters} 章")
-                        if (read > 0) append(" · 已读 $read 章")
-                        if (item.translatedCount > 0) append(" · 已译 ${item.translatedCount} 章")
-                    },
-                    style = ShelfTypography.cardMeta,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(9.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ShelfProgressBar(
                         progress = item.progress,
@@ -197,11 +207,20 @@ internal fun BookRow(
                     Spacer(Modifier.width(ShelfMetrics.ProgressPercentGap))
                     Text(
                         percentLabel(item.progress),
-                        style = ShelfTypography.cardNumeric,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = ShelfTypography.rowNumeric,
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
             }
+            Spacer(Modifier.width(2.dp))
+            ListMoreButton(onClick = { onMoreClick(bounds) })
+        }
+        if (showDivider) {
+            HorizontalDivider(
+                modifier = Modifier.padding(start = ShelfMetrics.ListDividerInset),
+                thickness = 0.6.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)
+            )
         }
     }
 }
@@ -233,7 +252,7 @@ private fun ShelfProgressBar(progress: Float, modifier: Modifier = Modifier) {
     }
 }
 
-/** 列表行尾的更多按钮。 */
+/** 列表行尾的更多按钮：垂直居中、弱化色，不再飘在卡片右上角。 */
 @Composable
 private fun ListMoreButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
@@ -247,7 +266,7 @@ private fun ListMoreButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
             Icons.Filled.MoreVert,
             contentDescription = "更多操作",
             modifier = Modifier.size(18.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
         )
     }
 }

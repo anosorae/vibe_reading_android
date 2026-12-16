@@ -4,11 +4,14 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
@@ -17,14 +20,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.material3.Text
-import androidx.compose.ui.text.style.TextAlign
 import com.vibereading.app.data.image.BookImageStore
 import com.vibereading.app.log.AppLog
 import kotlinx.coroutines.Dispatchers
@@ -68,49 +70,72 @@ fun BookCover(
     }
 }
 
-/** 渐变占位封面：按书名 hash 从色板选一组渐变色 → 横排书名 → 书脊高光。 */
+/**
+ * 渐变占位封面：按书名 hash 从色板选一组渐变色 → 横排书名。
+ * 尺寸自适应：大封面（网格）显示完整书名；小缩略图（列表/统计）不塞会被折断的
+ * 极小书名字，而是放一枚极简书本图标，避免「send _sa mple」这种碎字。
+ */
 @Composable
 private fun GradientCover(title: String, modifier: Modifier = Modifier) {
     val palette = CoverPalettes.PALETTE
     val (from, to) = palette[(title.hashCode() % palette.size + palette.size) % palette.size]
-
-    Box(
-        modifier = modifier.background(
-            Brush.linearGradient(
-                colors = listOf(from, to),
-                start = Offset(0f, 0f),
-                end = Offset(400f, 520f)
-            )
-        )
-    ) {
-        // 极轻的顶亮/底暗渐变，让纯色占位封面有一点纸质层次（不加书脊白条）
+    BoxWithConstraints(modifier = modifier) {
+        val density = LocalDensity.current
+        val widthPx = with(density) { maxWidth.toPx() }
+        val heightPx = with(density) { maxHeight.toPx() }
+        val compact = maxWidth < 64.dp
+        val medium = maxWidth < 92.dp
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.10f),
-                            Color.Transparent,
-                            Color.Black.copy(alpha = 0.10f)
-                        )
+                    Brush.linearGradient(
+                        colors = listOf(from, to),
+                        start = Offset(0f, 0f),
+                        end = Offset(widthPx, heightPx)
                     )
                 )
-        )
-        // 横排书名：两行居中，超长省略
-        Text(
-            text = title,
-            color = Color.White.copy(alpha = 0.94f),
-            fontSize = 12.5.sp,
-            lineHeight = 17.sp,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .align(Alignment.Center)
-                .padding(horizontal = 12.dp, vertical = 10.dp)
-        )
+        ) {
+            // 极轻的顶亮/底暗渐变，让纯色占位封面有一点纸质层次（不加书脊白条）
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.10f),
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.10f)
+                            )
+                        )
+                    )
+            )
+            if (compact) {
+                Icon(
+                    Icons.AutoMirrored.Outlined.MenuBook,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.88f),
+                    modifier = Modifier.align(Alignment.Center).size(18.dp)
+                )
+            } else {
+                Text(
+                    text = title,
+                    color = Color.White.copy(alpha = 0.94f),
+                    fontSize = if (medium) 10.5.sp else 12.5.sp,
+                    lineHeight = if (medium) 14.sp else 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(
+                            horizontal = if (medium) 8.dp else 12.dp,
+                            vertical = if (medium) 8.dp else 10.dp
+                        )
+                )
+            }
+        }
     }
 }
 

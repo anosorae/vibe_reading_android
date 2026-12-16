@@ -90,6 +90,8 @@ internal fun AppShell(
     // 列表最后一项能完整滚出玻璃底栏
     val bottomChromePadding = ShelfMetrics.NavBarBottomGap +
         ShelfMetrics.NavBarHeight + ShelfMetrics.NavBarScrollBreath
+    // 书架还有悬浮加号按钮：列表底部必须再让出整个按钮高度，否则滚到末尾时最后一本书被 FAB 压住
+    val bookshelfBottomChromePadding = bottomChromePadding + ShelfMetrics.NavFabSize + 16.dp
     // 加号按钮底距：系统导航栏之上、玻璃底栏上方 12dp
     val fabBottomPadding = with(LocalDensity.current) {
         stableInsets.getBottom(this).toDp() + ShelfMetrics.NavBarBottomGap +
@@ -142,7 +144,7 @@ internal fun AppShell(
                         vm = bookshelfVm,
                         onOpenBook = onOpenBook,
                         coverTransition = coverTransition,
-                        bottomChromePadding = bottomChromePadding
+                        bottomChromePadding = bookshelfBottomChromePadding
                     )
                     AppTab.STATISTICS -> StatisticsScreen(
                         vm = statsVm,

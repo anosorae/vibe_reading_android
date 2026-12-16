@@ -5,7 +5,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,7 +30,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -42,7 +41,6 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -60,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,9 +68,11 @@ import androidx.compose.ui.unit.sp
 import com.vibereading.app.domain.model.BookGroup
 import com.vibereading.app.domain.model.BookShelfItem
 import com.vibereading.app.domain.model.ShelfGroupFilter
+import com.vibereading.app.ui.components.AppDropdownMenu
 import com.vibereading.app.ui.components.AppPageTitle
 import com.vibereading.app.ui.components.GlassCircleButton
 import com.vibereading.app.ui.components.appCardColor
+import com.vibereading.app.ui.theme.LocalIsDarkTheme
 
 /**
  * 书架顶栏：大标题「书架」+ 两个玻璃圆钮（搜索、布局切换）。
@@ -145,8 +146,8 @@ internal fun BoxScope.BookshelfContent(
     coverTransition: @Composable (Long) -> Modifier,
     bottomChromePadding: Dp,
     onOpenBook: (Long) -> Unit,
-    onLongClickBook: (BookShelfItem) -> Unit,
-    onMoreClickBook: (BookShelfItem) -> Unit,
+    onLongClickBook: (BookShelfItem, Rect) -> Unit,
+    onMoreClickBook: (BookShelfItem, Rect) -> Unit,
     onSort: (String) -> Unit,
     onToggleOrder: (String) -> Unit,
     onSelectGroupFilter: (Long) -> Unit,
@@ -255,7 +256,7 @@ private fun BooksGrid(
     coverTransition: @Composable (Long) -> Modifier,
     bottomChromePadding: Dp,
     onOpenBook: (Long) -> Unit,
-    onLongClickBook: (BookShelfItem) -> Unit
+    onLongClickBook: (BookShelfItem, Rect) -> Unit
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val columns = shelfColumns(maxWidth)
@@ -278,7 +279,7 @@ private fun BooksGrid(
                 BookGridCard(
                     item = item,
                     onClick = { onOpenBook(item.book.id) },
-                    onLongClick = { onLongClickBook(item) },
+                    onLongClick = { rect -> onLongClickBook(item, rect) },
                     coverHeight = coverHeight,
                     coverModifier = coverTransition(item.book.id)
                 )
@@ -293,25 +294,25 @@ private fun BooksList(
     coverTransition: @Composable (Long) -> Modifier,
     bottomChromePadding: Dp,
     onOpenBook: (Long) -> Unit,
-    onLongClickBook: (BookShelfItem) -> Unit,
-    onMoreClickBook: (BookShelfItem) -> Unit
+    onLongClickBook: (BookShelfItem, Rect) -> Unit,
+    onMoreClickBook: (BookShelfItem, Rect) -> Unit
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = ShelfMetrics.PagePadding,
             end = ShelfMetrics.PagePadding,
-            top = 2.dp,
+            top = 0.dp,
             bottom = bottomChromePadding + 12.dp
-        ),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        )
     ) {
-        items(items, key = { it.book.id }) { item ->
+        itemsIndexed(items, key = { _, item -> item.book.id }) { index, item ->
             BookRow(
                 item = item,
                 onClick = { onOpenBook(item.book.id) },
-                onLongClick = { onLongClickBook(item) },
-                onMoreClick = { onMoreClickBook(item) },
+                onLongClick = { rect -> onLongClickBook(item, rect) },
+                onMoreClick = { rect -> onMoreClickBook(item, rect) },
+                showDivider = index < items.lastIndex,
                 coverModifier = coverTransition(item.book.id)
             )
         }
@@ -369,8 +370,11 @@ private fun SortBar(
     var menuExpanded by remember { mutableStateOf(false) }
     val currentLabel = options.firstOrNull { it.first == sort }?.second ?: "最近阅读"
     val isDesc = sortOrder == SortOrder.DESC
-    val pillShape = RoundedCornerShape(18.dp)
-    val pillBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+    val pillShape = RoundedCornerShape(17.dp)
+    // 轻量浅灰胶囊：无描边、无投影，不与书封抢视觉重量
+    val pillColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+        alpha = if (LocalIsDarkTheme.current) 0.14f else 0.08f
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -384,12 +388,11 @@ private fun SortBar(
     ) {
         Surface(
             shape = pillShape,
-            color = appCardColor(),
-            border = pillBorder,
-            shadowElevation = 3.dp
+            color = pillColor,
+            tonalElevation = 0.dp
         ) {
             Row(
-                modifier = Modifier.height(36.dp).padding(start = 4.dp, end = 4.dp),
+                modifier = Modifier.height(34.dp).padding(start = 4.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
@@ -402,7 +405,7 @@ private fun SortBar(
                     Icon(
                         Icons.Filled.SwapVert,
                         contentDescription = "切换排序方向",
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(15.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -422,11 +425,11 @@ private fun SortBar(
                         Icon(
                             Icons.Filled.ArrowDropDown,
                             contentDescription = "排序方式",
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(17.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    AppDropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                         options.forEach { (key, label) ->
                             DropdownMenuItem(
                                 text = { Text(label) },
@@ -444,7 +447,7 @@ private fun SortBar(
             onSelect = onSelectGroupFilter,
             onManage = onManageGroups,
             pillShape = pillShape,
-            pillBorder = pillBorder
+            pillColor = pillColor
         )
     }
 }
@@ -456,19 +459,18 @@ private fun GroupFilterMenu(
     onSelect: (Long) -> Unit,
     onManage: () -> Unit,
     pillShape: RoundedCornerShape,
-    pillBorder: BorderStroke
+    pillColor: Color
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         Surface(
             shape = pillShape,
-            color = appCardColor(),
-            border = pillBorder,
-            shadowElevation = 3.dp
+            color = pillColor,
+            tonalElevation = 0.dp
         ) {
             Row(
                 modifier = Modifier
-                    .height(36.dp)
+                    .height(34.dp)
                     .clip(pillShape)
                     .clickable { expanded = true }
                     .padding(horizontal = 12.dp),
@@ -486,12 +488,12 @@ private fun GroupFilterMenu(
                 Icon(
                     Icons.Filled.ArrowDropDown,
                     contentDescription = "选择分组",
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(17.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        AppDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(
                 text = { Text("全部分组") },
                 onClick = { expanded = false; onSelect(ShelfGroupFilter.ALL) }

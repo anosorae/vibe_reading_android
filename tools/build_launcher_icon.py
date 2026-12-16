@@ -14,7 +14,6 @@
   res/drawable/ic_launcher_monochrome.xml   Android 13+ 主题图标单色层
   res/drawable/ic_splash_icon.xml           系统启动页方块图标（预缩居中，抵消平台裁剪）
   res/drawable/ic_brand_icon.xml            品牌页方块图标（与上同源的全图版本）
-  res/drawable/ic_brand_mark.xml            App 内单色书本标（24dp 视口）
   res/mipmap-anydpi-v26/ic_launcher.xml     adaptive icon（含 monochrome）
   res/mipmap-anydpi-v26/ic_launcher_round.xml
   res/mipmap-*/ic_launcher.png / ic_launcher_round.png
@@ -485,20 +484,6 @@ def build_brand_icon_xml() -> str:
     )
 
 
-def build_brand_mark_xml() -> str:
-    """App 内单色书本标：24dp 视口里的「海鸥翼」摊开书（设置页身份卡 30dp 使用）。"""
-    return (
-        VECTOR_HEADER.format(size="24")
-        + "    <!-- App 内单色书本标（设置页身份卡 30dp 使用） -->\n"
-        + fill_path(
-            "M1,7.5 Q6.5,3.2 11,7.5 L12,10 L13,7.5 Q17.5,3.2 23,7.5 "
-            "V18.5 Q17.5,14.2 13,18.5 L12,21 L11,18.5 Q6.5,14.2 1,18.5 Z",
-            WHITE,
-        )
-        + "</vector>\n"
-    )
-
-
 def build_adaptive_xml() -> str:
     return (
         '<?xml version="1.0" encoding="utf-8"?>\n'
@@ -681,7 +666,6 @@ def main() -> int:
     write(RES / "drawable" / "ic_launcher_monochrome.xml", build_monochrome_xml())
     write(RES / "drawable" / "ic_splash_icon.xml", build_splash_icon_xml())
     write(RES / "drawable" / "ic_brand_icon.xml", build_brand_icon_xml())
-    write(RES / "drawable" / "ic_brand_mark.xml", build_brand_mark_xml())
     write(RES / "mipmap-anydpi-v26" / "ic_launcher.xml", build_adaptive_xml())
     write(RES / "mipmap-anydpi-v26" / "ic_launcher_round.xml", build_adaptive_xml())
 

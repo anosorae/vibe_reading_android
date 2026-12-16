@@ -7,8 +7,10 @@ import kotlin.math.roundToInt
 /**
  * 书架版面的唯一度量来源（方案 A · 晴空 iOS 极简）。
  *
- * 视觉从「白卡包住封面」改为「封面直接落在页面上」：页面左右 20dp、列间距 14dp、
- * 行间距 18dp、封面 12dp 圆角。卡片宽度不写死：列数按可用宽度推，
+ * 网格与列表共用同一条视觉语言：封面直接落在页面上、不套白色卡片容器。
+ * 网格是 3 列封面流（页面左右 20dp、列间距 14dp、行间距 18dp、封面 12dp 圆角）；
+ * 列表是平面 inset 列表行（44×62 小封面 + 标题/当前章/进度，细线内缩到文字起点分隔），
+ * 不再给每一行套带投影的白色厚卡。卡片宽度不写死：列数按可用宽度推，
  * 392dp 屏上正好落到 3 列 × 108dp，与方案 A 效果图一致。
  */
 internal object ShelfMetrics {
@@ -37,6 +39,14 @@ internal object ShelfMetrics {
 
     /** 进度条与右侧百分比之间的间隙 */
     val ProgressPercentGap = 10.dp
+
+    /** 列表行：44×62 封面、82dp 最小行高、文字与封面间距 14dp，分隔线内缩到文字起点 */
+    val ListCoverWidth = 44.dp
+    val ListCoverCorner = 8.dp
+    val ListRowMinHeight = 82.dp
+    val ListRowVerticalPadding = 10.dp
+    val ListContentGap = 14.dp
+    val ListDividerInset = ListCoverWidth + ListContentGap
 
     /** 顶栏圆钮直径与两钮间距 */
     val HeaderButtonSize = 40.dp

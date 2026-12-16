@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
@@ -46,11 +47,14 @@ fun BookshelfScreen(
     val context = LocalContext.current
 
     var menuBook by remember { mutableStateOf<BookShelfItem?>(null) }
+    var menuAnchor by remember { mutableStateOf<Rect?>(null) }
+    val closeBookMenu = {
+        menuBook = null
+        menuAnchor = null
+    }
     var confirmDeleteBook by remember { mutableStateOf<BookShelfItem?>(null) }
-    var sourceLangPickerBook by remember { mutableStateOf<BookShelfItem?>(null) }
     var confirmSourceLang by remember { mutableStateOf<Pair<BookShelfItem, String>?>(null) }
     var groupManageVisible by remember { mutableStateOf(false) }
-    var groupPickerBook by remember { mutableStateOf<BookShelfItem?>(null) }
     var searchExpanded by remember { mutableStateOf(false) }
     var searchText by remember { mutableStateOf("") }
 
@@ -135,8 +139,14 @@ fun BookshelfScreen(
                 coverTransition = coverTransition,
                 bottomChromePadding = bottomChromePadding,
                 onOpenBook = onOpenBook,
-                onLongClickBook = { menuBook = it },
-                onMoreClickBook = { menuBook = it },
+                onLongClickBook = { item, anchor ->
+                    menuBook = item
+                    menuAnchor = anchor
+                },
+                onMoreClickBook = { item, anchor ->
+                    menuBook = item
+                    menuAnchor = anchor
+                },
                 onSort = vm::switchSort,
                 onToggleOrder = vm::switchSortOrder,
                 onSelectGroupFilter = vm::selectGroupFilter,
@@ -146,51 +156,61 @@ fun BookshelfScreen(
         }
     }
 
+    // 分组选择子菜单/分组管理面板的书籍数从全量书架条目派生，不额外查库
+    val groupBookCounts = remember(state.items) {
+        state.items.mapNotNull { it.book.groupId }.groupingBy { it }.eachCount()
+    }
+
     menuBook?.let { item ->
-        BookActionsSheet(
-            item = item,
-            groups = state.groups,
-            onDismiss = { menuBook = null },
-            onOpenBook = {
-                menuBook = null
-                onOpenBook(item.book.id)
-            },
-            onSelectSourceLanguage = {
-                sourceLangPickerBook = item
-                menuBook = null
-            },
-            onMoveToGroup = {
-                groupPickerBook = item
-                menuBook = null
-            },
-            onSelectCover = {
-                pendingCoverBookId = item.book.id
-                menuBook = null
-                coverLauncher.launch(arrayOf("image/*"))
-            },
-            onSearchCover = {
-                menuBook = null
-                runCatching {
-                    context.startActivity(
-                        Intent(
-                            Intent.ACTION_VIEW,
-                            Uri.parse("https://www.baidu.com/s?wd=${Uri.encode(item.book.title)}")
+        val anchor = menuAnchor
+        if (anchor != null) {
+            BookActionsMenu(
+                item = item,
+                groups = state.groups,
+                bookCounts = groupBookCounts,
+                anchorRect = anchor,
+                onDismiss = closeBookMenu,
+                onOpenBook = {
+                    closeBookMenu()
+                    onOpenBook(item.book.id)
+                },
+                onSelectGroup = { groupId ->
+                    vm.assignGroup(item.book.id, groupId)
+                    closeBookMenu()
+                },
+                onSelectLanguage = { lang ->
+                    closeBookMenu()
+                    if (lang != item.book.sourceLanguage) confirmSourceLang = item to lang
+                },
+                onSelectCover = {
+                    pendingCoverBookId = item.book.id
+                    closeBookMenu()
+                    coverLauncher.launch(arrayOf("image/*"))
+                },
+                onSearchCover = {
+                    closeBookMenu()
+                    runCatching {
+                        context.startActivity(
+                            Intent(
+                                Intent.ACTION_VIEW,
+                                Uri.parse("https://www.baidu.com/s?wd=${Uri.encode(item.book.title)}")
+                            )
                         )
-                    )
-                }.onFailure { e ->
-                    AppLog.put("搜索封面：打开浏览器失败 book=${item.book.id}", e)
-                    Toast.makeText(context, "未找到可用的浏览器", Toast.LENGTH_SHORT).show()
+                    }.onFailure { e ->
+                        AppLog.put("搜索封面：打开浏览器失败 book=${item.book.id}", e)
+                        Toast.makeText(context, "未找到可用的浏览器", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onRemoveCover = {
+                    closeBookMenu()
+                    vm.removeCover(item.book.id)
+                },
+                onDelete = {
+                    closeBookMenu()
+                    confirmDeleteBook = item
                 }
-            },
-            onRemoveCover = {
-                menuBook = null
-                vm.removeCover(item.book.id)
-            },
-            onDelete = {
-                menuBook = null
-                confirmDeleteBook = item
-            }
-        )
+            )
+        }
     }
 
     DeleteBookDialog(
@@ -199,14 +219,6 @@ fun BookshelfScreen(
         onConfirm = { item ->
             vm.deleteBook(item.book.id)
             confirmDeleteBook = null
-        }
-    )
-    SourceLanguagePickerDialog(
-        item = sourceLangPickerBook,
-        onDismiss = { sourceLangPickerBook = null },
-        onConfirm = { item, picked ->
-            sourceLangPickerBook = null
-            if (picked != item.book.sourceLanguage) confirmSourceLang = item to picked
         }
     )
     ConfirmSourceLanguageDialog(
@@ -218,10 +230,6 @@ fun BookshelfScreen(
         }
     )
 
-    // 分组管理/选择面板的书籍数从全量书架条目派生，不额外查库
-    val groupBookCounts = remember(state.items) {
-        state.items.mapNotNull { it.book.groupId }.groupingBy { it }.eachCount()
-    }
     if (groupManageVisible) {
         ShelfGroupManageSheet(
             groups = state.groups,
@@ -231,18 +239,6 @@ fun BookshelfScreen(
             onRename = vm::renameGroup,
             onDelete = vm::deleteGroup,
             onMove = vm::moveGroup
-        )
-    }
-    groupPickerBook?.let { item ->
-        ShelfGroupPickerSheet(
-            item = item,
-            groups = state.groups,
-            bookCounts = groupBookCounts,
-            onDismiss = { groupPickerBook = null },
-            onSelect = { groupId ->
-                vm.assignGroup(item.book.id, groupId)
-                groupPickerBook = null
-            }
         )
     }
 }

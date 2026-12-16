@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -107,7 +108,7 @@ fun AppBottomSheet(
     )
 }
 
-/** 弹层标题：标题 19sp 粗体 + 可选的一行次级信息。 */
+/** 弹层标题：标题 17sp 半粗体 + 可选的一行次级信息。 */
 @Composable
 fun AppSheetHeader(
     title: String,
@@ -117,9 +118,9 @@ fun AppSheetHeader(
     Column(modifier = modifier.fillMaxWidth().padding(horizontal = AppLayout.PagePadding)) {
         Text(
             title,
-            fontSize = 19.sp,
-            lineHeight = 25.sp,
-            fontWeight = FontWeight.Bold,
+            fontSize = 17.sp,
+            lineHeight = 22.sp,
+            fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -128,8 +129,8 @@ fun AppSheetHeader(
             Spacer(Modifier.height(2.dp))
             Text(
                 supporting,
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
+                fontSize = 12.5.sp,
+                lineHeight = 17.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -156,23 +157,24 @@ fun AppSheetActionRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = AppLayout.PagePadding, vertical = 11.dp),
+            .heightIn(min = AppLayout.RowMinHeight)
+            .padding(horizontal = AppLayout.PagePadding, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {
             Icon(
                 icon,
                 contentDescription = null,
-                modifier = Modifier.size(21.dp),
+                modifier = Modifier.size(20.dp),
                 tint = iconTint
             )
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(12.dp))
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 title,
-                fontSize = 16.sp,
-                lineHeight = 21.sp,
+                fontSize = 15.5.sp,
+                lineHeight = 20.sp,
                 fontWeight = FontWeight.Medium,
                 color = tint,
                 maxLines = 1,

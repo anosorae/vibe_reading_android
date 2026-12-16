@@ -13,15 +13,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -29,13 +22,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.vibereading.app.ui.components.AppPageTitle
+import com.vibereading.app.ui.components.DetailPageHeader
 import com.vibereading.app.ui.theme.LocalStableSystemBarInsets
 
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     vm: SettingsViewModel,
@@ -69,23 +62,8 @@ fun SettingsScreen(
 
     Scaffold(
         modifier = modifier,
-        contentWindowInsets = stableInsets,
-        topBar = {
-            if (showTopBar) {
-                TopAppBar(
-                    windowInsets = stableInsets,
-                    title = { Text("设置", fontWeight = FontWeight.Bold) },
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background
-                    )
-                )
-            }
-        }
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = stableInsets
     ) { padding ->
         Column(
             modifier = Modifier
@@ -93,7 +71,16 @@ fun SettingsScreen(
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
         ) {
-            Spacer(Modifier.height(if (showTopBar) 4.dp else 12.dp))
+            if (showTopBar) {
+                DetailPageHeader(
+                    title = "设置",
+                    onBack = onBack,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            } else {
+                Spacer(Modifier.height(8.dp))
+                AppPageTitle("设置", modifier = Modifier.padding(horizontal = 20.dp))
+            }
             ThemeSettingsSection(
                 theme = state.theme,
                 onThemeModeChange = vm::updateThemeMode,
@@ -106,10 +93,10 @@ fun SettingsScreen(
                 onToggleThinking = vm::updateThinking,
                 onToggleExplainThinking = vm::updateExplainThinking
             )
-            TextReplaceSection(onOpenRules = onOpenTextReplaceRules)
-            WebCompanionSection(
+            ReadingToolsSection(
                 running = state.webCompanionRunning,
                 url = state.webCompanionUrl,
+                onOpenRules = onOpenTextReplaceRules,
                 onToggle = { enabled ->
                     val needNotifPermission = enabled &&
                         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -123,7 +110,10 @@ fun SettingsScreen(
                         vm.toggleWebCompanion(enabled)
                     }
                 },
-                onCopyUrl = { clipboard.setText(AnnotatedString(it)) },
+                onCopyUrl = {
+                    clipboard.setText(AnnotatedString(it))
+                    Toast.makeText(context, "已复制地址", Toast.LENGTH_SHORT).show()
+                },
                 onRegenerateToken = {
                     vm.regenerateWebCompanionToken()
                     Toast.makeText(
@@ -131,10 +121,10 @@ fun SettingsScreen(
                         "Token 已重新生成，旧地址与已打开的网页已失效",
                         Toast.LENGTH_SHORT
                     ).show()
-                }
+                },
+                onOpenLogs = onOpenLogs
             )
-            DebugSection(onOpenLogs = onOpenLogs)
-            SettingsIdentityCard(onClick = onOpenAbout, showWaveDecoration = true)
+            SettingsIdentityCard(onClick = onOpenAbout, showTagline = false)
             // AppShell 的悬浮底栏覆盖在内容上方；为最后一项预留完整的滚动安全区。
             Spacer(
                 Modifier.height(

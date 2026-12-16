@@ -12,23 +12,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,6 +39,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vibereading.app.domain.model.BookGroup
 import com.vibereading.app.domain.model.BookShelfItem
+import com.vibereading.app.ui.components.AppBottomSheet
+import com.vibereading.app.ui.components.AppControlShape
+import com.vibereading.app.ui.components.AppSheetActionRow
+import com.vibereading.app.ui.components.AppSheetDivider
+import com.vibereading.app.ui.components.AppSheetHeader
 
 /**
  * 书架分组管理面板：新建、重命名、删除与顺序调整。
@@ -51,7 +51,6 @@ import com.vibereading.app.domain.model.BookShelfItem
  * 顺序调整沿用规则列表的「⋮ → 上移/下移」交互，不引入拖拽依赖；
  * 书籍数由书架 UI 从全量条目派生，面板本身不查库。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ShelfGroupManageSheet(
     groups: List<BookGroup>,
@@ -66,50 +65,55 @@ internal fun ShelfGroupManageSheet(
     var editingGroup by remember { mutableStateOf<BookGroup?>(null) }
     var deletingGroup by remember { mutableStateOf<BookGroup?>(null) }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                "分组管理",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+    AppBottomSheet(onDismissRequest = onDismiss) {
+        Column(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+            AppSheetHeader(
+                title = "分组管理",
+                supporting = groups.size.takeIf { it > 0 }?.let { "共 $it 个分组" }
             )
-            Text(
-                if (groups.isEmpty()) "还没有分组，先创建一个来整理书架" else "共 ${groups.size} 个分组",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 20.dp)
+            Spacer(Modifier.height(10.dp))
+            AppSheetDivider()
+            AppSheetActionRow(
+                title = "新建分组",
+                icon = Icons.Filled.Add,
+                iconTint = MaterialTheme.colorScheme.primary,
+                showChevron = false,
+                onClick = { showCreateDialog = true }
             )
-            Spacer(Modifier.height(8.dp))
-            ListItem(
-                headlineContent = { Text("新建分组") },
-                leadingContent = { Icon(Icons.Filled.Add, contentDescription = null) },
-                modifier = Modifier.clickable { showCreateDialog = true }
-            )
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState())
-            ) {
-                groups.forEachIndexed { index, group ->
-                    ShelfGroupManageRow(
-                        group = group,
-                        bookCount = bookCounts[group.id] ?: 0,
-                        canMoveUp = index > 0,
-                        canMoveDown = index < groups.lastIndex,
-                        onMoveUp = { onMove(group.id, true) },
-                        onMoveDown = { onMove(group.id, false) },
-                        onRename = { editingGroup = group },
-                        onDelete = { deletingGroup = group }
+            if (groups.isEmpty()) {
+                AppSheetDivider()
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 22.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "还没有分组",
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    groups.forEachIndexed { index, group ->
+                        AppSheetDivider()
+                        ShelfGroupManageRow(
+                            group = group,
+                            bookCount = bookCounts[group.id] ?: 0,
+                            canMoveUp = index > 0,
+                            canMoveDown = index < groups.lastIndex,
+                            onMoveUp = { onMove(group.id, true) },
+                            onMoveDown = { onMove(group.id, false) },
+                            onRename = { editingGroup = group },
+                            onDelete = { deletingGroup = group }
+                        )
+                    }
+                }
             }
-            Spacer(Modifier.height(12.dp))
         }
     }
 
@@ -163,26 +167,33 @@ private fun ShelfGroupManageRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, end = 12.dp, top = 2.dp, bottom = 2.dp),
+            .padding(start = 20.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 group.name,
-                style = MaterialTheme.typography.bodyLarge,
+                fontSize = 16.sp,
+                lineHeight = 21.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            Spacer(Modifier.height(2.dp))
             Text(
                 "$bookCount 本书",
-                style = MaterialTheme.typography.bodySmall,
+                fontSize = 12.5.sp,
+                lineHeight = 17.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         Box {
-            IconButton(
-                onClick = { menuExpanded = true },
-                modifier = Modifier.size(32.dp)
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clickable { menuExpanded = true },
+                contentAlignment = Alignment.Center
             ) {
                 Icon(
                     Icons.Filled.MoreVert,
@@ -229,7 +240,7 @@ private fun ShelfGroupEditDialog(
     val duplicate = trimmed.isNotEmpty() && trimmed != group?.name && trimmed in existingNames
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (group == null) "新建分组" else "重命名分组") },
+        title = { Text(if (group == null) "新建分组" else "重命名分组", fontWeight = FontWeight.SemiBold) },
         text = {
             Column {
                 OutlinedTextField(
@@ -237,6 +248,7 @@ private fun ShelfGroupEditDialog(
                     onValueChange = { name = it },
                     label = { Text("分组名称") },
                     singleLine = true,
+                    shape = AppControlShape,
                     isError = duplicate,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -244,8 +256,8 @@ private fun ShelfGroupEditDialog(
                     Spacer(Modifier.height(6.dp))
                     Text(
                         "已存在同名分组",
-                        fontSize = 11.sp,
-                        lineHeight = 16.sp,
+                        fontSize = 12.5.sp,
+                        lineHeight = 17.sp,
                         color = MaterialTheme.colorScheme.error
                     )
                 }
@@ -255,7 +267,7 @@ private fun ShelfGroupEditDialog(
             TextButton(
                 enabled = trimmed.isNotEmpty() && !duplicate,
                 onClick = { onConfirm(trimmed) }
-            ) { Text("保存") }
+            ) { Text("保存", fontWeight = FontWeight.Medium) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("取消") }
@@ -272,13 +284,13 @@ private fun DeleteShelfGroupDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("删除分组") },
+        title = { Text("删除分组", fontWeight = FontWeight.SemiBold) },
         text = {
             Text("删除「${group.name}」后，组内 $bookCount 本书会回到「未分组」，书籍本身不会被删除。")
         },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text("删除", color = MaterialTheme.colorScheme.error)
+                Text("删除", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Medium)
             }
         },
         dismissButton = {
@@ -290,7 +302,6 @@ private fun DeleteShelfGroupDialog(
 /**
  * 书籍分组选择面板：单分组归属，选中即生效。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ShelfGroupPickerSheet(
     item: BookShelfItem,
@@ -299,27 +310,11 @@ internal fun ShelfGroupPickerSheet(
     onDismiss: () -> Unit,
     onSelect: (Long?) -> Unit
 ) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                item.book.title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
-            )
-            Text(
-                "选择书籍所属分组",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 20.dp)
-            )
-            Spacer(Modifier.height(8.dp))
+    AppBottomSheet(onDismissRequest = onDismiss) {
+        Column(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+            AppSheetHeader(title = item.book.title, supporting = "选择分组")
+            Spacer(Modifier.height(10.dp))
+            AppSheetDivider()
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -333,6 +328,7 @@ internal fun ShelfGroupPickerSheet(
                     onClick = { onSelect(null) }
                 )
                 groups.forEach { group ->
+                    AppSheetDivider()
                     ShelfGroupPickerRow(
                         label = group.name,
                         count = bookCounts[group.id] ?: 0,
@@ -340,16 +336,7 @@ internal fun ShelfGroupPickerSheet(
                         onClick = { onSelect(group.id) }
                     )
                 }
-                if (groups.isEmpty()) {
-                    Text(
-                        "暂无分组，可在书架排序行的「分组」菜单中创建。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
-                    )
-                }
             }
-            Spacer(Modifier.height(12.dp))
         }
     }
 }
@@ -368,19 +355,33 @@ private fun ShelfGroupPickerRow(
             .padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        RadioButton(selected = selected, onClick = onClick)
+        Box(modifier = Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+            if (selected) {
+                Icon(
+                    Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
         Spacer(Modifier.width(8.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 label,
-                style = MaterialTheme.typography.bodyLarge,
+                fontSize = 16.sp,
+                lineHeight = 21.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             if (count != null) {
+                Spacer(Modifier.height(2.dp))
                 Text(
                     "$count 本书",
-                    style = MaterialTheme.typography.bodySmall,
+                    fontSize = 12.5.sp,
+                    lineHeight = 17.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }

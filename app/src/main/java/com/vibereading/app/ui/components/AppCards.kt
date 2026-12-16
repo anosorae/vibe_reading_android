@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -15,11 +16,12 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.vibereading.app.ui.theme.LocalIsDarkTheme
 
 /**
- * 设计系统的标准内容卡（Modern Minimal + Soft Card UI）：
- * 纯白卡面 + 24dp 大圆角 + 柔和低对比度投影 + 默认 24dp 内容内边距
- * （内边距保证文字/图标不贴圆角；需要通栏装饰时传 `PaddingValues(0.dp)`，如身份卡波浪）。
+ * 设计系统的标准内容卡（方案 A · 晴空 iOS 极简）：
+ * 纯白卡面 + 24dp 大圆角 + 柔和低对比度投影 + 默认 24dp 内容内边距。
+ * 列表卡传 `PaddingValues(0.dp)`，由列表行自己控制左右 16dp 内边距与通栏分隔线。
  */
 @Composable
 fun SoftCard(
@@ -64,14 +66,19 @@ private fun softCardBox(
         modifier = modifier
             .fillMaxWidth()
             .shadow(
-                elevation = 8.dp,
+                elevation = 10.dp,
                 shape = shape,
                 ambientColor = Color.Black.copy(alpha = 0.05f),
-                spotColor = Color.Black.copy(alpha = 0.06f)
+                spotColor = Color.Black.copy(alpha = 0.08f)
             ),
         shape = shape,
+        border = if (LocalIsDarkTheme.current) {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+        } else {
+            null
+        },
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+            containerColor = appCardColor()
         ),
         content = content
     )
@@ -90,14 +97,19 @@ private fun clickableSoftCardBox(
         modifier = modifier
             .fillMaxWidth()
             .shadow(
-                elevation = 8.dp,
+                elevation = 10.dp,
                 shape = shape,
                 ambientColor = Color.Black.copy(alpha = 0.05f),
-                spotColor = Color.Black.copy(alpha = 0.06f)
+                spotColor = Color.Black.copy(alpha = 0.08f)
             ),
         shape = shape,
+        border = if (LocalIsDarkTheme.current) {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+        } else {
+            null
+        },
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+            containerColor = appCardColor()
         ),
         content = content
     )

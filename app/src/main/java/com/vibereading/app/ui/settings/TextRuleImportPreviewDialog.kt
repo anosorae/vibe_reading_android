@@ -1,4 +1,5 @@
 package com.vibereading.app.ui.settings
+import com.vibereading.app.ui.components.AppControlShape
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -63,25 +64,25 @@ internal fun TextRuleImportPreviewDialog(
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     "来源：${preview.sourceLabel}",
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp,
+                    fontSize = 12.5.sp,
+                    lineHeight = 17.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "共 ${preview.candidates.size} 条，${preview.duplicateCount} 条已存在。只追加勾选的规则，现有规则不受影响。",
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp,
+                    "共 ${preview.candidates.size} 条，${preview.duplicateCount} 条已存在。只追加勾选的规则。",
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 Spacer(Modifier.height(12.dp))
                 Text(
                     "导入到分组",
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
                     fontWeight = FontWeight.Medium
                 )
                 Spacer(Modifier.height(6.dp))
@@ -121,11 +122,11 @@ internal fun TextRuleImportPreviewDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TextButton(onClick = { onToggleAll(!allSelected) }) {
-                        Text(if (allSelected) "全不选" else "全选", fontSize = 12.sp)
+                        Text(if (allSelected) "全不选" else "全选", fontSize = 13.sp)
                     }
                     Text(
                         "已选 ${preview.selectedCount} / ${preview.candidates.size}",
-                        fontSize = 11.sp,
+                        fontSize = 12.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -170,6 +171,7 @@ internal fun TextRuleImportPreviewDialog(
                     label = { Text("分组名称") },
                     placeholder = { Text("例如：去广告") },
                     singleLine = true,
+                    shape = AppControlShape,
                     modifier = Modifier.fillMaxWidth()
                 )
             },
@@ -214,8 +216,8 @@ private fun ImportCandidateRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     rule.displayName,
-                    fontSize = 13.sp,
-                    lineHeight = 17.sp,
+                    fontSize = 14.5.sp,
+                    lineHeight = 19.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -224,8 +226,8 @@ private fun ImportCandidateRow(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     if (candidate.duplicate) "已存在" else "新增",
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
                     color = if (candidate.duplicate) {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     } else {
@@ -235,8 +237,8 @@ private fun ImportCandidateRow(
             }
             Text(
                 rule.pattern,
-                fontSize = 11.sp,
-                lineHeight = 15.sp,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
                 fontFamily = FontFamily.Monospace,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -245,8 +247,8 @@ private fun ImportCandidateRow(
             if (groupTarget == ImportGroupTarget.Keep && ownGroup != null) {
                 Text(
                     ownGroup,
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }

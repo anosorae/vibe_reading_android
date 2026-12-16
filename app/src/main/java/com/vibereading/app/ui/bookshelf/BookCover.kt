@@ -9,13 +9,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -63,10 +60,7 @@ fun BookCover(
                 bitmap = bitmap.asImageBitmap(),
                 contentDescription = title,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .shadow(2.dp, RoundedCornerShape(6.dp))
-                    .clip(RoundedCornerShape(6.dp))
+                modifier = Modifier.fillMaxSize()
             )
         } else {
             GradientCover(title = title, modifier = Modifier.fillMaxSize())
@@ -81,26 +75,15 @@ private fun GradientCover(title: String, modifier: Modifier = Modifier) {
     val (from, to) = palette[(title.hashCode() % palette.size + palette.size) % palette.size]
 
     Box(
-        modifier = modifier
-            .shadow(2.dp, RoundedCornerShape(6.dp))
-            .clip(RoundedCornerShape(6.dp))
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(from, to),
-                    start = Offset(0f, 0f),
-                    end = Offset(400f, 520f)
-                )
+        modifier = modifier.background(
+            Brush.linearGradient(
+                colors = listOf(from, to),
+                start = Offset(0f, 0f),
+                end = Offset(400f, 520f)
             )
-    ) {
-        // 书脊高光（左侧窄条，仿硬壳书脊反光）
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .width(6.dp)
-                .fillMaxHeight(0.5f)
-                .background(Color.White.copy(alpha = 0.18f))
         )
-        // 顶/底暗角，增强立体感
+    ) {
+        // 极轻的顶亮/底暗渐变，让纯色占位封面有一点纸质层次（不加书脊白条）
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -109,23 +92,24 @@ private fun GradientCover(title: String, modifier: Modifier = Modifier) {
                         colors = listOf(
                             Color.White.copy(alpha = 0.10f),
                             Color.Transparent,
-                            Color.Black.copy(alpha = 0.12f)
+                            Color.Black.copy(alpha = 0.10f)
                         )
                     )
                 )
         )
-        // 横排书名：居中、超长省略
+        // 横排书名：两行居中，超长省略
         Text(
             text = title,
-            color = Color.White,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
+            color = Color.White.copy(alpha = 0.94f),
+            fontSize = 12.5.sp,
+            lineHeight = 17.sp,
+            fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center,
-            maxLines = 2,
+            maxLines = 3,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .align(Alignment.Center)
-                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp)
         )
     }
 }

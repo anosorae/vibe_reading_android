@@ -38,6 +38,8 @@ import com.vibereading.app.log.AppLog
 import com.vibereading.app.log.CrashLogFiles
 import com.vibereading.app.log.LogEntry
 import com.vibereading.app.log.LogUtils
+import com.vibereading.app.ui.components.AppSegmentedControl
+import com.vibereading.app.ui.components.appCardColor
 import com.vibereading.app.ui.components.DetailPageHeader
 import com.vibereading.app.ui.theme.LocalStableSystemBarInsets
 import java.io.File
@@ -70,14 +72,13 @@ fun LogViewerScreen(onBack: () -> Unit) {
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             DetailPageHeader(
                 title = "日志",
-                subtitle = "运行日志与崩溃日志",
                 onBack = onBack,
-                modifier = Modifier.padding(top = 8.dp),
+                modifier = Modifier.padding(top = 6.dp),
                 actions = {
                     // 清除是破坏性操作：错误色浅底圆钮，与返回钮同形
                     Box(
                         modifier = Modifier
-                            .size(38.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.error.copy(alpha = 0.12f))
                             .clickable {
@@ -107,36 +108,16 @@ fun LogViewerScreen(onBack: () -> Unit) {
                 }
             )
             Spacer(Modifier.height(12.dp))
-            // 分段胶囊（与「我的 → 外观 → 主题模式」同一控件语言，取代 M3 TabRow 的下划线）
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
-                    .clip(RoundedCornerShape(percent = 50))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .padding(4.dp)
-            ) {
-                LogTab.entries.forEach { t ->
-                    val selected = tab == t
-                    Surface(
-                        onClick = { tab = t },
-                        shape = RoundedCornerShape(percent = 50),
-                        color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                        contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(
-                            t.label,
-                            fontSize = 13.sp,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 6.dp)
-                        )
-                    }
-                }
-            }
+            // 分段胶囊（与「我的 → 外观 → 主题模式」同一控件语言）
+            AppSegmentedControl(
+                options = LogTab.entries.map { it.label },
+                selectedIndex = tab.ordinal,
+                onSelect = { tab = LogTab.entries[it] },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                fillWidth = true,
+                fontSize = 13.sp,
+                lineHeight = 17.sp
+            )
             when (tab) {
                 LogTab.RUN -> RunLogList(
                     logs = runLogs,
@@ -175,8 +156,8 @@ private fun RunLogList(
     // 简单做法：列表可滚动 + 顶部提供一个轻量刷新提示
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
             Row(
@@ -204,10 +185,10 @@ private fun RunLogItem(time: Long, message: String, hasThrowable: Boolean) {
         modifier = Modifier
             .fillMaxWidth()
             .background(
-                MaterialTheme.colorScheme.surfaceContainerLowest,
-                RoundedCornerShape(12.dp)
+                appCardColor(),
+                RoundedCornerShape(18.dp)
             )
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
         Text(
             LogUtils.logTimeFormat.format(Date(time)),
@@ -236,17 +217,17 @@ private fun CrashLogList(files: List<File>, onOpen: (File) -> Unit) {
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         items(files, key = { it.name }) { file ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(18.dp))
                     .clickable { onOpen(file) }
-                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .background(appCardColor())
+                    .padding(horizontal = 14.dp, vertical = 13.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(

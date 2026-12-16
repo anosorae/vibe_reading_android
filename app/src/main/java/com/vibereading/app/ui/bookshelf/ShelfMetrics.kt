@@ -5,57 +5,45 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
 /**
- * 书架版面的唯一度量来源（视觉基线见 `docs/ADR-006-bookshelf-visual-baseline.md`）。
+ * 书架版面的唯一度量来源（方案 A · 晴空 iOS 极简）。
  *
- * 设计稿按 **2.0 px/dp** 出图（用系统手势条 108×4dp 反推确认），画布宽 410dp，
- * 所以下面每个值都是「设计稿像素 ÷ 2」。卡片宽度不写死：列数按可用宽度推，
- * 410dp 屏上正好落到 3 列 × 118.7dp，与设计稿实测 119dp 吻合。
+ * 视觉从「白卡包住封面」改为「封面直接落在页面上」：页面左右 20dp、列间距 14dp、
+ * 行间距 18dp、封面 12dp 圆角。卡片宽度不写死：列数按可用宽度推，
+ * 392dp 屏上正好落到 3 列 × 108dp，与方案 A 效果图一致。
  */
 internal object ShelfMetrics {
-    /** 页面左右留白：网格卡片与悬浮底栏共用同一条对齐线（设计稿实测 29px ÷ 2） */
-    val PagePadding = 15.dp
+    /** 页面左右留白：网格卡片与悬浮底栏共用同一条对齐线 */
+    val PagePadding = 20.dp
 
-    /**
-     * 顶栏与排序行的左右留白：设计稿里品牌名/圆钮/排序箭头比卡片再多缩进约 4dp
-     * （品牌墨迹 x=40px、箭头 x=52px，而卡片左边缘 x=29px）。刻意分成两个常量而不是
-     * 硬凑成一个，否则要么顶栏贴边、要么整片网格跟着内缩。
-     */
-    val HeaderPadding = 19.dp
+    /** 顶栏与排序行的左右留白：与网格、底栏共用同一条对齐线 */
+    val HeaderPadding = 20.dp
 
-    /** 网格列间距与行间距 */
-    val GridSpacing = 12.dp
+    /** 网格列间距与行间距（列更紧、行更松，给书名/进度留呼吸） */
+    val GridSpacing = 14.dp
+    val GridRowSpacing = 18.dp
 
     /** 卡片宽度下限：再窄书名就只能显示一两个字 */
     val MinCardWidth = 118.dp
 
-    /** 封面宽高比（宽/高）：设计稿实测 238×344 */
-    const val CoverAspect = 238f / 344f
+    /** 封面宽高比（宽/高）：方案 A 效果图 108×152 */
+    const val CoverAspect = 108f / 152f
 
-    /** 卡片与封面的圆角（设计稿实测 13px，两者同值，所以封面贴齐卡片顶） */
-    val CardCorner = 7.dp
+    /** 封面圆角 */
+    val CardCorner = 12.dp
 
-    /** 卡片正文区左右内边距，以及正文区的固定高度 */
-    val CardPadding = 8.dp
-    val CardBodyHeight = 69.dp
-
-    /** 「已读/总章数」徽标：距封面右上角的内缩 + 胶囊内边距（胶囊实测 43.5×17dp） */
-    val BadgeInset = 4.5.dp
-    val BadgePaddingH = 6.dp
-    val BadgePaddingV = 2.dp
-
-    /** 进度条：轨道高 5.5dp；填充最窄 6dp（设计稿 1% 的进度也仍有一枚圆点） */
-    val ProgressTrackHeight = 5.5.dp
-    val ProgressMinFill = 6.dp
+    /** 进度条：轨道高 4dp；填充最窄 4dp（刚开始读也仍有一枚圆点） */
+    val ProgressTrackHeight = 4.dp
+    val ProgressMinFill = 4.dp
 
     /** 进度条与右侧百分比之间的间隙 */
     val ProgressPercentGap = 10.dp
 
     /** 顶栏圆钮直径与两钮间距 */
     val HeaderButtonSize = 40.dp
-    val HeaderButtonGap = 12.dp
+    val HeaderButtonGap = 10.dp
 
-    /** 排序行上方/下方留白（实测：副标题行盒底到排序行盒顶 = 21dp，到网格顶 = 12dp） */
-    val SortRowTopPadding = 19.dp
+    /** 排序行上方/下方留白 */
+    val SortRowTopPadding = 12.dp
     val SortRowBottomPadding = 12.dp
 
     /** 液态玻璃悬浮底栏：条高 64dp、全胶囊圆角 32dp、距手势区 12dp、选中胶囊内缩 5dp */
@@ -69,32 +57,10 @@ internal object ShelfMetrics {
     /** 滚动呼吸：列表最后一项完整滚出玻璃底栏所需的额外余量（玻璃栏下方有内容透出） */
     val NavBarScrollBreath = 16.dp
 
-    /** 蓝色玻璃加号按钮：58dp 大圆角方形 */
-    val NavFabSize = 58.dp
-    val NavFabCorner = 19.dp
-
-    /** 书架背景插画的宽高比：裁自设计稿 821×438（很扁的一张画，所以不能 cover 整屏） */
-    const val BackdropAspect = 821f / 438f
-
-    /**
-     * 背景插画的高度范围。按宽度算，410dp 屏上正好 219dp；夹住上下限是为了横屏/矮屏：
-     * 那里屏高只有 400dp 出头，不夹的话这张扁画会吃掉一半屏幕。
-     */
-    val BackdropMinHeight = 160.dp
-    val BackdropMaxHeight = 260.dp
+    /** 蓝色玻璃加号按钮：54dp 圆形玻璃钮（与底栏同材质语言） */
+    val NavFabSize = 54.dp
+    val NavFabCorner = 27.dp
 }
-
-/**
- * 背景插画的高度：通栏铺满宽度，高度按原始比例推出，再夹进 [min]/[max]。
- *
- * 不夹的后果只出现在横屏/矮屏：这张画宽高比 1.87，410dp 竖屏上 219dp 刚好，
- * 但横屏屏高只有 400dp 出头，通栏后它要吃掉一半屏。
- */
-internal fun backdropHeight(
-    availableWidth: Dp,
-    minHeight: Dp = ShelfMetrics.BackdropMinHeight,
-    maxHeight: Dp = ShelfMetrics.BackdropMaxHeight
-): Dp = (availableWidth / ShelfMetrics.BackdropAspect).coerceIn(minHeight, maxHeight)
 
 /**
  * 网格列数：按可用宽度推，手机至少 3 列（视觉基线就是 3 列密排），

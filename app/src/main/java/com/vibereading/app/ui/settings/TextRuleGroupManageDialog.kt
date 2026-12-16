@@ -1,4 +1,5 @@
 package com.vibereading.app.ui.settings
+import com.vibereading.app.ui.components.AppControlShape
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -50,14 +51,14 @@ internal fun TextRuleGroupManageDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("分组管理") },
+        title = { Text("分组管理", fontWeight = FontWeight.SemiBold) },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 if (groups.isEmpty()) {
                     Text(
                         "还没有分组。在编辑规则或导入时填写分组名即可创建。",
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
@@ -78,14 +79,14 @@ internal fun TextRuleGroupManageDialog(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         group,
-                                        fontSize = 14.sp,
-                                        lineHeight = 18.sp,
+                                        fontSize = 15.5.sp,
+                                        lineHeight = 20.sp,
                                         fontWeight = FontWeight.Medium
                                     )
                                     Text(
                                         "$count 条规则",
-                                        fontSize = 11.sp,
-                                        lineHeight = 15.sp,
+                                        fontSize = 12.5.sp,
+                                        lineHeight = 17.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -118,12 +119,6 @@ internal fun TextRuleGroupManageDialog(
                         }
                     }
                     Spacer(Modifier.height(8.dp))
-                    Text(
-                        "分组只影响浏览，不改变规则的执行顺序与作用范围。",
-                        fontSize = 11.sp,
-                        lineHeight = 16.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
         },
@@ -135,7 +130,7 @@ internal fun TextRuleGroupManageDialog(
     renaming?.let { group ->
         AlertDialog(
             onDismissRequest = { renaming = null },
-            title = { Text("重命名分组") },
+            title = { Text("重命名分组", fontWeight = FontWeight.SemiBold) },
             text = {
                 Column {
                     OutlinedTextField(
@@ -143,14 +138,15 @@ internal fun TextRuleGroupManageDialog(
                         onValueChange = { renameText = it },
                         label = { Text("分组名称") },
                         singleLine = true,
+                        shape = AppControlShape,
                         modifier = Modifier.fillMaxWidth()
                     )
                     if (renameText.trim() in groups && renameText.trim() != group) {
                         Spacer(Modifier.height(6.dp))
                         Text(
                             "已存在同名分组，保存后会合并为一组。",
-                            fontSize = 11.sp,
-                            lineHeight = 16.sp,
+                            fontSize = 12.5.sp,
+                            lineHeight = 17.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -175,7 +171,7 @@ internal fun TextRuleGroupManageDialog(
         val count = rules.count { it.groupName == group }
         AlertDialog(
             onDismissRequest = { deleting = null },
-            title = { Text("删除分组") },
+            title = { Text("删除分组", fontWeight = FontWeight.SemiBold) },
             text = {
                 Text("删除「$group」后，组内 $count 条规则会移到「未分组」，规则本身不会被删除。")
             },

@@ -1,10 +1,12 @@
 package com.vibereading.app.ui.settings
+import com.vibereading.app.ui.components.AppControlShape
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -70,11 +73,6 @@ fun TextReplaceRuleListScreen(vm: TextRuleViewModel, onBack: () -> Unit) {
 
     SettingsDetailScaffold(
         title = "规则列表",
-        subtitle = when {
-            !state.loaded -> "正在读取规则…"
-            state.rules.isEmpty() -> "还没有规则"
-            else -> "共 ${state.rules.size} 条，按列表顺序链式执行"
-        },
         onBack = onBack,
         scrollState = scrollState,
         floatingActionButton = {
@@ -82,6 +80,7 @@ fun TextReplaceRuleListScreen(vm: TextRuleViewModel, onBack: () -> Unit) {
             if (state.loaded && state.draft == null && state.rules.isNotEmpty()) {
                 FloatingActionButton(
                     onClick = vm::startNew,
+                    shape = CircleShape,
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 ) {
@@ -112,7 +111,7 @@ fun TextReplaceRuleListScreen(vm: TextRuleViewModel, onBack: () -> Unit) {
                 preview = vm::preview
             )
         } else if (!state.loaded) {
-            SectionCard {
+            SettingsSection(contentPadding = PaddingValues(20.dp)) {
                 Text(
                     "正在读取规则…",
                     fontSize = 13.sp,
@@ -120,27 +119,23 @@ fun TextReplaceRuleListScreen(vm: TextRuleViewModel, onBack: () -> Unit) {
                 )
             }
         } else {
-            SectionCard(
-                title = "规则",
-                subtitle = when {
-                    state.rules.isEmpty() -> "规则会按列表顺序链式执行"
-                    state.groupFilter == RuleGroupFilter.All -> "共 ${state.rules.size} 条，按列表顺序链式执行"
-                    else -> "当前分组 ${state.visibleRules.size} 条 / 共 ${state.rules.size} 条"
-                },
-                icon = Icons.Outlined.FormatListNumbered,
-                iconTint = MaterialTheme.colorScheme.primary
-            ) {
+            SettingsSection(title = "规则") {
                 if (state.rules.isEmpty()) {
-                    EmptyRulesHint(onAdd = vm::startNew)
+                    Box(Modifier.padding(horizontal = 16.dp, vertical = 20.dp)) {
+                        EmptyRulesHint(onAdd = vm::startNew)
+                    }
                 } else {
-                    RuleGroupFilterRow(
-                        state = state,
-                        onSelect = vm::setGroupFilter,
-                        onManage = { showGroupManage = true }
-                    )
-                    Spacer(Modifier.height(10.dp))
+                    Box(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        RuleGroupFilterRow(
+                            state = state,
+                            onSelect = vm::setGroupFilter,
+                            onManage = { showGroupManage = true }
+                        )
+                    }
                     if (state.visibleRules.isEmpty()) {
-                        FilteredEmptyHint(onShowAll = { vm.setGroupFilter(RuleGroupFilter.All) })
+                        Box(Modifier.padding(horizontal = 16.dp, vertical = 18.dp)) {
+                            FilteredEmptyHint(onShowAll = { vm.setGroupFilter(RuleGroupFilter.All) })
+                        }
                     } else {
                         state.visibleRules.forEachIndexed { index, rule ->
                             if (index > 0) SectionDivider()
@@ -290,7 +285,7 @@ private fun EmptyRulesHint(onAdd: () -> Unit) {
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            "例如把「请收藏本站」替换为空，或回到上一页从文件/网络导入规则 JSON。",
+            "例如把「请收藏本站」替换为空，或从上一页导入规则 JSON。",
             fontSize = 12.sp,
             lineHeight = 16.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -300,7 +295,7 @@ private fun EmptyRulesHint(onAdd: () -> Unit) {
         OutlinedButton(
             onClick = onAdd,
             modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.medium
+            shape = AppControlShape
         ) {
             Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
@@ -323,18 +318,18 @@ private fun RuleRow(
 ) {
     val validationError = rule.validationError()
     var actionsExpanded by remember { mutableStateOf(false) }
-    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "${index + 1}.",
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(end = 6.dp)
             )
             Text(
                 rule.displayName,
-                fontSize = 14.sp,
-                lineHeight = 18.sp,
+                fontSize = 15.5.sp,
+                lineHeight = 20.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -399,8 +394,8 @@ private fun RuleRow(
         }
         Text(
             ruleSummary(rule),
-            fontSize = 11.sp,
-            lineHeight = 15.sp,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -429,8 +424,8 @@ private fun RuleRow(
             Spacer(Modifier.height(4.dp))
             Text(
                 validationError,
-                fontSize = 11.sp,
-                lineHeight = 15.sp,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
                 color = MaterialTheme.colorScheme.error,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -442,8 +437,8 @@ private fun RuleRow(
             Spacer(Modifier.height(4.dp))
             Text(
                 scopeText,
-                fontSize = 11.sp,
-                lineHeight = 15.sp,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -468,20 +463,20 @@ private fun PatternCapsule(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 4.dp),
+                .padding(horizontal = 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 label,
-                modifier = Modifier.width(16.dp),
-                fontSize = 10.sp,
-                lineHeight = 15.sp,
+                modifier = Modifier.width(17.dp),
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
                 value,
-                fontSize = 11.sp,
-                lineHeight = 15.sp,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
                 fontFamily = FontFamily.Monospace,
                 color = if (muted) {
                     MaterialTheme.colorScheme.onSurfaceVariant

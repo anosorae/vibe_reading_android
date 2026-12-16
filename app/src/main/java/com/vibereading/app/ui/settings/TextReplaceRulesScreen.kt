@@ -1,9 +1,11 @@
 package com.vibereading.app.ui.settings
+import com.vibereading.app.ui.components.AppControlShape
 
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -79,8 +81,7 @@ fun TextReplaceRulesScreen(
     LaunchedEffect(state.notice) { scrollState.scrollTo(0) }
 
     SettingsDetailScaffold(
-        title = "替换净化规则",
-        subtitle = "按顺序替换正文与章节标题的展示文本，不改写书籍原文",
+        title = "替换净化",
         onBack = onBack,
         scrollState = scrollState
     ) {
@@ -89,7 +90,7 @@ fun TextReplaceRulesScreen(
         }
 
         if (!state.loaded) {
-            SectionCard {
+            SettingsSection(contentPadding = PaddingValues(20.dp)) {
                 Text(
                     "正在读取规则…",
                     fontSize = 13.sp,
@@ -97,76 +98,33 @@ fun TextReplaceRulesScreen(
                 )
             }
         } else {
-            SectionCard(
-                title = "启用状态",
-                subtitle = when {
-                    state.rules.isEmpty() -> "尚未创建规则"
-                    state.enabled -> "规则正在影响阅读展示"
-                    else -> "所有规则已暂停"
-                },
-                icon = Icons.Outlined.FindReplace,
-                iconTint = FunctionalColors.Green
-            ) {
+            SettingsSection(title = "规则") {
                 SettingsSwitchRow(
                     title = "启用替换净化",
-                    subtitle = "仅影响展示文本，不改写书籍原文与翻译输入",
                     checked = state.enabled,
                     onCheckedChange = vm::setEnabled
                 )
-                if (state.rules.isNotEmpty()) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "已启用 ${state.rules.count { it.isEnabled }} / ${state.rules.size} 条规则",
-                        fontSize = 11.sp,
-                        lineHeight = 15.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            SectionCard(
-                title = "规则",
-                subtitle = if (state.rules.isEmpty()) {
-                    "规则会按列表顺序链式执行"
-                } else {
-                    "共 ${state.rules.size} 条，按列表顺序链式执行"
-                },
-                icon = Icons.Outlined.FormatListNumbered,
-                iconTint = MaterialTheme.colorScheme.primary
-            ) {
+                SectionDivider()
                 SettingsNavigationRow(
                     title = "规则列表",
-                    subtitle = when {
-                        state.rules.isEmpty() -> "进入后添加或导入规则"
-                        state.groups.isEmpty() -> "已启用 ${state.rules.count { it.isEnabled }} / ${state.rules.size} 条"
-                        else -> "已启用 ${state.rules.count { it.isEnabled }} / ${state.rules.size} 条 · ${state.groups.size} 个分组"
-                    },
-                    value = state.rules.size.takeIf { it > 0 }?.toString(),
+                    value = state.rules.size.takeIf { it > 0 }?.let { "$it 条" },
                     onClick = onOpenRuleList
                 )
             }
 
-            SectionCard(
-                title = "导入导出",
-                subtitle = "所有导入都会先预览勾选，再追加到现有规则",
-                icon = Icons.Outlined.ImportExport,
-                iconTint = MaterialTheme.colorScheme.onSurfaceVariant
-            ) {
+            SettingsSection(title = "导入导出") {
                 SettingsNavigationRow(
                     title = "从网络链接导入",
-                    subtitle = "支持 HTTP(S) JSON 与 Legado 分享链接",
                     onClick = vm::openRemoteImport
                 )
                 SectionDivider()
                 SettingsNavigationRow(
                     title = "从文件导入",
-                    subtitle = "选择 JSON 文件，预览后追加",
                     onClick = launchFileImport
                 )
                 SectionDivider()
                 SettingsNavigationRow(
                     title = "粘贴 JSON 导入",
-                    subtitle = "从剪贴板或手动粘贴规则",
                     onClick = {
                         pasteError = null
                         showPasteImport = true
@@ -175,18 +133,9 @@ fun TextReplaceRulesScreen(
                 SectionDivider()
                 SettingsNavigationRow(
                     title = "导出全部规则",
-                    subtitle = "保存为 JSON 文件，可用于备份或分享",
                     onClick = { exportLauncher.launch("replace-rules.json") }
                 )
             }
-
-            Text(
-                "替换只作用于阅读页展示的正文与章节标题；原文、译文配对、阅读进度与送给模型的文本都不受影响。",
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-                fontSize = 11.sp,
-                lineHeight = 16.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
         Spacer(Modifier.height(24.dp))
     }
@@ -211,7 +160,7 @@ fun TextReplaceRulesScreen(
                         label = { Text("规则 JSON") },
                         placeholder = { Text("支持本 App 导出格式或 Legado 规则数组") },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.medium,
+                        shape = AppControlShape,
                         minLines = 6,
                         maxLines = 10,
                         isError = pasteFailure != null,
@@ -220,13 +169,6 @@ fun TextReplaceRulesScreen(
                         } else {
                             null
                         }
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "解析成功后会先预览；勾选后追加到现有规则，不会覆盖已有规则。",
-                        fontSize = 11.sp,
-                        lineHeight = 16.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             },
@@ -289,7 +231,7 @@ internal fun RuleNoticeBanner(notice: TextRuleNotice, onDismiss: () -> Unit) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 8.dp),
+            .padding(horizontal = 20.dp, vertical = 8.dp),
         shape = RoundedCornerShape(12.dp),
         color = container,
         contentColor = content

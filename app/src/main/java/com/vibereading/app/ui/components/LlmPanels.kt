@@ -1,9 +1,9 @@
 package com.vibereading.app.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -57,25 +58,17 @@ import com.vibereading.app.domain.model.LlmSettings
  * - 设置页的翻译参数不含「提前翻译下一章」（预译是阅读场景的开关）。
  */
 
-/** 「LLM 配置」/「翻译参数」小标题。 */
+/** 区块标题：与「我的」页卡片上方分组小字共用同一组件。 */
 @Composable
 fun LlmSectionTitle(title: String) {
-    Text(
-        title,
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.primary
-    )
+    AppSectionCaption(title)
 }
-
-// 设计系统的控件圆角刻度（12-16dp 区间取 14）：输入框 / 按钮 / 结果条共用
-private val ControlCorner = RoundedCornerShape(14.dp)
 
 /** 连接测试结果条（成功/失败两态）。 */
 @Composable
 fun LlmTestResultBanner(testResult: String, testSuccess: Boolean?) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = AppControlShape,
         color = if (testSuccess == true) MaterialTheme.colorScheme.secondaryContainer
         else MaterialTheme.colorScheme.errorContainer
     ) {
@@ -99,10 +92,7 @@ fun LlmTestResultBanner(testResult: String, testSuccess: Boolean?) {
     }
 }
 
-/**
- * 配置档案列表：活跃配置高亮，可切换/编辑。
- * [onDelete] 非空时显示删除按钮（仅多配置时），[onAdd] 非空时显示底部「添加配置」。
- */
+/** 配置档案列表（与设置页同一套白卡列表行）：当前档案用左侧对勾表达，不再用粗蓝描边。 */
 @Composable
 fun LlmProfileList(
     profiles: List<LlmProfile>,
@@ -112,90 +102,116 @@ fun LlmProfileList(
     onDelete: ((Long) -> Unit)? = null,
     onAdd: (() -> Unit)? = null
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        profiles.forEach { profile ->
+    Column(modifier = Modifier.fillMaxWidth()) {
+        profiles.forEachIndexed { index, profile ->
+            if (index > 0) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    thickness = 0.6.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)
+                )
+            }
             val isActive = profile.id == activeProfileId
-            val itemShape = RoundedCornerShape(12.dp)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(itemShape)
                     .clickable { onSelect(profile.id) }
-                    .background(
-                        if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else Color.Transparent,
-                        itemShape
-                    )
-                    // 与「我的」页行一致：未选中是扁平行，不带描边；选中才用主色描边表达状态
-                    .then(
-                        if (isActive) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, itemShape)
-                        else Modifier
-                    )
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // 活跃标记
-                if (isActive) {
-                    Icon(
-                        Icons.Filled.Check,
-                        contentDescription = "当前使用",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                }
-                // 名称
-                Text(
-                    profile.name.ifEmpty { "未命名" },
-                    fontSize = 14.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(Modifier.width(8.dp))
-                // 模型
-                Text(
-                    profile.model,
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.width(4.dp))
-                // 编辑
-                IconButton(onClick = { onEdit(profile.id) }) {
-                    Icon(
-                        Icons.Filled.Edit, "编辑",
-                        modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                // 删除（仅多配置时）
-                if (onDelete != null && profiles.size > 1) {
-                    IconButton(onClick = { onDelete(profile.id) }) {
+                Box(modifier = Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+                    if (isActive) {
                         Icon(
-                            Icons.Filled.Delete, "删除",
-                            modifier = Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.7f)
+                            Icons.Filled.Check,
+                            contentDescription = "当前使用",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
+                }
+                Spacer(Modifier.width(6.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        profile.name.ifEmpty { "未命名" },
+                        fontSize = 16.sp,
+                        lineHeight = 21.sp,
+                        fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        profile.model,
+                        fontSize = 12.5.sp,
+                        lineHeight = 17.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.width(6.dp))
+                PanelIconButton(
+                    icon = Icons.Filled.Edit,
+                    contentDescription = "编辑",
+                    onClick = { onEdit(profile.id) }
+                )
+                if (onDelete != null && profiles.size > 1) {
+                    PanelIconButton(
+                        icon = Icons.Filled.Delete,
+                        contentDescription = "删除",
+                        onClick = { onDelete(profile.id) },
+                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f)
+                    )
                 }
             }
         }
 
         if (onAdd != null) {
-            OutlinedButton(
-                onClick = onAdd,
-                modifier = Modifier.fillMaxWidth(),
-                shape = ControlCorner,
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary)
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("添加配置")
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                thickness = 0.6.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)
+            )
+            Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Surface(
+                    onClick = onAdd,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = AppControlShape,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+                    contentColor = MaterialTheme.colorScheme.primary
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(44.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("添加配置", fontSize = 14.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
             }
         }
+    }
+}
+
+/** 列表/表单末尾的轻量图标钮（34dp 可点区，避免 Material IconButton 撑高行）。 */
+@Composable
+private fun PanelIconButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant
+) {
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = contentDescription, modifier = Modifier.size(17.dp), tint = tint)
     }
 }
 
@@ -224,8 +240,7 @@ fun LlmProfileEditor(
     onUpdateName: ((String) -> Unit)? = null,
     isSaving: Boolean = false,
     isTesting: Boolean = false,
-    editorTitle: String? = null,
-    onCancel: (() -> Unit)? = null
+    editorTitle: String? = null
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (editorTitle != null) {
@@ -238,7 +253,7 @@ fun LlmProfileEditor(
                 onValueChange = onUpdateName,
                 label = { Text("配置名称") },
                 modifier = Modifier.fillMaxWidth(),
-                shape = ControlCorner,
+                shape = AppControlShape,
                 singleLine = true
             )
         }
@@ -258,7 +273,7 @@ fun LlmProfileEditor(
                 }
             },
             modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.small,
+            shape = AppControlShape,
             singleLine = true
         )
 
@@ -268,7 +283,7 @@ fun LlmProfileEditor(
             onValueChange = onUpdateApiBase,
             label = { Text("API Base URL") },
             modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.small,
+            shape = AppControlShape,
             singleLine = true
         )
 
@@ -278,45 +293,44 @@ fun LlmProfileEditor(
             onValueChange = onUpdateModel,
             label = { Text("模型") },
             modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.small,
+            shape = AppControlShape,
             singleLine = true
         )
 
-        // 保存/测试
+        // 保存/测试：主钮实心主色，测试用浅主色填充，去掉描边按钮的旧表单感
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Button(
                 onClick = onSave,
-                modifier = Modifier.weight(1f),
-                shape = ControlCorner,
+                modifier = Modifier.weight(1f).height(46.dp),
+                shape = AppControlShape,
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                 enabled = !isSaving
             ) {
-                Text("保存")
+                Text("保存", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
-            OutlinedButton(
+            Button(
                 onClick = onTest,
-                modifier = Modifier.weight(1f),
-                shape = ControlCorner,
+                modifier = Modifier.weight(1f).height(46.dp),
+                shape = AppControlShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+                    contentColor = MaterialTheme.colorScheme.primary
+                ),
+                elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
                 enabled = !isTesting
             ) {
                 if (isTesting) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                     Spacer(Modifier.width(4.dp))
                 }
-                Text("测试连接")
-            }
-        }
-
-        if (onCancel != null) {
-            OutlinedButton(
-                onClick = onCancel,
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.small
-            ) {
-                Text("取消")
+                Text("测试连接", fontSize = 15.sp, fontWeight = FontWeight.Medium)
             }
         }
 
@@ -326,51 +340,59 @@ fun LlmProfileEditor(
     }
 }
 
-/** 参数行骨架：与「我的」页设置行同一套字号与行高（14sp 标题 / 12sp 说明）。 */
+/** 参数行骨架：与「我的」页设置行同一套字号（16sp 标题），说明可选。 */
 @Composable
 private fun LlmParamRow(
     title: String,
-    description: String,
+    description: String? = null,
     trailing: @Composable () -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
-            Spacer(Modifier.height(2.dp))
             Text(
-                description,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                title,
+                fontSize = 16.sp,
+                lineHeight = 21.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface
             )
+            if (description != null) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    description,
+                    fontSize = 12.5.sp,
+                    lineHeight = 17.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
         Spacer(Modifier.width(10.dp))
         trailing()
     }
 }
 
-/** 标题 + 说明 + 右侧开关的一行参数（设置页「翻译与 AI」分区与阅读器弹窗一级共用）。 */
+/** 标题 + 可选说明 + 右侧开关的一行参数（设置页与阅读器弹窗一级共用）。 */
 @Composable
 fun LlmSwitchRow(
     title: String,
-    description: String,
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
+    onCheckedChange: (Boolean) -> Unit,
+    description: String? = null
 ) {
     LlmParamRow(title, description) {
         AppSwitch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 
-/** 标题 + 说明 + 右侧步进器的一行参数。 */
+/** 标题 + 右侧步进器的一行参数。 */
 @Composable
 private fun LlmStepperRow(
     title: String,
-    description: String,
+    description: String?,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
     step: Float,
@@ -386,11 +408,11 @@ private fun LlmStepperRow(
     }
 }
 
-/** 标题 + 说明 + 右侧步进器的一行整数参数。 */
+/** 标题 + 右侧步进器的一行整数参数。 */
 @Composable
 private fun LlmIntStepperRow(
     title: String,
-    description: String,
+    description: String?,
     value: Int,
     range: IntRange,
     step: Int,
@@ -421,39 +443,50 @@ fun LlmTranslationParams(
     onUpdateTemperature: (Float) -> Unit,
     onUpdateTopP: (Float) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)
+    Column(modifier = Modifier.fillMaxWidth()) {
         LlmIntStepperRow(
             title = "单章字符上限",
-            description = "超过该字符数的章节跳过翻译",
+            description = null,
             value = llmSettings.chapterMaxChars,
             range = CHAPTER_MAX_CHARS_RANGE,
             step = 1000,
             onValueChange = onUpdateChapterMaxChars
         )
-
+        HorizontalDivider(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            thickness = 0.6.dp,
+            color = dividerColor
+        )
         LlmIntStepperRow(
-            title = "最大输出Token",
-            description = "模型单次翻译输出的最大 token 数",
+            title = "最大输出 Token",
+            description = null,
             value = llmSettings.maxOutputTokens,
             range = MAX_OUTPUT_TOKENS_RANGE,
             step = 1024,
             onValueChange = onUpdateMaxOutputTokens
         )
-
-        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
+        HorizontalDivider(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            thickness = 0.6.dp,
+            color = dividerColor
+        )
         LlmStepperRow(
             title = "采样温度",
-            description = "越高输出越随机，越低越确定；建议与 top_p 二选一调整",
+            description = null,
             value = llmSettings.temperature,
             range = TEMPERATURE_RANGE,
             step = DECIMAL_PARAM_STEP,
             onValueChange = onUpdateTemperature
         )
-
+        HorizontalDivider(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            thickness = 0.6.dp,
+            color = dividerColor
+        )
         LlmStepperRow(
             title = "Top P",
-            description = "仅考虑前 top_p 概率的 token；建议与采样温度二选一调整",
+            description = null,
             value = llmSettings.topP,
             range = TOP_P_RANGE,
             step = DECIMAL_PARAM_STEP,

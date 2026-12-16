@@ -1,6 +1,11 @@
 package com.vibereading.app.ui.theme
 
 import android.app.Activity
+import android.os.Build
+import android.view.View
+import android.view.Window
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
@@ -8,10 +13,13 @@ import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -90,17 +98,44 @@ fun VibeReadingTheme(
     // 栏底色只在 API 35 以下生效：API 35 起 targetSdk 35 的应用被强制边到边，
     // statusBarColor/navigationBarColor 已被系统忽略，此时由各页面自己铺满背景。
     val view = LocalView.current
-    val activity = view.context as? Activity
+    // Compose 视图的 context 可能是 ContextThemeWrapper，逐层解包到 Activity；
+    // 解不到会让下面的系统栏图标明暗设置整段失效（状态栏白图标压在浅底上）。
+    val activity = view.context.findActivity()
     SideEffect {
-        activity?.window?.let { window ->
-            val controller = WindowCompat.getInsetsController(window, view)
-            if (android.os.Build.VERSION.SDK_INT < 35) {
+        val window = activity?.window ?: return@SideEffect
+        val applyBarAppearance = {
+            if (Build.VERSION.SDK_INT < 35) {
                 window.statusBarColor = colorScheme.background.toArgb()
                 window.navigationBarColor = colorScheme.background.toArgb()
             }
-            controller.isAppearanceLightStatusBars = !dark
-            controller.isAppearanceLightNavigationBars = !dark
+            applySystemBarAppearance(window, view, dark = dark)
         }
+        applyBarAppearance()
+        // 首次组合时窗口可能尚未 attach（insetsController 为空，设置会静默丢弃）；
+        // post 保证 attach 后再应用一次，避免状态栏白图标压在浅色底上。
+        view.post { applyBarAppearance() }
+    }
+
+    // 从其他 App / 系统页面返回时，部分 Android 15 设备会清掉窗口的 appearance 位；
+    // 回到前台（ON_START/ON_RESUME）后重新应用一次，状态栏/导航栏图标明暗始终跟着主题。
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, activity, dark, colorScheme) {
+        val window = activity?.window
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START || event == Lifecycle.Event.ON_RESUME) {
+                view.post {
+                    if (window != null) {
+                        if (Build.VERSION.SDK_INT < 35) {
+                            window.statusBarColor = colorScheme.background.toArgb()
+                            window.navigationBarColor = colorScheme.background.toArgb()
+                        }
+                        applySystemBarAppearance(window, view, dark = dark)
+                    }
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     StableSystemBarInsetsProvider {
@@ -236,3 +271,37 @@ private fun vibeDarkColorScheme() = darkColorScheme(
     inverseSurface = VibeDarkColors.InverseSurface,
     inverseOnSurface = VibeDarkColors.InverseOnSurface
 )
+
+
+internal fun Context.findActivity(): Activity? {
+    var current: Context = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
+    }
+    return null
+}
+
+
+/**
+ * 统一设置系统栏图标明暗（浅色底 → 深色图标）。
+ * 同时写 WindowCompat 接口与 API 30+ appearance 位：部分 Android 15 设备只写旧版
+ * systemUiVisibility 时 SystemUI 仍按白图标绘制，或后续 show() 会清掉 appearance。
+ */
+fun applySystemBarAppearance(window: Window, view: View, dark: Boolean) {
+    val controller = WindowCompat.getInsetsController(window, view)
+    controller.isAppearanceLightStatusBars = !dark
+    controller.isAppearanceLightNavigationBars = !dark
+    if (Build.VERSION.SDK_INT >= 30) {
+        window.insetsController?.setSystemBarsAppearance(
+            if (!dark) {
+                android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                    android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            } else {
+                0
+            },
+            android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        )
+    }
+}

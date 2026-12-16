@@ -1,8 +1,10 @@
 package com.vibereading.app.ui.settings
+import com.vibereading.app.ui.components.AppControlShape
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -60,11 +62,9 @@ internal fun TextReplaceRuleEditor(
         preview(draft, sampleContent, sampleTitle)
     }
 
-    SectionCard(
+    SettingsSection(
         title = if (isNew) "新建规则" else "编辑规则",
-        subtitle = "规则只作用于展示文本，不改写书籍原文",
-        icon = Icons.Outlined.FindReplace,
-        iconTint = FunctionalColors.Green
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(
@@ -73,7 +73,7 @@ internal fun TextReplaceRuleEditor(
                 label = { Text("规则名称（可选）") },
                 placeholder = { Text("例如：去广告") },
                 modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
+                shape = AppControlShape,
                 singleLine = true
             )
 
@@ -83,7 +83,7 @@ internal fun TextReplaceRuleEditor(
                 label = { Text("分组（可选）") },
                 placeholder = { Text("例如：去广告；留空表示未分组") },
                 modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
+                shape = AppControlShape,
                 singleLine = true
             )
             if (existingGroups.isNotEmpty()) {
@@ -118,7 +118,7 @@ internal fun TextReplaceRuleEditor(
                     Text(if (draft.isRegex) "例如：请收藏本站|最新章节" else "例如：请收藏本站")
                 },
                 modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
+                shape = AppControlShape,
                 minLines = 2,
                 isError = error != null,
                 supportingText = if (error != null) {
@@ -134,13 +134,13 @@ internal fun TextReplaceRuleEditor(
                 label = { Text("替换为") },
                 placeholder = { Text("留空表示删除匹配内容；正则可用 $1 引用分组") },
                 modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
+                shape = AppControlShape,
                 minLines = 2
             )
 
             SettingsSwitchRow(
                 title = "使用正则",
-                subtitle = "关闭后按字面文本匹配；开启时支持 \$1 等分组引用",
+                horizontalPadding = 0.dp,
                 checked = draft.isRegex,
                 onCheckedChange = { value -> onUpdate { it.copy(isRegex = value) } }
             )
@@ -156,9 +156,8 @@ internal fun TextReplaceRuleEditor(
                 label = { Text("作用范围（书名子串）") },
                 placeholder = { Text("留空 = 全部书籍；多个用逗号或分号分隔") },
                 modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
-                singleLine = true,
-                supportingText = { Text("书名包含任一子串时应用此规则") }
+                shape = AppControlShape,
+                singleLine = true
             )
 
             OutlinedTextField(
@@ -167,36 +166,34 @@ internal fun TextReplaceRuleEditor(
                 label = { Text("排除范围（书名子串）") },
                 placeholder = { Text("可选；命中任一子串的书不应用此规则") },
                 modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
+                shape = AppControlShape,
                 singleLine = true
             )
 
             SettingsSwitchRow(
                 title = "作用于正文",
-                subtitle = "替换原文与译文的展示文本",
+                horizontalPadding = 0.dp,
                 checked = draft.scopeContent,
                 onCheckedChange = { value -> onUpdate { it.copy(scopeContent = value) } }
             )
             SettingsSwitchRow(
                 title = "作用于标题",
-                subtitle = "替换章节标题、页眉与目录中的章名",
+                horizontalPadding = 0.dp,
                 checked = draft.scopeTitle,
                 onCheckedChange = { value -> onUpdate { it.copy(scopeTitle = value) } }
             )
             SettingsSwitchRow(
                 title = "启用此规则",
-                subtitle = "停用后保留规则，但不参与替换",
+                horizontalPadding = 0.dp,
                 checked = draft.isEnabled,
                 onCheckedChange = { value -> onUpdate { it.copy(isEnabled = value) } }
             )
         }
     }
 
-    SectionCard(
+    SettingsSection(
         title = "即时预览",
-        subtitle = "只预览当前草稿规则；作用范围不影响预览",
-        icon = Icons.Outlined.Visibility,
-        iconTint = MaterialTheme.colorScheme.primary
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedTextField(
@@ -204,7 +201,7 @@ internal fun TextReplaceRuleEditor(
                 onValueChange = { sampleContent = it },
                 label = { Text("示例正文") },
                 modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
+                shape = AppControlShape,
                 minLines = 3
             )
             PreviewBlock(
@@ -217,7 +214,7 @@ internal fun TextReplaceRuleEditor(
                 onValueChange = { sampleTitle = it },
                 label = { Text("示例标题") },
                 modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
+                shape = AppControlShape,
                 singleLine = true
             )
             PreviewBlock(
@@ -239,7 +236,7 @@ internal fun TextReplaceRuleEditor(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 8.dp),
+            .padding(horizontal = 20.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -247,7 +244,7 @@ internal fun TextReplaceRuleEditor(
             onClick = onSave,
             enabled = !isSaving,
             modifier = Modifier.weight(1f),
-            shape = MaterialTheme.shapes.medium
+            shape = AppControlShape
         ) {
             if (isSaving) {
                 CircularProgressIndicator(
@@ -262,7 +259,7 @@ internal fun TextReplaceRuleEditor(
             onClick = onCancel,
             enabled = !isSaving,
             modifier = Modifier.weight(1f),
-            shape = MaterialTheme.shapes.medium
+            shape = AppControlShape
         ) {
             Text("取消")
         }

@@ -8,9 +8,6 @@ import org.junit.Test
 /**
  * 书架版面纯逻辑。断言的是**结构化结果**（列数、列宽守恒、章节数、填充宽度），
  * 不是易变的像素值。
- *
- * 夹具刻意取自视觉基线设计稿的六张卡片 —— 那份稿子上的「3/110」「29%」等数字
- * 就是这几个函数的期望输出，所以这组测试同时也是设计基线的回归网。
  */
 class ShelfMetricsTest {
 
@@ -43,15 +40,15 @@ class ShelfMetricsTest {
     }
 
     @Test
-    fun `410dp 画布落成设计稿的 3 列 119dp`() {
-        val columns = shelfColumns(410.dp)
+    fun `392dp 画布落成方案 A 的 3 列 108dp`() {
+        val columns = shelfColumns(392.dp)
         assertEquals(3, columns)
-        val card = shelfCardWidth(410.dp, columns)
-        // 设计稿实测列宽 238px ÷ 2 = 119dp
-        assertTrue("列宽 $card 应接近 119dp", kotlin.math.abs(card.value - 119f) < 1f)
-        // 封面高 = 列宽 ÷ 0.6919，设计稿实测 172dp
+        val card = shelfCardWidth(392.dp, columns)
+        // 方案 A：页面左右 20dp、列间距 14dp，三列各 108dp
+        assertTrue("列宽 $card 应接近 108dp", kotlin.math.abs(card.value - 108f) < 1f)
+        // 封面宽高比 108/152，列宽 108dp 时封面高 152dp
         val coverHeight = card / ShelfMetrics.CoverAspect
-        assertTrue("封面高 $coverHeight 应接近 172dp", kotlin.math.abs(coverHeight.value - 172f) < 2f)
+        assertTrue("封面高 $coverHeight 应接近 152dp", kotlin.math.abs(coverHeight.value - 152f) < 1f)
     }
 
     @Test
@@ -142,27 +139,4 @@ class ShelfMetricsTest {
         assertEquals(0f, progressFillWidth(trackWidthPx = 0f, progress = 0.5f, minFillPx = 12f), 0f)
     }
 
-    @Test
-    fun `背景插画在手机竖屏上按原始比例`() {
-        // 821×438 的资产通栏后，410dp 屏上应得 219dp —— 正好是设计稿里页脚那一带的高度
-        val h = backdropHeight(410.dp)
-        assertTrue("410dp 宽应得约 219dp 高，实际 $h", kotlin.math.abs(h.value - 219f) < 2f)
-        // 常见手机宽度都不该撞到上下限
-        listOf(360.dp, 393.dp, 411.dp, 430.dp).forEach {
-            val height = backdropHeight(it)
-            assertTrue("$it 宽不应被夹住，实际 $height", height.value > 160f && height.value < 260f)
-        }
-    }
-
-    @Test
-    fun `背景插画在矮屏上被夹住上限`() {
-        // 横屏：可用宽度 900dp 通栏会推出 480dp，吃掉半屏，必须夹住
-        assertEquals(ShelfMetrics.BackdropMaxHeight, backdropHeight(900.dp))
-        assertEquals(ShelfMetrics.BackdropMaxHeight, backdropHeight(1200.dp))
-    }
-
-    @Test
-    fun `背景插画在极窄屏上不低于下限`() {
-        assertEquals(ShelfMetrics.BackdropMinHeight, backdropHeight(100.dp))
-    }
 }

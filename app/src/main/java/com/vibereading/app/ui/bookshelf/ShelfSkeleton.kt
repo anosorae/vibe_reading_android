@@ -40,7 +40,7 @@ internal fun ShelfSkeleton(modifier: Modifier = Modifier) {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = ShelfMetrics.PagePadding),
-            verticalArrangement = Arrangement.spacedBy(ShelfMetrics.GridSpacing)
+            verticalArrangement = Arrangement.spacedBy(ShelfMetrics.GridRowSpacing)
         ) {
             repeat(SKELETON_ROWS) {
                 Row(horizontalArrangement = Arrangement.spacedBy(ShelfMetrics.GridSpacing)) {

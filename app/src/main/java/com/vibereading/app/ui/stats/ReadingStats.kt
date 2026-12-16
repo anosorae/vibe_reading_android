@@ -8,6 +8,7 @@ import java.time.LocalDate
 data class RecentReading(
     val bookId: Long,
     val title: String,
+    val coverPath: String? = null,
     val progress: Float,
     val readChapters: Int,
     val totalChapters: Int,
@@ -105,6 +106,7 @@ fun readingStatsOf(
             RecentReading(
                 bookId = it.book.id,
                 title = it.book.title,
+                coverPath = it.book.coverPath,
                 progress = it.progress,
                 readChapters = readChapters(it.progress, it.book.totalChapters),
                 totalChapters = it.book.totalChapters,

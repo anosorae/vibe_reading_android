@@ -2,8 +2,11 @@ package com.vibereading.app.ui.settings
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -14,17 +17,19 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.vibereading.app.BuildConfig
 import com.vibereading.app.ui.components.DetailPageHeader
 import com.vibereading.app.ui.components.SoftCard
 import com.vibereading.app.ui.theme.LocalStableSystemBarInsets
 
 /**
- * 二级页脚手架：大标题头部（圆形返回钮 + 标题 + 副标题）+ 纵向滚动内容，
- * 与一级页「大标题 + 白卡」的设计语言一致。
+ * 二级页脚手架：大标题头部（玻璃圆形返回钮 + 标题）+ 纵向滚动内容，
+ * 与一级页「大标题 + 白卡」的设计语言一致。标题下不挂说明小字。
  */
 @Composable
 internal fun SettingsDetailScaffold(
@@ -51,9 +56,9 @@ internal fun SettingsDetailScaffold(
                 title = title,
                 subtitle = subtitle,
                 onBack = onBack,
-                modifier = Modifier.padding(top = 8.dp)
+                modifier = Modifier.padding(top = 6.dp)
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(2.dp))
             content()
         }
     }
@@ -70,7 +75,7 @@ internal fun LlmSettingsDetailScreen(
     val editModel by vm.editModel.collectAsState()
     val editName by vm.editName.collectAsState()
 
-    SettingsDetailScaffold(title = "LLM 配置", subtitle = "管理与切换模型档案", onBack = onBack) {
+    SettingsDetailScaffold(title = "LLM 配置", onBack = onBack) {
         LlmProfilesSection(
             state = state,
             editName = editName,
@@ -104,11 +109,7 @@ internal fun TranslationParamsDetailScreen(
 ) {
     val state by vm.uiState.collectAsState()
 
-    SettingsDetailScaffold(
-        title = "翻译参数",
-        subtitle = "调整章节长度、输出上限和模型采样方式",
-        onBack = onBack
-    ) {
+    SettingsDetailScaffold(title = "翻译参数", onBack = onBack) {
         TranslationParamsSection(
             llmSettings = state.llmSettings,
             onUpdateChapterMaxChars = vm::updateChapterMaxChars,
@@ -122,8 +123,8 @@ internal fun TranslationParamsDetailScreen(
 
 @Composable
 internal fun AboutScreen(onBack: () -> Unit) {
-    SettingsDetailScaffold(title = "关于", subtitle = "版本信息与应用介绍", onBack = onBack) {
-        Spacer(Modifier.height(4.dp))
+    SettingsDetailScaffold(title = "关于", onBack = onBack) {
+        Spacer(Modifier.height(2.dp))
         SettingsIdentityCard()
         AboutInfoCard()
         Spacer(Modifier.height(24.dp))
@@ -132,18 +133,14 @@ internal fun AboutScreen(onBack: () -> Unit) {
 
 @Composable
 private fun AboutInfoCard() {
-    SoftCard(modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
-        Text("版本", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "v${BuildConfig.VERSION_NAME}",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(12.dp))
+    SoftCard(
+        modifier = Modifier.padding(horizontal = 20.dp).padding(top = 12.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
+    ) {
         Text(
             "译读是一款双语阅读器：导入 TXT 或 EPUB 书籍，逐章调用 LLM 生成译文，在中文与英文模式之间自由切换。",
-            style = MaterialTheme.typography.bodyMedium,
+            fontSize = 13.5.sp,
+            lineHeight = 21.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }

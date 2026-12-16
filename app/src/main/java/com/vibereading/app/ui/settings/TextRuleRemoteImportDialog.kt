@@ -1,4 +1,6 @@
 package com.vibereading.app.ui.settings
+import com.vibereading.app.ui.components.AppControlShape
+import androidx.compose.ui.text.font.FontWeight
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,7 +37,7 @@ internal fun TextRuleRemoteImportDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("从网络链接导入") },
+        title = { Text("从网络链接导入", fontWeight = FontWeight.SemiBold) },
         text = {
             Column {
                 OutlinedTextField(
@@ -44,7 +46,7 @@ internal fun TextRuleRemoteImportDialog(
                     label = { Text("规则链接") },
                     placeholder = { Text("https://example.com/replace-rules.json") },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.medium,
+                    shape = AppControlShape,
                     singleLine = true,
                     isError = state.error != null,
                     supportingText = state.error?.let { message ->
@@ -59,14 +61,8 @@ internal fun TextRuleRemoteImportDialog(
                     },
                     enabled = !state.isDownloading
                 ) {
-                    Text("从剪贴板粘贴", fontSize = 12.sp)
+                    Text("从剪贴板粘贴", fontSize = 13.sp)
                 }
-                Text(
-                    "支持 HTTP(S) JSON 链接与 Legado 分享链接。下载后会先预览勾选，再追加到现有规则。",
-                    fontSize = 11.sp,
-                    lineHeight = 16.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
                 if (state.isDownloading) {
                     Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -77,7 +73,7 @@ internal fun TextRuleRemoteImportDialog(
                         Spacer(Modifier.width(8.dp))
                         Text(
                             "正在下载并解析…",
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }

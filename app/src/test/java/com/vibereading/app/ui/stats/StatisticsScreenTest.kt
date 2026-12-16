@@ -1,6 +1,7 @@
 package com.vibereading.app.ui.stats
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -63,10 +64,12 @@ class StatisticsScreenTest {
                 compose.onAllNodesWithText("藏书").fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithText("统计").assertIsDisplayed()
-            compose.onNodeWithText("藏书").assertIsDisplayed()
-            compose.onNodeWithText("阅读时长").assertIsDisplayed()
-            compose.onNodeWithText("今日").assertIsDisplayed()
-            // 时长卡在总览卡之下，第二行磁贴可能落出测试视口：断言已组合
+            compose.onNodeWithText("本周阅读").assertIsDisplayed()
+            // 头牌卡改成本周阅读在前、书库概览在后，小视口下书库/底部三列可能落出屏幕：断言已组合
+            compose.onNodeWithText("藏书").assertExists()
+            compose.onNodeWithText("今日").assertExists()
+            compose.onAllNodesWithText("书库的阅读全景").assertCountEquals(0)
+            compose.onAllNodesWithText("统计口径：阅读进度与已译章节为本地书库实时数据").assertCountEquals(0)
             compose.onNodeWithText("累计").assertExists()
             // 有记录（今日 2 分钟）时趋势区不再显示空态
             compose.onNodeWithText("暂无时长记录").assertDoesNotExist()

@@ -113,18 +113,18 @@ internal fun LiquidGlassSurface(
             borderBottom = Color.White.copy(alpha = 0.32f)
         )
         isDark -> GlassLayers(
-            tintTop = surfaceColor.copy(alpha = (0.50f + fallbackBoost).coerceAtMost(0.95f)),
-            tintBottom = surfaceColor.copy(alpha = (0.68f + fallbackBoost).coerceAtMost(0.96f)),
-            sheen = Color.White.copy(alpha = 0.09f),
-            borderTop = Color.White.copy(alpha = 0.30f),
-            borderBottom = Color.White.copy(alpha = 0.16f)
+            tintTop = surfaceColor.copy(alpha = (0.86f + fallbackBoost).coerceAtMost(0.97f)),
+            tintBottom = surfaceColor.copy(alpha = (0.92f + fallbackBoost).coerceAtMost(0.98f)),
+            sheen = Color.White.copy(alpha = 0.08f),
+            borderTop = Color.White.copy(alpha = 0.28f),
+            borderBottom = Color.White.copy(alpha = 0.14f)
         )
         else -> GlassLayers(
-            tintTop = Color.White.copy(alpha = (0.52f + fallbackBoost).coerceAtMost(0.95f)),
-            tintBottom = Color.White.copy(alpha = (0.68f + fallbackBoost).coerceAtMost(0.96f)),
-            sheen = Color.White.copy(alpha = 0.26f),
-            borderTop = Color.White.copy(alpha = 0.90f),
-            borderBottom = Color.White.copy(alpha = 0.45f)
+            tintTop = Color.White.copy(alpha = (0.88f + fallbackBoost).coerceAtMost(0.97f)),
+            tintBottom = Color.White.copy(alpha = (0.94f + fallbackBoost).coerceAtMost(0.98f)),
+            sheen = Color.White.copy(alpha = 0.22f),
+            borderTop = Color.White.copy(alpha = 0.92f),
+            borderBottom = Color.White.copy(alpha = 0.42f)
         )
     }
     val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
@@ -134,7 +134,13 @@ internal fun LiquidGlassSurface(
     Box(
         modifier = modifier
             .onGloballyPositioned { nodePosition = it.positionInRoot() }
-            .shadow(elevation = elevation, shape = shape, clip = false)
+            .shadow(
+                elevation = elevation,
+                shape = shape,
+                clip = false,
+                ambientColor = Color.Black.copy(alpha = 0.05f),
+                spotColor = Color.Black.copy(alpha = 0.09f)
+            )
             .clip(shape)
     ) {
         // 第 1 层：模糊后的页面内容（真实背景模糊，仅 API 31+ 绘制）
@@ -331,7 +337,14 @@ private fun RowScope.GlassTabCell(
                 modifier = Modifier.size(22.dp),
                 tint = tint
             )
-            Text(tab.label, style = ShelfTypography.navLabel, color = tint)
+            Text(
+                tab.label,
+                style = ShelfTypography.navLabel.copy(
+                    fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold
+                    else androidx.compose.ui.text.font.FontWeight.Medium
+                ),
+                color = tint
+            )
         }
     }
 }
@@ -382,7 +395,7 @@ internal fun GlassAddBookFab(
                     Icons.Filled.Add,
                     contentDescription = "上传书籍",
                     tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size(24.dp)
                 )
             }
         }

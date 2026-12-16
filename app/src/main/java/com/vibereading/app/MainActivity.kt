@@ -8,11 +8,14 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -21,7 +24,10 @@ import com.vibereading.app.domain.model.ThemeMode
 import com.vibereading.app.ui.launch.LaunchBrandOverlay
 import com.vibereading.app.ui.launch.LaunchBrandState
 import com.vibereading.app.ui.navigation.AppNavigation
+import com.vibereading.app.ui.theme.LocalIsDarkTheme
 import com.vibereading.app.ui.theme.VibeReadingTheme
+import com.vibereading.app.ui.theme.applySystemBarAppearance
+import com.vibereading.app.ui.theme.findActivity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -109,6 +115,19 @@ class MainActivity : ComponentActivity() {
                             },
                             onFinished = { brandVisible = false }
                         )
+                    }
+                    // 品牌页退出（内容真正显示）时窗口会重置系统栏 appearance 位；
+                    // 在首帧后补回状态栏/导航栏图标明暗，避免白图标压在浅色底上。
+                    val barView = LocalView.current
+                    val barDark = LocalIsDarkTheme.current
+                    LaunchedEffect(brandVisible, barDark) {
+                        if (!brandVisible) {
+                            withFrameNanos { }
+                            val window = barView.context.findActivity()?.window ?: return@LaunchedEffect
+                            applySystemBarAppearance(window, barView, barDark)
+                            kotlinx.coroutines.delay(60)
+                            applySystemBarAppearance(window, barView, barDark)
+                        }
                     }
                 }
             }

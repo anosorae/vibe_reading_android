@@ -4,6 +4,8 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -23,6 +25,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -86,10 +90,10 @@ internal fun AppShell(
     // 列表最后一项能完整滚出玻璃底栏
     val bottomChromePadding = ShelfMetrics.NavBarBottomGap +
         ShelfMetrics.NavBarHeight + ShelfMetrics.NavBarScrollBreath
-    // 加号按钮底距：系统导航栏之上、玻璃底栏上方 10dp
+    // 加号按钮底距：系统导航栏之上、玻璃底栏上方 12dp
     val fabBottomPadding = with(LocalDensity.current) {
         stableInsets.getBottom(this).toDp() + ShelfMetrics.NavBarBottomGap +
-            ShelfMetrics.NavBarHeight + 10.dp
+            ShelfMetrics.NavBarHeight + 12.dp
     }
 
     // 页面内容捕获层 + 帧失效信号：内容每帧重绘后自增，玻璃表面据此跟进重绘模糊底衬
@@ -161,6 +165,26 @@ internal fun AppShell(
                     )
                 }
             }
+            // 底部渐隐：内容滚到玻璃底栏后先淡出成页面底色，再由玻璃底栏盖在上面；
+            // 画在捕获层内部，玻璃底栏拿到的捕获画面也已带这层渐隐，不会透出半截书名/进度。
+            val bottomInsetDp = with(LocalDensity.current) { stableInsets.getBottom(this).toDp() }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(bottomInsetDp + ShelfMetrics.NavBarBottomGap + ShelfMetrics.NavBarHeight + 40.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            0.07f to MaterialTheme.colorScheme.background.copy(alpha = 0.30f),
+                            0.14f to MaterialTheme.colorScheme.background.copy(alpha = 0.72f),
+                            0.20f to MaterialTheme.colorScheme.background.copy(alpha = 0.94f),
+                            0.25f to MaterialTheme.colorScheme.background.copy(alpha = 0.99f),
+                            0.4f to MaterialTheme.colorScheme.background,
+                            1f to MaterialTheme.colorScheme.background
+                        )
+                    )
+            )
         }
 
         if (selectedTab == AppTab.BOOKSHELF) {

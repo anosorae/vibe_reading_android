@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,7 +29,9 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.vibereading.app.domain.model.BookShelfItem
 import com.vibereading.app.log.AppLog
+import com.vibereading.app.ui.theme.LocalIsDarkTheme
 import com.vibereading.app.ui.theme.LocalStableSystemBarInsets
+import com.vibereading.app.ui.theme.applySystemBarAppearance
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -79,14 +82,18 @@ fun BookshelfScreen(
         onOpenBook(bookId)
     }
 
-    // 从阅读器返回时确保系统栏恢复（安全网：阅读器 onDispose 异步延迟时的兜底）
+    // 从阅读器返回时确保系统栏恢复（安全网：阅读器 onDispose 异步延迟时的兜底）。
+    // 部分 Android 15 设备上 controller.show() 会清掉 appearance 位，恢复后立刻补回图标明暗。
     val restoreView = LocalView.current
     val restoreActivity = context as? Activity
-    LaunchedEffect(Unit) {
+    val isDarkTheme = LocalIsDarkTheme.current
+    LaunchedEffect(isDarkTheme) {
         restoreActivity?.window?.let { window ->
             val controller = WindowCompat.getInsetsController(window, restoreView)
             controller.show(WindowInsetsCompat.Type.systemBars())
             controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+            applySystemBarAppearance(window, restoreView, dark = isDarkTheme)
+            restoreView.post { applySystemBarAppearance(window, restoreView, dark = isDarkTheme) }
         }
     }
 
@@ -95,6 +102,7 @@ fun BookshelfScreen(
 
     Scaffold(
         modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = stableInsets,
         topBar = {
             BookshelfTopBar(
@@ -119,27 +127,22 @@ fun BookshelfScreen(
             )
         }
     ) { padding ->
-        // 背景插画是 Scaffold 内容的**第一个子节点**：它压在 Scaffold 的 containerColor 之上、
-        // 又在外层 AppShell 的悬浮底栏之下 —— 所以底栏正好落在插画上（和设计稿一致）。
-        // 放在 padding 之外，是为了让它能一路贴到屏幕底边。
-        Box(modifier = Modifier.fillMaxSize()) {
-            ShelfBackdrop(modifier = Modifier.align(Alignment.BottomCenter))
-            Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-                BookshelfContent(
-                    state = state,
-                    searchText = searchText,
-                    coverTransition = coverTransition,
-                    bottomChromePadding = bottomChromePadding,
-                    onOpenBook = onOpenBook,
-                    onLongClickBook = { menuBook = it },
-                    onMoreClickBook = { menuBook = it },
-                    onSort = vm::switchSort,
-                    onToggleOrder = vm::switchSortOrder,
-                    onSelectGroupFilter = vm::selectGroupFilter,
-                    onManageGroups = { groupManageVisible = true }
-                )
-                ShelfMessageBanner(message = message)
-            }
+        // 方案 A 去掉背景插画：页面底色保持干净，玻璃底栏直接浮在内容之上。
+        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+            BookshelfContent(
+                state = state,
+                searchText = searchText,
+                coverTransition = coverTransition,
+                bottomChromePadding = bottomChromePadding,
+                onOpenBook = onOpenBook,
+                onLongClickBook = { menuBook = it },
+                onMoreClickBook = { menuBook = it },
+                onSort = vm::switchSort,
+                onToggleOrder = vm::switchSortOrder,
+                onSelectGroupFilter = vm::selectGroupFilter,
+                onManageGroups = { groupManageVisible = true }
+            )
+            ShelfMessageBanner(message = message)
         }
     }
 

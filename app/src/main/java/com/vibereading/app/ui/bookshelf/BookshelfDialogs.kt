@@ -7,9 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.HideImage
@@ -19,11 +17,8 @@ import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,15 +31,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.vibereading.app.data.image.BookImageStore
 import com.vibereading.app.domain.model.BookGroup
 import com.vibereading.app.domain.model.BookShelfItem
+import com.vibereading.app.ui.components.AppBottomSheet
+import com.vibereading.app.ui.components.AppControlShape
+import com.vibereading.app.ui.components.AppSheetActionRow
+import com.vibereading.app.ui.components.AppSheetDivider
+import com.vibereading.app.ui.components.AppSheetHeader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BookActionsSheet(
     item: BookShelfItem,
@@ -73,74 +72,65 @@ internal fun BookActionsSheet(
             BookImageStore.canRestoreEmbeddedCover(item.book.id, item.book.coverPath)
         }
     }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                item.book.title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+    AppBottomSheet(onDismissRequest = onDismiss) {
+        Column(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+            AppSheetHeader(
+                title = item.book.title,
+                supporting = "${item.book.totalChapters} 章 · 已译 ${item.translatedCount} 章"
             )
-            Text(
-                "${item.book.totalChapters}章 · 已译${item.translatedCount}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 20.dp)
+            Spacer(Modifier.height(10.dp))
+            AppSheetDivider()
+            AppSheetActionRow(
+                title = "开始阅读",
+                icon = Icons.Filled.PlayArrow,
+                iconTint = MaterialTheme.colorScheme.primary,
+                showChevron = false,
+                onClick = onOpenBook
             )
-            Spacer(Modifier.height(8.dp))
-            ListItem(
-                headlineContent = { Text("开始阅读") },
-                leadingContent = { Icon(Icons.Filled.PlayArrow, contentDescription = null) },
-                modifier = Modifier.clickable(onClick = onOpenBook)
+            AppSheetDivider()
+            AppSheetActionRow(
+                title = "本书原文语言",
+                supporting = if (item.book.sourceLanguage == "en") "英文原版" else "中文原版",
+                icon = Icons.Filled.Translate,
+                onClick = onSelectSourceLanguage
             )
-            ListItem(
-                headlineContent = { Text("本书原文语言") },
-                supportingContent = { Text(if (item.book.sourceLanguage == "en") "英文原版" else "中文原版") },
-                leadingContent = { Icon(Icons.Filled.Translate, contentDescription = null) },
-                trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
-                modifier = Modifier.clickable(onClick = onSelectSourceLanguage)
+            AppSheetActionRow(
+                title = "移动到分组",
+                supporting = currentGroupName ?: "未分组",
+                icon = Icons.Filled.Folder,
+                onClick = onMoveToGroup
             )
-            ListItem(
-                headlineContent = { Text("移动到分组") },
-                supportingContent = { Text(currentGroupName ?: "未分组") },
-                leadingContent = { Icon(Icons.Filled.Folder, contentDescription = null) },
-                trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
-                modifier = Modifier.clickable(onClick = onMoveToGroup)
+            AppSheetDivider()
+            AppSheetActionRow(
+                title = if (item.book.coverPath == null) "设置封面" else "更换封面",
+                icon = Icons.Filled.Image,
+                showChevron = false,
+                onClick = onSelectCover
             )
-            ListItem(
-                headlineContent = { Text(if (item.book.coverPath == null) "设置封面" else "更换封面") },
-                supportingContent = { Text("从相册或文件中选择图片") },
-                leadingContent = { Icon(Icons.Filled.Image, contentDescription = null) },
-                modifier = Modifier.clickable(onClick = onSelectCover)
-            )
-            ListItem(
-                headlineContent = { Text("搜索封面") },
-                supportingContent = { Text("用浏览器按书名搜索封面图片") },
-                leadingContent = { Icon(Icons.Filled.Search, contentDescription = null) },
-                modifier = Modifier.clickable(onClick = onSearchCover)
+            AppSheetActionRow(
+                title = "搜索封面",
+                icon = Icons.Filled.Search,
+                showChevron = false,
+                onClick = onSearchCover
             )
             if (item.book.coverPath != null) {
-                ListItem(
-                    headlineContent = { Text(if (canRestoreCover) "恢复原封面" else "移除封面") },
-                    supportingContent = { Text(if (canRestoreCover) "回到 EPUB 内置封面" else "回到默认渐变封面") },
-                    leadingContent = {
-                        Icon(if (canRestoreCover) Icons.Filled.Restore else Icons.Filled.HideImage, contentDescription = null)
-                    },
-                    modifier = Modifier.clickable(onClick = onRemoveCover)
+                AppSheetActionRow(
+                    title = if (canRestoreCover) "恢复原封面" else "移除封面",
+                    supporting = if (canRestoreCover) "回到 EPUB 内置封面" else "回到默认渐变封面",
+                    icon = if (canRestoreCover) Icons.Filled.Restore else Icons.Filled.HideImage,
+                    showChevron = false,
+                    onClick = onRemoveCover
                 )
             }
-            ListItem(
-                headlineContent = { Text("删除", color = MaterialTheme.colorScheme.error) },
-                leadingContent = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-                modifier = Modifier.clickable(onClick = onDelete)
+            AppSheetDivider()
+            AppSheetActionRow(
+                title = "删除",
+                icon = Icons.Filled.Delete,
+                tint = MaterialTheme.colorScheme.error,
+                iconTint = MaterialTheme.colorScheme.error,
+                showChevron = false,
+                onClick = onDelete
             )
-            Spacer(Modifier.height(12.dp))
         }
     }
 }
@@ -154,11 +144,11 @@ internal fun DeleteBookDialog(
     item ?: return
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("删除书籍") },
+        title = { Text("删除书籍", fontWeight = FontWeight.SemiBold) },
         text = { Text("确定要删除《${item.book.title}》吗？此操作不可恢复。") },
         confirmButton = {
             TextButton(onClick = { onConfirm(item) }) {
-                Text("删除", color = MaterialTheme.colorScheme.error)
+                Text("删除", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Medium)
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
@@ -175,21 +165,28 @@ internal fun SourceLanguagePickerDialog(
     var picked by remember(item.book.id) { mutableStateOf(item.book.sourceLanguage) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("本书原文语言") },
+        title = { Text("本书原文语言", fontWeight = FontWeight.SemiBold) },
         text = {
             Column {
                 listOf("zh" to "中文原版", "en" to "英文原版").forEach { (lang, label) ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth().clickable { picked = lang }.padding(vertical = 8.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { picked = lang }
+                            .padding(vertical = 8.dp)
                     ) {
                         RadioButton(selected = picked == lang, onClick = { picked = lang })
-                        Text(label, modifier = Modifier.padding(start = 8.dp))
+                        Text(label, fontSize = 15.sp, modifier = Modifier.padding(start = 8.dp))
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onConfirm(item, picked) }) { Text("确定") } },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(item, picked) }) {
+                Text("确定", fontWeight = FontWeight.Medium)
+            }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
     )
 }
@@ -204,7 +201,7 @@ internal fun ConfirmSourceLanguageDialog(
     val (item, targetLang) = selection
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("修正原文语言") },
+        title = { Text("修正原文语言", fontWeight = FontWeight.SemiBold) },
         text = {
             Text(
                 "将《${item.book.title}》的原文语言改为「${if (targetLang == "en") "英文原版" else "中文原版"}」？\n\n此操作会清空本书已生成的章节译文，并重置阅读模式为对应原文。"
@@ -212,7 +209,7 @@ internal fun ConfirmSourceLanguageDialog(
         },
         confirmButton = {
             TextButton(onClick = { onConfirm(item, targetLang) }) {
-                Text("确认", color = MaterialTheme.colorScheme.error)
+                Text("确认", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Medium)
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }

@@ -2,6 +2,7 @@ package com.vibereading.app.log
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.vibereading.app.withIsolatedExternalCacheDir
 import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -21,12 +22,15 @@ import org.robolectric.RobolectricTestRunner
 class CrashLogFilesTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+    private lateinit var cacheContext: Context
     private lateinit var folder: File
 
     @Before
     fun setUp() {
         AppLog.clear()
-        folder = File(context.externalCacheDir, "crash").apply {
+        // externalCacheDir 隔离到用例独有子目录：旧全局 CrashHandler 的后台写入可能落进应用缓存目录
+        cacheContext = context.withIsolatedExternalCacheDir("crash-files")
+        folder = File(cacheContext.externalCacheDir, "crash").apply {
             mkdirs()
             listFiles()?.forEach { it.delete() }
         }
@@ -34,7 +38,7 @@ class CrashLogFilesTest {
 
     @After
     fun tearDown() {
-        CrashLogFiles.clear(context)
+        CrashLogFiles.clear(cacheContext)
         AppLog.clear()
     }
 
@@ -45,7 +49,7 @@ class CrashLogFilesTest {
         File(folder, "note.txt").writeText("C")
         File(folder, "crash-2026-01-02-00-00-00-2000.log.lck").writeText("D")
 
-        val names = CrashLogFiles.list(context).map { it.name }
+        val names = CrashLogFiles.list(cacheContext).map { it.name }
         assertEquals(
             listOf("crash-2026-01-02-00-00-00-2000.log", "crash-2026-01-01-00-00-00-1000.log"),
             names
@@ -54,9 +58,9 @@ class CrashLogFilesTest {
 
     @Test
     fun `list on missing folder is empty`() {
-        CrashLogFiles.clear(context)
+        CrashLogFiles.clear(cacheContext)
         folder.delete()
-        assertTrue(CrashLogFiles.list(context).isEmpty())
+        assertTrue(CrashLogFiles.list(cacheContext).isEmpty())
     }
 
     @Test
@@ -76,10 +80,10 @@ class CrashLogFilesTest {
 
         assertTrue(CrashLogFiles.delete(a))
         assertFalse(a.exists())
-        assertNull(CrashLogFiles.list(context).firstOrNull { it == a })
+        assertNull(CrashLogFiles.list(cacheContext).firstOrNull { it == a })
 
-        CrashLogFiles.clear(context)
-        assertTrue(CrashLogFiles.list(context).isEmpty())
+        CrashLogFiles.clear(cacheContext)
+        assertTrue(CrashLogFiles.list(cacheContext).isEmpty())
         assertFalse(b.exists())
     }
 }

@@ -1,5 +1,7 @@
 package com.vibereading.app
 
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -146,6 +148,24 @@ private fun resetMainPatiently() {
         }
     }
     Dispatchers.resetMain()
+}
+
+// ── 文件系统隔离 ──
+
+/**
+ * 把 `externalCacheDir` 隔离到当前用例独有的子目录。
+ *
+ * Robolectric 会把每个用例的 `externalCacheDir` 解析到自己的临时目录，但旧 Context 的
+ * `externalCacheDir` 是动态按当前 `ShadowEnvironment` 解析的：前序用例遗留在全局默认
+ * 位置上的 `CrashHandler` 一旦在后台线程收到未捕获异常，仍会把崩溃文件写进**当前**
+ * 用例的 `crash/` 目录。断言日志/崩溃目录的测试用隔离上下文，只观察自己写入的文件。
+ */
+fun Context.withIsolatedExternalCacheDir(name: String): Context {
+    val baseDir = externalCacheDir ?: error("externalCacheDir 不可用")
+    val isolatedDir = File(baseDir, "isolated-$name").apply { mkdirs() }
+    return object : ContextWrapper(this) {
+        override fun getExternalCacheDir(): File = isolatedDir
+    }
 }
 
 /** 真实文件后端 DataStore（[scope] 由调用方取消）。 */

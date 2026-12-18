@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +34,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,7 +45,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,7 +65,7 @@ import com.vibereading.app.ui.theme.LocalStableSystemBarInsets
 import java.time.LocalDate
 
 /**
- * 统计 Tab 页（方案 A · 晴空 iOS 极简）：本周阅读头牌卡 + 书库四格 + 最近阅读。
+ * 统计 Tab 页（方案 A · 晴空 iOS 极简）：本周 / 近 30 天阅读头牌卡 + 书库四格 + 最近阅读。
  * 页面左右 20dp、24dp 圆角白卡；左上角只有大标题，不挂任何小字副标题。
  */
 @Composable
@@ -85,10 +90,21 @@ internal fun StatisticsScreen(
     ) { padding ->
         val stats = state.stats
         when {
-            state.isLoading -> Box(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                contentAlignment = Alignment.Center
-            ) {}
+            state.isLoading -> Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(horizontal = 20.dp)
+            ) {
+                Spacer(Modifier.height(10.dp))
+                AppPageTitle("统计")
+                Box(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                }
+            }
             stats.bookCount == 0 -> StatsEmptyContent(Modifier.fillMaxSize().padding(padding))
             else -> Column(
                 modifier = Modifier
@@ -127,21 +143,31 @@ private fun SectionTitle(title: String) {
     )
 }
 
-/** 本周阅读头牌卡：大数字 + 7/30 天柱状图 + 今日/累计/日均三列。 */
+/** 阅读时长头牌卡：大数字 + 7 天自然周 / 30 天滚动柱状图 + 今日/累计/日均三列。 */
 @Composable
 private fun ReadingTimeCard(stats: ReadingStats) {
-    var windowDays by remember { mutableIntStateOf(7) }
+    var windowDays by rememberSaveable { mutableIntStateOf(7) }
+    val today = LocalDate.ofEpochDay(stats.todayEpochDay)
+    val todayIndex = if (windowDays == 7) today.dayOfWeek.value - 1 else windowDays - 1
+    val heroSeconds = if (windowDays == 7) {
+        stats.weekSeconds
+    } else {
+        windowTotal(stats.dailyTotals, stats.todayEpochDay, windowDays)
+    }
+    val rangeLabel = if (windowDays == 7) "本周" else "近 $windowDays 天"
     SoftCard(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                "本周阅读",
+                if (windowDays == 7) "本周阅读" else "近 30 天阅读",
                 fontSize = 13.sp,
                 lineHeight = 18.sp,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
             AppSegmentedControl(
@@ -154,12 +180,15 @@ private fun ReadingTimeCard(stats: ReadingStats) {
         }
         Spacer(Modifier.height(2.dp))
         Text(
-            formatReadingDuration(stats.weekSeconds),
+            formatReadingDuration(heroSeconds),
             fontSize = 31.sp,
             lineHeight = 38.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = (-0.3).sp,
-            color = MaterialTheme.colorScheme.onSurface
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth()
         )
         Spacer(Modifier.height(10.dp))
         if (stats.totalSeconds == 0L) {
@@ -175,9 +204,20 @@ private fun ReadingTimeCard(stats: ReadingStats) {
             }
         } else {
             val series = remember(stats.dailyTotals, stats.todayEpochDay, windowDays) {
-                dailySeries(stats.dailyTotals, stats.todayEpochDay, windowDays)
+                if (windowDays == 7) {
+                    weekSeries(stats.dailyTotals, stats.todayEpochDay)
+                } else {
+                    dailySeries(stats.dailyTotals, stats.todayEpochDay, windowDays)
+                }
             }
-            DailyBarsChart(series, Modifier.fillMaxWidth().height(110.dp))
+            val chartDescription =
+                "${rangeLabel}阅读时长柱状图，总计 ${formatReadingDuration(heroSeconds)}"
+            DailyBarsChart(
+                series = series,
+                todayIndex = todayIndex,
+                description = chartDescription,
+                modifier = Modifier.fillMaxWidth().height(110.dp)
+            )
             Spacer(Modifier.height(8.dp))
             ChartDayLabels(stats.todayEpochDay, windowDays)
         }
@@ -218,14 +258,17 @@ private fun HeroStat(label: String, value: String, modifier: Modifier = Modifier
             fontWeight = FontWeight.Bold,
             letterSpacing = (-0.2).sp,
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
         Spacer(Modifier.height(2.dp))
         Text(
             label,
             fontSize = 11.sp,
             lineHeight = 15.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -240,22 +283,34 @@ private fun HeroStatDivider() {
     )
 }
 
-/** 柱状图横轴标签：7 天标周几；30 天稀疏标日期（避开两端裁切），今天高亮。 */
+/** 柱状图横轴标签：7 天固定周一至周日；30 天稀疏标日期，今天有日期并高亮。 */
 @Composable
 private fun ChartDayLabels(todayEpochDay: Long, windowDays: Int) {
+    val today = LocalDate.ofEpochDay(todayEpochDay)
+    val todayIndex = if (windowDays == 7) today.dayOfWeek.value - 1 else windowDays - 1
+    val firstDayEpochDay = todayEpochDay - windowDays + 1
     val weekLabels = listOf("一", "二", "三", "四", "五", "六", "日")
+    val sparseIndices = remember(windowDays) {
+        if (windowDays == 7) emptySet() else setOf(0, 7, 14, 21, windowDays - 1)
+    }
     Row(Modifier.fillMaxWidth()) {
         repeat(windowDays) { index ->
-            val day = todayEpochDay - windowDays + 1 + index
-            val text = if (windowDays == 7) {
-                weekLabels[LocalDate.ofEpochDay(day).dayOfWeek.value - 1]
-            } else if (index % 7 == 3) {
-                val date = LocalDate.ofEpochDay(day)
-                "${date.monthValue}/${date.dayOfMonth}"
-            } else {
-                ""
+            val isToday = index == todayIndex
+            val text = when {
+                windowDays == 7 -> weekLabels[index]
+                index in sparseIndices -> {
+                    val date = LocalDate.ofEpochDay(firstDayEpochDay + index)
+                    "${date.monthValue}/${date.dayOfMonth}"
+                }
+                else -> ""
             }
-            val isToday = index == windowDays - 1
+            // 首尾标签贴边对齐，避免稀疏日期在窄屏下溢出图表边界或与邻近标签重叠
+            val horizontalAlign = when {
+                windowDays == 7 -> Alignment.CenterHorizontally
+                index == 0 -> Alignment.Start
+                index == windowDays - 1 -> Alignment.End
+                else -> Alignment.CenterHorizontally
+            }
             Text(
                 text,
                 fontSize = 11.sp,
@@ -265,20 +320,28 @@ private fun ChartDayLabels(todayEpochDay: Long, windowDays: Int) {
                 else MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 softWrap = false,
+                maxLines = 1,
                 modifier = Modifier
                     .weight(1f)
-                    .wrapContentWidth(align = Alignment.CenterHorizontally, unbounded = true)
+                    .wrapContentWidth(align = horizontalAlign, unbounded = true)
             )
         }
     }
 }
 
-/** 迷你柱状图：每日一根圆头柱，主色；无记录的天画浅色小桩，横轴恒定。 */
+/** 迷你柱状图：有记录的天画主色浅化柱，今天用主色渐变高亮；无记录的天画描边色小桩。 */
 @Composable
-private fun DailyBarsChart(series: List<Long>, modifier: Modifier = Modifier) {
+private fun DailyBarsChart(
+    series: List<Long>,
+    todayIndex: Int,
+    description: String,
+    modifier: Modifier = Modifier
+) {
     val activeColor = MaterialTheme.colorScheme.primary
-    val emptyColor = MaterialTheme.colorScheme.surfaceContainerHigh
-    Canvas(modifier = modifier) {
+    val dimmedColor = activeColor.copy(alpha = 0.38f)
+    // 空日小桩用 outline（各主题亮/暗卡片上非文字对比均 ≥3:1）
+    val emptyColor = MaterialTheme.colorScheme.outline
+    Canvas(modifier = modifier.semantics { this.contentDescription = description }) {
         val maxSeconds = series.max().coerceAtLeast(1L)
         val slot = size.width / series.size
         val gap = 2.dp.toPx()
@@ -293,49 +356,93 @@ private fun DailyBarsChart(series: List<Long>, modifier: Modifier = Modifier) {
                 stub
             }
             val left = index * slot + (slot - barWidth) / 2f
-            drawRoundRect(
-                color = if (seconds > 0L) activeColor else emptyColor,
-                topLeft = Offset(left, size.height - barHeight),
-                size = Size(barWidth, barHeight),
-                cornerRadius = corner
-            )
+            val top = size.height - barHeight
+            if (index == todayIndex) {
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(activeColor.copy(alpha = 0.72f), activeColor),
+                        startY = top,
+                        endY = size.height
+                    ),
+                    topLeft = Offset(left, top),
+                    size = Size(barWidth, barHeight),
+                    cornerRadius = corner
+                )
+            } else {
+                drawRoundRect(
+                    color = if (seconds > 0L) dimmedColor else emptyColor,
+                    topLeft = Offset(left, top),
+                    size = Size(barWidth, barHeight),
+                    cornerRadius = corner
+                )
+            }
         }
     }
 }
 
-/** 书库概览：藏书 / 在读 / 读到末章 / 章节总量，一行四列 + 轻彩色圆点。 */
+/** 书库概览：藏书 / 在读 / 读到末章 / 章节总量，常规一行四列，窄屏或大字号切为 2×2。 */
 @Composable
 private fun OverviewGridCard(stats: ReadingStats) {
-    SoftCard(contentPadding = PaddingValues(horizontal = 6.dp, vertical = 16.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            StatCell(
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val twoByTwo = maxWidth < 320.dp || fontScale > 1.3f
+        val cells = listOf(
+            OverviewStat(
                 value = formatStatCount(stats.bookCount),
                 label = "藏书",
-                dotColor = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.weight(1f)
-            )
-            StatCellDivider()
-            StatCell(
+                dotColor = MaterialTheme.colorScheme.primary
+            ),
+            OverviewStat(
                 value = formatStatCount(stats.readingCount),
                 label = "在读",
-                dotColor = FunctionalColors.Green,
-                modifier = Modifier.weight(1f)
-            )
-            StatCellDivider()
-            StatCell(
+                dotColor = FunctionalColors.Green
+            ),
+            OverviewStat(
                 value = formatStatCount(stats.reachedEndCount),
                 label = "读到末章",
-                dotColor = FunctionalColors.Orange,
-                modifier = Modifier.weight(1f)
-            )
-            StatCellDivider()
-            StatCell(
+                dotColor = FunctionalColors.Orange
+            ),
+            OverviewStat(
                 value = formatStatCount(stats.totalChapters),
                 label = "章节总量",
-                dotColor = MaterialTheme.colorScheme.secondary,
+                dotColor = MaterialTheme.colorScheme.secondary
+            )
+        )
+        SoftCard(contentPadding = PaddingValues(horizontal = 6.dp, vertical = 16.dp)) {
+            if (twoByTwo) {
+                Column {
+                    OverviewGridRow(cells.subList(0, 2))
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                    )
+                    OverviewGridRow(cells.subList(2, 4))
+                }
+            } else {
+                OverviewGridRow(cells)
+            }
+        }
+    }
+}
+
+private data class OverviewStat(
+    val value: String,
+    val label: String,
+    val dotColor: Color
+)
+
+@Composable
+private fun OverviewGridRow(cells: List<OverviewStat>) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        cells.forEachIndexed { index, cell ->
+            if (index > 0) StatCellDivider()
+            StatCell(
+                value = cell.value,
+                label = cell.label,
+                dotColor = cell.dotColor,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -360,7 +467,8 @@ private fun StatCell(
             fontWeight = FontWeight.Bold,
             letterSpacing = (-0.4).sp,
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
         Spacer(Modifier.height(2.dp))
         Row(
@@ -378,7 +486,8 @@ private fun StatCell(
                 fontSize = 11.5.sp,
                 lineHeight = 15.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

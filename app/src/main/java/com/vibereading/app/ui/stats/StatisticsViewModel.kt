@@ -56,16 +56,22 @@ class StatisticsViewModel(
         }
     }
 
-    /** 重进 Tab / 返回前台立即刷新；仅可见时等待下一本地午夜，不依赖 Room 发射。 */
+    /**
+     * 重进 Tab / 返回前台立即刷新。仅前台可见时运行日期轮询：每轮最多等 60 秒
+     * （临近午夜则等到午夜），唤醒后比较本地日期；跨午夜、系统时区变化或手动改时间
+     * 都能在 1 分钟内传播到统计。
+     */
     fun onForeground() {
         today.value = now().toLocalDate()
         dateUpdateJob?.cancel()
         dateUpdateJob = viewModelScope.launch {
             while (isActive) {
                 val current = now()
-                val midnight = current.toLocalDate().plusDays(1).atStartOfDay(current.zone)
-                delay(Duration.between(current, midnight).toMillis().coerceAtLeast(1L))
-                today.value = now().toLocalDate()
+                val nextMidnight = current.toLocalDate().plusDays(1).atStartOfDay(current.zone)
+                val millisToMidnight = Duration.between(current, nextMidnight).toMillis().coerceAtLeast(1L)
+                delay(minOf(DATE_POLL_INTERVAL_MS, millisToMidnight))
+                val date = now().toLocalDate()
+                if (date != today.value) today.value = date
             }
         }
     }
@@ -73,6 +79,10 @@ class StatisticsViewModel(
     fun onBackground() {
         dateUpdateJob?.cancel()
         dateUpdateJob = null
+    }
+
+    private companion object {
+        const val DATE_POLL_INTERVAL_MS = 60_000L
     }
 
     class Factory(

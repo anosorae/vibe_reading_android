@@ -7,7 +7,9 @@ import com.vibereading.app.data.repository.ReadingTimeRepository
 import com.vibereading.app.newInMemoryDb
 import com.vibereading.app.seedBookAndChapters
 import com.vibereading.app.teardownRoomAndMain
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -120,5 +122,32 @@ class StatisticsViewModelTest {
         assertEquals(3600L, refreshed.totalSeconds)
         assertEquals(listOf(0L, 0L, 0L, 0L, 0L, 3600L, 0L),
             dailySeries(refreshed.dailyTotals, refreshed.todayEpochDay, 7))
+    }
+
+    @Test
+    fun `前台期间时区变化最晚一分钟内刷新统计`() = runBlocking {
+        seedBookAndChapters(db)
+        val instant = Instant.parse("2026-09-20T15:00:00Z")
+        // 同一时刻：Pago Pago（UTC-11）为 9 月 20 日，Kiritimati（UTC+14）已是 9 月 21 日
+        var zone = ZoneId.of("Pacific/Pago_Pago")
+        val viewModel = StatisticsViewModel(
+            BookRepository(db.bookDao()),
+            ReadingTimeRepository(db.readingTimeDao()),
+            now = { ZonedDateTime.ofInstant(instant.plusMillis(scheduler.currentTime), zone) }
+        ).also { vm = it }
+        val initial = awaitLoaded(viewModel)
+        assertEquals(sunday, initial.todayEpochDay)
+
+        viewModel.onForeground()
+        scheduler.runCurrent()
+        assertEquals(sunday, viewModel.uiState.value.stats.todayEpochDay)
+
+        // 前台停留期间系统时区跨日变化，日期轮询最晚 60 秒后应传播到统计
+        zone = ZoneId.of("Pacific/Kiritimati")
+        scheduler.advanceTimeBy(60_000)
+        scheduler.runCurrent()
+
+        val refreshed = awaitStatsOn(viewModel, monday)
+        assertEquals(monday, refreshed.todayEpochDay)
     }
 }

@@ -48,8 +48,7 @@ internal object ShelfMetrics {
     val ListContentGap = 14.dp
     val ListDividerInset = ListCoverWidth + ListContentGap
 
-    /** 顶栏圆钮直径与两钮间距 */
-    val HeaderButtonSize = 40.dp
+    /** 顶栏两枚玻璃圆钮的间距（圆钮尺寸由 GlassCircleButton 默认 40dp 统一） */
     val HeaderButtonGap = 10.dp
 
     /** 排序行上方/下方留白 */

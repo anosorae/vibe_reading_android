@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -70,6 +71,9 @@ internal fun BookGridCard(
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
+                onClickLabel = "打开书籍",
+                onLongClickLabel = "更多操作",
+                role = Role.Button,
                 onClick = onClick,
                 onLongClick = { onLongClick(bounds) }
             )
@@ -157,6 +161,9 @@ internal fun BookRow(
                 .combinedClickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
+                    onClickLabel = "打开书籍",
+                    onLongClickLabel = "更多操作",
+                    role = Role.Button,
                     onClick = onClick,
                     onLongClick = { onLongClick(bounds) }
                 )
@@ -212,7 +219,6 @@ internal fun BookRow(
                     )
                 }
             }
-            Spacer(Modifier.width(2.dp))
             ListMoreButton(onClick = { onMoreClick(bounds) })
         }
         if (showDivider) {
@@ -231,7 +237,10 @@ internal fun BookRow(
  */
 @Composable
 private fun ShelfProgressBar(progress: Float, modifier: Modifier = Modifier) {
-    val track = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
+    // 轨道用完整 outline：主题契约保证 outline 对页面/卡片底色 ≥3:1
+    // （黛蓝浅色页面底 4.13:1 / 白卡 4.37:1，深色页面底 6.16:1 / 卡片 5.33:1），
+    // 旧版 0.28 alpha 只有约 1.4:1，未读轨道几乎看不见。
+    val track = MaterialTheme.colorScheme.outline
     val primary = MaterialTheme.colorScheme.primary
     val minFillPx = with(LocalDensity.current) { ShelfMetrics.ProgressMinFill.toPx() }
     Canvas(modifier = modifier.height(ShelfMetrics.ProgressTrackHeight)) {
@@ -252,14 +261,14 @@ private fun ShelfProgressBar(progress: Float, modifier: Modifier = Modifier) {
     }
 }
 
-/** 列表行尾的更多按钮：垂直居中、弱化色，不再飘在卡片右上角。 */
+/** 列表行尾的更多按钮：48dp 点击热区（图标仍 18dp）、垂直居中、弱化色。 */
 @Composable
 private fun ListMoreButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
-            .size(32.dp)
+            .size(48.dp)
             .clip(CircleShape)
-            .clickable(onClick = onClick),
+            .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Icon(

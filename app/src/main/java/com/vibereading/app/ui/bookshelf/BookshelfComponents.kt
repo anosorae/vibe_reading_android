@@ -33,10 +33,13 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SwapVert
@@ -51,20 +54,32 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.vibereading.app.domain.model.BookGroup
 import com.vibereading.app.domain.model.BookShelfItem
 import com.vibereading.app.domain.model.ShelfGroupFilter
@@ -78,6 +93,7 @@ import com.vibereading.app.ui.theme.LocalIsDarkTheme
  * 书架顶栏：大标题「书架」+ 两个玻璃圆钮（搜索、布局切换）。
  * 去掉旧版品牌副标题：标题下不挂任何小字说明。
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun BookshelfTopBar(
     stableInsets: WindowInsets,
@@ -88,6 +104,15 @@ internal fun BookshelfTopBar(
     onToggleSearch: () -> Unit,
     onToggleLayout: () -> Unit
 ) {
+    val focusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(searchExpanded) {
+        if (searchExpanded) {
+            focusRequester.requestFocus()
+            keyboardController?.show()
+        }
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -122,9 +147,28 @@ internal fun BookshelfTopBar(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 },
+                trailingIcon = if (searchText.isNotEmpty()) {
+                    {
+                        IconButton(
+                            onClick = { onSearchTextChange("") },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = "清除搜索",
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                } else {
+                    null
+                },
                 singleLine = true,
                 shape = RoundedCornerShape(20.dp),
                 textStyle = ShelfTypography.searchText,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = appCardColor(),
                     unfocusedContainerColor = appCardColor(),
@@ -133,7 +177,10 @@ internal fun BookshelfTopBar(
                     focusedIndicatorColor = Color.Transparent,
                     unfocusedIndicatorColor = Color.Transparent
                 ),
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp)
+                    .focusRequester(focusRequester)
             )
         }
     }
@@ -142,7 +189,6 @@ internal fun BookshelfTopBar(
 @Composable
 internal fun BoxScope.BookshelfContent(
     state: BookshelfUiState,
-    searchText: String,
     coverTransition: @Composable (Long) -> Modifier,
     bottomChromePadding: Dp,
     onOpenBook: (Long) -> Unit,
@@ -180,8 +226,8 @@ internal fun BoxScope.BookshelfContent(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        emptyFilterMessage(state, searchText),
-                        style = ShelfTypography.pillSecondary,
+                        emptyFilterMessage(state),
+                        style = ShelfTypography.emptyBody,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -211,14 +257,17 @@ internal fun BoxScope.BookshelfContent(
  * 空结果文案：搜索优先；否则区分「未分组 / 指定分组还没有书」，
  * 避免用户误以为书被删了。
  */
-private fun emptyFilterMessage(state: BookshelfUiState, searchText: String): String = when {
-    searchText.isNotBlank() -> "没有匹配「$searchText」的书籍"
-    state.groupFilter == ShelfGroupFilter.UNGROUPED -> "未分组还没有书籍"
-    state.groupFilter > 0 -> {
-        val groupName = state.groups.firstOrNull { it.id == state.groupFilter }?.name
-        if (groupName != null) "「$groupName」分组还没有书籍" else "该分组还没有书籍"
+private fun emptyFilterMessage(state: BookshelfUiState): String {
+    val query = state.searchQuery
+    return when {
+        query.isNotBlank() -> "没有匹配「$query」的书籍"
+        state.groupFilter == ShelfGroupFilter.UNGROUPED -> "未分组还没有书籍"
+        state.groupFilter > 0 -> {
+            val groupName = state.groups.firstOrNull { it.id == state.groupFilter }?.name
+            if (groupName != null) "「$groupName」分组还没有书籍" else "该分组还没有书籍"
+        }
+        else -> "没有可显示的书籍"
     }
-    else -> "没有可显示的书籍"
 }
 
 @Composable
@@ -234,16 +283,13 @@ private fun EmptyShelf() {
             Spacer(Modifier.height(16.dp))
             Text(
                 "书架空空如也",
-                fontSize = 18.sp,
-                lineHeight = 24.sp,
-                fontWeight = FontWeight.SemiBold,
+                style = ShelfTypography.emptyTitle,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Spacer(Modifier.height(6.dp))
             Text(
                 "点击右下角 + 上传 TXT / EPUB 书籍",
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
+                style = ShelfTypography.emptyBody,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -320,15 +366,20 @@ private fun BooksList(
 }
 
 @Composable
-internal fun BoxScope.ShelfMessageBanner(message: String?) {
+internal fun BoxScope.ShelfMessageBanner(message: ShelfMessage?) {
+    // 退出动画期间 message 已置空，保留最后一条非空消息让横幅滑出时仍有内容
+    val display = remember { mutableStateOf<ShelfMessage?>(null) }
+    LaunchedEffect(message) {
+        if (message != null) display.value = message
+    }
     AnimatedVisibility(
         visible = message != null,
         enter = fadeIn() + slideInVertically { -it },
         exit = fadeOut() + slideOutVertically { -it },
         modifier = Modifier.align(Alignment.TopCenter).padding(16.dp)
     ) {
-        if (message != null) {
-            val failed = message.contains("失败")
+        display.value?.let { shown ->
+            val failed = shown.isError
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = if (failed) MaterialTheme.colorScheme.errorContainer
@@ -336,7 +387,7 @@ internal fun BoxScope.ShelfMessageBanner(message: String?) {
                 tonalElevation = 4.dp
             ) {
                 Text(
-                    message,
+                    shown.text,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
                     color = if (failed) MaterialTheme.colorScheme.onErrorContainer
                     else MaterialTheme.colorScheme.onSecondaryContainer,
@@ -350,6 +401,9 @@ internal fun BoxScope.ShelfMessageBanner(message: String?) {
 /**
  * 排序/筛选行：两枚轻玻璃胶囊（排序、分组筛选）。
  * 「管理分组…」收在分组下拉末尾，保证没有分组时也有创建入口。
+ *
+ * 视觉上仍是 34dp 高胶囊，但外层点击热区有 48dp 高（满足最小触摸目标）；
+ * 胶囊背景用 drawBehind 在 48dp 热区里垂直居中绘制。
  */
 @Composable
 private fun SortBar(
@@ -370,7 +424,6 @@ private fun SortBar(
     var menuExpanded by remember { mutableStateOf(false) }
     val currentLabel = options.firstOrNull { it.first == sort }?.second ?: "最近阅读"
     val isDesc = sortOrder == SortOrder.DESC
-    val pillShape = RoundedCornerShape(17.dp)
     // 轻量浅灰胶囊：无描边、无投影，不与书封抢视觉重量
     val pillColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(
         alpha = if (LocalIsDarkTheme.current) 0.14f else 0.08f
@@ -384,27 +437,28 @@ private fun SortBar(
                 top = ShelfMetrics.SortRowTopPadding,
                 bottom = ShelfMetrics.SortRowBottomPadding
             ),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Surface(
-            shape = pillShape,
-            color = pillColor,
-            tonalElevation = 0.dp
-        ) {
+        PillContainer(pillColor = pillColor) {
             Row(
-                modifier = Modifier.height(34.dp).padding(start = 4.dp, end = 4.dp),
+                modifier = Modifier.height(48.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
+                        .height(48.dp)
+                        .width(40.dp)
                         .clip(CircleShape)
-                        .clickable { onToggleOrder(if (isDesc) SortOrder.ASC else SortOrder.DESC) },
+                        .clickable(
+                            onClickLabel = if (isDesc) "切换为升序" else "切换为降序",
+                            role = Role.Button
+                        ) { onToggleOrder(if (isDesc) SortOrder.ASC else SortOrder.DESC) },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         Icons.Filled.SwapVert,
-                        contentDescription = "切换排序方向",
+                        contentDescription = "按${currentLabel}${if (isDesc) "降序" else "升序"}",
                         modifier = Modifier.size(15.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -412,19 +466,25 @@ private fun SortBar(
                 Box {
                     Row(
                         modifier = Modifier
+                            .height(48.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .clickable { menuExpanded = true }
-                            .padding(end = 2.dp),
+                            .clickable(onClickLabel = "选择排序方式", role = Role.Button) {
+                                menuExpanded = true
+                            }
+                            .padding(start = 2.dp, end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             currentLabel,
                             style = ShelfTypography.pillLabel,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 84.dp)
                         )
                         Icon(
                             Icons.Filled.ArrowDropDown,
-                            contentDescription = "排序方式",
+                            contentDescription = null,
                             modifier = Modifier.size(17.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -432,7 +492,8 @@ private fun SortBar(
                     AppDropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                         options.forEach { (key, label) ->
                             DropdownMenuItem(
-                                text = { Text(label) },
+                                text = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                modifier = Modifier.semantics { selected = sort == key },
                                 onClick = { menuExpanded = false; onSort(key) }
                             )
                         }
@@ -440,15 +501,39 @@ private fun SortBar(
                 }
             }
         }
-        Spacer(Modifier.weight(1f))
         GroupFilterMenu(
             groups = groups,
             groupFilter = groupFilter,
             onSelect = onSelectGroupFilter,
             onManage = onManageGroups,
-            pillShape = pillShape,
             pillColor = pillColor
         )
+    }
+}
+
+/** 48dp 点击热区 + 居中 34dp 胶囊底；内部内容自行撑满 48dp 高度。 */
+@Composable
+private fun PillContainer(
+    pillColor: Color,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .height(48.dp)
+            .drawBehind {
+                val pillHeightPx = 34.dp.toPx()
+                val top = (size.height - pillHeightPx) / 2f
+                drawRoundRect(
+                    color = pillColor,
+                    topLeft = Offset(0f, top),
+                    size = Size(size.width, pillHeightPx),
+                    cornerRadius = CornerRadius(pillHeightPx / 2f, pillHeightPx / 2f)
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        content()
     }
 }
 
@@ -458,21 +543,17 @@ private fun GroupFilterMenu(
     groupFilter: Long,
     onSelect: (Long) -> Unit,
     onManage: () -> Unit,
-    pillShape: RoundedCornerShape,
     pillColor: Color
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val pillShape = RoundedCornerShape(17.dp)
     Box {
-        Surface(
-            shape = pillShape,
-            color = pillColor,
-            tonalElevation = 0.dp
-        ) {
+        PillContainer(pillColor = pillColor) {
             Row(
                 modifier = Modifier
-                    .height(34.dp)
+                    .height(48.dp)
                     .clip(pillShape)
-                    .clickable { expanded = true }
+                    .clickable(onClickLabel = "选择分组", role = Role.Button) { expanded = true }
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -487,7 +568,7 @@ private fun GroupFilterMenu(
                 Spacer(Modifier.width(3.dp))
                 Icon(
                     Icons.Filled.ArrowDropDown,
-                    contentDescription = "选择分组",
+                    contentDescription = null,
                     modifier = Modifier.size(17.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -496,15 +577,18 @@ private fun GroupFilterMenu(
         AppDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(
                 text = { Text("全部分组") },
+                modifier = Modifier.semantics { selected = groupFilter == ShelfGroupFilter.ALL },
                 onClick = { expanded = false; onSelect(ShelfGroupFilter.ALL) }
             )
             DropdownMenuItem(
                 text = { Text("未分组") },
+                modifier = Modifier.semantics { selected = groupFilter == ShelfGroupFilter.UNGROUPED },
                 onClick = { expanded = false; onSelect(ShelfGroupFilter.UNGROUPED) }
             )
             groups.forEach { group ->
                 DropdownMenuItem(
-                    text = { Text(group.name) },
+                    text = { Text(group.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    modifier = Modifier.semantics { selected = groupFilter == group.id },
                     onClick = { expanded = false; onSelect(group.id) }
                 )
             }

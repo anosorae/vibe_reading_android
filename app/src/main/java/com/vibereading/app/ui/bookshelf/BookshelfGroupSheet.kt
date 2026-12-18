@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -88,7 +89,7 @@ internal fun ShelfGroupManageSheet(
                 ) {
                     Text(
                         "还没有分组",
-                        fontSize = 14.sp,
+                        style = ShelfTypography.emptyBody,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -173,9 +174,7 @@ private fun ShelfGroupManageRow(
     ) {
         Text(
             group.name,
-            fontSize = 15.5.sp,
-            lineHeight = 20.sp,
-            fontWeight = FontWeight.Medium,
+            style = ShelfTypography.groupTitle,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -183,16 +182,15 @@ private fun ShelfGroupManageRow(
         )
         Text(
             "$bookCount 本",
-            fontSize = 13.sp,
-            lineHeight = 18.sp,
+            style = ShelfTypography.groupMeta,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 8.dp)
         )
         Box {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
-                    .clickable { menuExpanded = true },
+                    .size(48.dp)
+                    .clickable(role = Role.Button) { menuExpanded = true },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(

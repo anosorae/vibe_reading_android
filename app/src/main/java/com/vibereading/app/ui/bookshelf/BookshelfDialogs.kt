@@ -1,5 +1,6 @@
 package com.vibereading.app.ui.bookshelf
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -33,10 +34,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.vibereading.app.data.image.BookImageStore
 import com.vibereading.app.domain.model.BookGroup
 import com.vibereading.app.domain.model.BookShelfItem
@@ -73,10 +72,14 @@ internal fun BookActionsMenu(
     onDelete: () -> Unit
 ) {
     var page by remember(item.book.id) { mutableStateOf(BookMenuPage.ACTIONS) }
+    // 子菜单里按返回键先回主菜单，再按一次才关闭整个浮层
+    BackHandler(enabled = page != BookMenuPage.ACTIONS) {
+        page = BookMenuPage.ACTIONS
+    }
     // 内嵌封面备份是否存在：决定菜单显示「恢复原封面」还是「移除封面」（与 VM 用同一判据）。
-    // 磁盘 stat 放 IO，菜单打开时只查一次
-    val canRestoreCover by produceState(
-        initialValue = false,
+    // 磁盘 stat 放 IO，菜单打开时只查一次；查询完成前不渲染该行，避免文案从「移除」跳成「恢复」
+    val canRestoreCover by produceState<Boolean?>(
+        initialValue = null,
         key1 = item.book.id,
         key2 = item.book.coverPath
     ) {
@@ -89,7 +92,8 @@ internal fun BookActionsMenu(
         onDismissRequest = {
             page = BookMenuPage.ACTIONS
             onDismiss()
-        }
+        },
+        dismissOnBackPress = page == BookMenuPage.ACTIONS
     ) {
         when (page) {
             BookMenuPage.GROUP -> {
@@ -160,9 +164,7 @@ internal fun BookActionsMenu(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             item.book.title,
-                            fontSize = 14.5.sp,
-                            lineHeight = 19.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            style = ShelfTypography.menuTitle,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -170,8 +172,7 @@ internal fun BookActionsMenu(
                         Spacer(Modifier.height(1.dp))
                         Text(
                             "${item.book.totalChapters} 章 · 已译 ${item.translatedCount} 章",
-                            fontSize = 11.5.sp,
-                            lineHeight = 15.sp,
+                            style = ShelfTypography.menuMeta,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -209,10 +210,11 @@ internal fun BookActionsMenu(
                     icon = Icons.Outlined.Search,
                     onClick = onSearchCover
                 )
-                if (item.book.coverPath != null) {
+                val restoreCover = canRestoreCover
+                if (item.book.coverPath != null && restoreCover != null) {
                     AppContextMenuRow(
-                        title = if (canRestoreCover) "恢复原封面" else "移除封面",
-                        icon = if (canRestoreCover) Icons.Outlined.Restore else Icons.Outlined.HideImage,
+                        title = if (restoreCover) "恢复原封面" else "移除封面",
+                        icon = if (restoreCover) Icons.Outlined.Restore else Icons.Outlined.HideImage,
                         onClick = onRemoveCover
                     )
                 }

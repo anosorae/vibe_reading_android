@@ -1,9 +1,9 @@
 package com.vibereading.app.ui.bookshelf
 
-import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
@@ -17,24 +17,25 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import com.vibereading.app.domain.model.BookShelfItem
 import com.vibereading.app.log.AppLog
-import com.vibereading.app.ui.theme.LocalIsDarkTheme
 import com.vibereading.app.ui.theme.LocalStableSystemBarInsets
-import com.vibereading.app.ui.theme.applySystemBarAppearance
 
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@OptIn(
+    androidx.compose.material3.ExperimentalMaterial3Api::class,
+    ExperimentalComposeUiApi::class
+)
 @Composable
 fun BookshelfScreen(
     vm: BookshelfViewModel,
@@ -46,17 +47,38 @@ fun BookshelfScreen(
     val state by vm.uiState.collectAsState()
     val context = LocalContext.current
 
-    var menuBook by remember { mutableStateOf<BookShelfItem?>(null) }
+    // 菜单只存书籍 id + 锚点：书籍条目从最新 state 派生，避免删除/更新后仍渲染旧快照
+    var menuBookId by remember { mutableStateOf<Long?>(null) }
     var menuAnchor by remember { mutableStateOf<Rect?>(null) }
+    val menuBook = menuBookId?.let { id -> state.items.firstOrNull { it.book.id == id } }
     val closeBookMenu = {
-        menuBook = null
+        menuBookId = null
         menuAnchor = null
+    }
+    // 旋转/分屏改变窗口尺寸后旧锚点失效，直接关闭菜单
+    val configuration = LocalConfiguration.current
+    LaunchedEffect(configuration.screenWidthDp, configuration.screenHeightDp) {
+        closeBookMenu()
+    }
+    // 菜单指向的书已不在列表（例如在别处被删除）时自动收起
+    LaunchedEffect(menuBookId, menuBook) {
+        if (menuBookId != null && menuBook == null) closeBookMenu()
     }
     var confirmDeleteBook by remember { mutableStateOf<BookShelfItem?>(null) }
     var confirmSourceLang by remember { mutableStateOf<Pair<BookShelfItem, String>?>(null) }
     var groupManageVisible by remember { mutableStateOf(false) }
-    var searchExpanded by remember { mutableStateOf(false) }
-    var searchText by remember { mutableStateOf("") }
+    var searchExpanded by rememberSaveable { mutableStateOf(false) }
+    val expanded = searchExpanded || state.searchQuery.isNotBlank()
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    // 返回键先收起搜索并清空关键词，而不是退出书架/切 Tab
+    BackHandler(enabled = expanded) {
+        searchExpanded = false
+        vm.setSearchQuery("")
+        focusManager.clearFocus()
+        keyboardController?.hide()
+    }
 
     // 封面图片选择器：image/* 走 SAF（零权限）；pendingCoverBookId 记住长按的是哪本书，
     // 因为选择器返回时菜单已关闭、menuBook 已置空
@@ -70,12 +92,6 @@ fun BookshelfScreen(
     }
 
     val message = state.shelfMessage
-    LaunchedEffect(message) {
-        if (message != null) {
-            kotlinx.coroutines.delay(4000)
-            vm.clearMessage()
-        }
-    }
 
     // 外部应用「打开方式 / 分享」导入成功：自动进入阅读器打开新书。
     // ＋按钮上传不置位这个标记，行为与之前一致。
@@ -84,21 +100,6 @@ fun BookshelfScreen(
         val bookId = pendingOpenBookId ?: return@LaunchedEffect
         vm.consumePendingOpenBook()
         onOpenBook(bookId)
-    }
-
-    // 从阅读器返回时确保系统栏恢复（安全网：阅读器 onDispose 异步延迟时的兜底）。
-    // 部分 Android 15 设备上 controller.show() 会清掉 appearance 位，恢复后立刻补回图标明暗。
-    val restoreView = LocalView.current
-    val restoreActivity = context as? Activity
-    val isDarkTheme = LocalIsDarkTheme.current
-    LaunchedEffect(isDarkTheme) {
-        restoreActivity?.window?.let { window ->
-            val controller = WindowCompat.getInsetsController(window, restoreView)
-            controller.show(WindowInsetsCompat.Type.systemBars())
-            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
-            applySystemBarAppearance(window, restoreView, dark = isDarkTheme)
-            restoreView.post { applySystemBarAppearance(window, restoreView, dark = isDarkTheme) }
-        }
     }
 
     // 稳定系统栏 insets：沉浸式切换时不归零，防止从阅读器返回时布局跳动
@@ -111,18 +112,18 @@ fun BookshelfScreen(
         topBar = {
             BookshelfTopBar(
                 stableInsets = stableInsets,
-                searchExpanded = searchExpanded,
-                searchText = searchText,
+                searchExpanded = expanded,
+                searchText = state.searchQuery,
                 layout = state.layout,
-                onSearchTextChange = {
-                    searchText = it
-                    vm.setSearchQuery(it)
-                },
+                onSearchTextChange = vm::setSearchQuery,
                 onToggleSearch = {
-                    searchExpanded = !searchExpanded
-                    if (!searchExpanded) {
-                        searchText = ""
+                    if (expanded) {
+                        searchExpanded = false
                         vm.setSearchQuery("")
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                    } else {
+                        searchExpanded = true
                     }
                 },
                 onToggleLayout = {
@@ -135,16 +136,15 @@ fun BookshelfScreen(
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
             BookshelfContent(
                 state = state,
-                searchText = searchText,
                 coverTransition = coverTransition,
                 bottomChromePadding = bottomChromePadding,
                 onOpenBook = onOpenBook,
                 onLongClickBook = { item, anchor ->
-                    menuBook = item
+                    menuBookId = item.book.id
                     menuAnchor = anchor
                 },
                 onMoreClickBook = { item, anchor ->
-                    menuBook = item
+                    menuBookId = item.book.id
                     menuAnchor = anchor
                 },
                 onSort = vm::switchSort,
@@ -161,71 +161,70 @@ fun BookshelfScreen(
         state.items.mapNotNull { it.book.groupId }.groupingBy { it }.eachCount()
     }
 
-    menuBook?.let { item ->
-        val anchor = menuAnchor
-        if (anchor != null) {
-            BookActionsMenu(
-                item = item,
-                groups = state.groups,
-                bookCounts = groupBookCounts,
-                anchorRect = anchor,
-                onDismiss = closeBookMenu,
-                onOpenBook = {
-                    closeBookMenu()
-                    onOpenBook(item.book.id)
-                },
-                onSelectGroup = { groupId ->
-                    vm.assignGroup(item.book.id, groupId)
-                    closeBookMenu()
-                },
-                onSelectLanguage = { lang ->
-                    closeBookMenu()
-                    if (lang != item.book.sourceLanguage) confirmSourceLang = item to lang
-                },
-                onSelectCover = {
-                    pendingCoverBookId = item.book.id
-                    closeBookMenu()
-                    coverLauncher.launch(arrayOf("image/*"))
-                },
-                onSearchCover = {
-                    closeBookMenu()
-                    runCatching {
-                        context.startActivity(
-                            Intent(
-                                Intent.ACTION_VIEW,
-                                Uri.parse("https://www.baidu.com/s?wd=${Uri.encode(item.book.title)}")
-                            )
+    val item = menuBook
+    val anchor = menuAnchor
+    if (item != null && anchor != null) {
+        BookActionsMenu(
+            item = item,
+            groups = state.groups,
+            bookCounts = groupBookCounts,
+            anchorRect = anchor,
+            onDismiss = closeBookMenu,
+            onOpenBook = {
+                closeBookMenu()
+                onOpenBook(item.book.id)
+            },
+            onSelectGroup = { groupId ->
+                vm.assignGroup(item.book.id, groupId)
+                closeBookMenu()
+            },
+            onSelectLanguage = { lang ->
+                closeBookMenu()
+                if (lang != item.book.sourceLanguage) confirmSourceLang = item to lang
+            },
+            onSelectCover = {
+                pendingCoverBookId = item.book.id
+                closeBookMenu()
+                coverLauncher.launch(arrayOf("image/*"))
+            },
+            onSearchCover = {
+                closeBookMenu()
+                runCatching {
+                    context.startActivity(
+                        Intent(
+                            Intent.ACTION_VIEW,
+                            Uri.parse("https://www.baidu.com/s?wd=${Uri.encode(item.book.title)}")
                         )
-                    }.onFailure { e ->
-                        AppLog.put("搜索封面：打开浏览器失败 book=${item.book.id}", e)
-                        Toast.makeText(context, "未找到可用的浏览器", Toast.LENGTH_SHORT).show()
-                    }
-                },
-                onRemoveCover = {
-                    closeBookMenu()
-                    vm.removeCover(item.book.id)
-                },
-                onDelete = {
-                    closeBookMenu()
-                    confirmDeleteBook = item
+                    )
+                }.onFailure { e ->
+                    AppLog.put("搜索封面：打开浏览器失败 book=${item.book.id}", e)
+                    Toast.makeText(context, "未找到可用的浏览器", Toast.LENGTH_SHORT).show()
                 }
-            )
-        }
+            },
+            onRemoveCover = {
+                closeBookMenu()
+                vm.removeCover(item.book.id)
+            },
+            onDelete = {
+                closeBookMenu()
+                confirmDeleteBook = item
+            }
+        )
     }
 
     DeleteBookDialog(
         item = confirmDeleteBook,
         onDismiss = { confirmDeleteBook = null },
-        onConfirm = { item ->
-            vm.deleteBook(item.book.id)
+        onConfirm = { bookItem ->
+            vm.deleteBook(bookItem.book.id)
             confirmDeleteBook = null
         }
     )
     ConfirmSourceLanguageDialog(
         selection = confirmSourceLang,
         onDismiss = { confirmSourceLang = null },
-        onConfirm = { item, targetLang ->
-            vm.correctSourceLanguage(item.book.id, targetLang)
+        onConfirm = { bookItem, targetLang ->
+            vm.correctSourceLanguage(bookItem.book.id, targetLang)
             confirmSourceLang = null
         }
     )

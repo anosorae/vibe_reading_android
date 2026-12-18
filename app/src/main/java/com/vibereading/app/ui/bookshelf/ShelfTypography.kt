@@ -12,14 +12,6 @@ import androidx.compose.ui.unit.sp
  * 共享刻度（页面大标题、设置行）仍走 `AppPageTitle` / `AppTypography`，不在此重复。
  */
 internal object ShelfTypography {
-    /** 一级页大标题（书架） */
-    val pageTitle = TextStyle(
-        fontSize = 34.sp,
-        lineHeight = 41.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = (-0.2).sp
-    )
-
     /** 筛选/分组玻璃胶囊标签 */
     val pillLabel = TextStyle(
         fontSize = 13.sp,
@@ -74,6 +66,48 @@ internal object ShelfTypography {
         fontSize = 12.sp,
         lineHeight = 16.sp,
         fontWeight = FontWeight.SemiBold
+    )
+
+    /** 书籍操作菜单书本头：书名 */
+    val menuTitle = TextStyle(
+        fontSize = 14.5.sp,
+        lineHeight = 19.sp,
+        fontWeight = FontWeight.SemiBold
+    )
+
+    /** 书籍操作菜单书本头：章节与译文计数 */
+    val menuMeta = TextStyle(
+        fontSize = 11.5.sp,
+        lineHeight = 15.sp,
+        fontWeight = FontWeight.Normal
+    )
+
+    /** 空态标题（书架空态等） */
+    val emptyTitle = TextStyle(
+        fontSize = 18.sp,
+        lineHeight = 24.sp,
+        fontWeight = FontWeight.SemiBold
+    )
+
+    /** 空态说明与无结果提示 */
+    val emptyBody = TextStyle(
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        fontWeight = FontWeight.Normal
+    )
+
+    /** 分组管理行：分组名 */
+    val groupTitle = TextStyle(
+        fontSize = 15.5.sp,
+        lineHeight = 20.sp,
+        fontWeight = FontWeight.Medium
+    )
+
+    /** 分组管理行：书籍数 */
+    val groupMeta = TextStyle(
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        fontWeight = FontWeight.Normal
     )
 
     /** 底栏图标下的标签 */

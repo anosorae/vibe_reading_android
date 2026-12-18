@@ -28,11 +28,25 @@ interface LlmProfileDao {
     @Query("SELECT * FROM llm_profiles WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): LlmProfileEntity?
 
+    @Query("SELECT * FROM llm_profiles ORDER BY id ASC LIMIT 1")
+    suspend fun getFirst(): LlmProfileEntity?
+
     /** 事务切换活跃配置：取消旧活跃，设置新活跃。 */
     @Transaction
     suspend fun setActive(profileId: Long) {
         clearActive()
         activateById(profileId)
+    }
+
+    /** 事务删除配置：若删除的是当前活跃配置，则自动把剩余第一个（按 id 升序）设为活跃；删空后无活跃。 */
+    @Transaction
+    suspend fun deleteProfileAndEnsureActive(id: Long) {
+        val wasActive = getById(id)?.isActive == true
+        deleteById(id)
+        if (wasActive) {
+            clearActive()
+            getFirst()?.let { activateById(it.id) }
+        }
     }
 
     @Query("UPDATE llm_profiles SET isActive = 0 WHERE isActive = 1")

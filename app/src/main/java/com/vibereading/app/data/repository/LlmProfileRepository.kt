@@ -26,6 +26,9 @@ class LlmProfileRepository(
         entity?.toDomain()?.toLlmSettings() ?: LlmSettings()
     }
 
+    /** 按 id 读取单个配置档案（含当前持久化字段） */
+    suspend fun getProfile(id: Long): LlmProfile? = dao.getById(id)?.toDomain()
+
     suspend fun addProfile(profile: LlmProfile): Long {
         return dao.insert(profile.toEntity(isActive = false))
     }
@@ -41,8 +44,9 @@ class LlmProfileRepository(
         dao.update(profile.toEntity(isActive = isActive))
     }
 
+    /** 删除配置；若删除的是活跃配置，自动切换剩余第一个（按 id 升序）为活跃。 */
     suspend fun deleteProfile(id: Long) {
-        dao.deleteById(id)
+        dao.deleteProfileAndEnsureActive(id)
     }
 
     /** 切换活跃配置（事务） */

@@ -78,6 +78,46 @@ fun test() {
         self.assertEqual([], checker.inspect_code('runCatching { probe() }.getOrNull()'))
         self.assertEqual(1, len(checker.inspect_code('runCatching { load() }\nother.getOrNull()')))
 
+    def test_complex_run_catching_get_or_null_requires_logging(self):
+        code = (
+            "fun load(): String? = runCatching {\n"
+            "    runBlocking {\n"
+            "        repository.read()\n"
+            "    }\n"
+            "}.getOrNull()\n"
+        )
+        findings = checker.inspect_code(code)
+        self.assertEqual([1], [finding.line for finding in findings])
+        self.assertIn("getOrNull", findings[0].kind)
+
+    def test_complex_get_or_null_allows_suppression_nearby_log_or_on_failure(self):
+        suppressed = (
+            "fun load(): String? = runCatching {\n"
+            "    // log-check: ignore 启动阶段允许静默回退到系统主题\n"
+            "    runBlocking { repository.read() }\n"
+            "}.getOrNull()\n"
+        )
+        logged_after = (
+            "fun load(): String? {\n"
+            "    val value = runCatching { runBlocking { repository.read() } }.getOrNull()\n"
+            "    if (value == null) AppLog.put(\"读取失败\")\n"
+            "    return value\n"
+            "}\n"
+        )
+        handled_chain = (
+            "fun load(): String? = runCatching { runBlocking { repository.read() } }\n"
+            "    .onFailure { AppLog.put(\"读取失败\", it) }\n"
+            "    .getOrNull()\n"
+        )
+        self.assertEqual([], checker.inspect_code(suppressed))
+        self.assertEqual([], checker.inspect_code(logged_after))
+        self.assertEqual([], checker.inspect_code(handled_chain))
+
+    def test_multi_statement_run_catching_get_or_null_is_reported(self):
+        findings = checker.inspect_code("fun load() = runCatching { prepare(); read() }.getOrNull()\n")
+        self.assertEqual(1, len(findings))
+        self.assertIn("getOrNull", findings[0].kind)
+
     def test_documented_suppression_is_narrow_and_requires_a_reason(self):
         code = '''try { decode() } catch (e: Exception) {
     // log-check: ignore UTF-8 不匹配时按契约尝试 GB18030，并非导入错误

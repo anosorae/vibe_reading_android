@@ -3,8 +3,9 @@
 检查 catch / runCatching 错误路径的日志约定（AGENTS.md）。
 
 启发式检查，不替代代码审查：catch 与 onFailure 应落日志或重新抛出；
-直接 getOrNull 的可空探测保留为合法用法。特殊的正常回退或日志设施自身失败，
-可在对应块内写 `// log-check: ignore 原因`，必须说明理由且只豁免该块。
+单表达式 `runCatching { probe() }.getOrNull()` 的可空探测保留为合法用法，但含嵌套块/多语句
+的复杂 runCatching 直接 `.getOrNull()` 且没有 onFailure/附近 AppLog/ignore 时仍视为吞异常。
+特殊的正常回退或日志设施自身失败，可在对应块内写 `// log-check: ignore 原因`，必须说明理由且只豁免该块。
 
 用法：python tools/check_log_convention.py [--dir app/src/main/java]
 有疑似点返回 1，干净返回 0。
@@ -200,6 +201,24 @@ def _handled(src: str, start: int, end: int) -> bool:
     return LOG_CALL.search(visible) is not None or re.search(r'\bthrow\b', visible) is not None
 
 
+def _complex_block(src: str, body: tuple[int, int]) -> bool:
+    """runCatching 的 lambda 是否含嵌套块或多语句（而非单表达式探测）。"""
+    inner = src[body[0] + 1:body[1]]
+    return "{" in inner or "}" in inner or ";" in inner
+
+
+def _nearby_log(src: str, start: int, end: int, lines_after: int = 3) -> bool:
+    """同一链式语句结束后的几行内是否出现日志调用。"""
+    limit = end
+    for _ in range(lines_after):
+        newline = src.find("\n", limit)
+        if newline < 0:
+            limit = len(src)
+            break
+        limit = newline + 1
+    return LOG_CALL.search(src[start:limit]) is not None
+
+
 def inspect_code(code: str) -> list[Finding]:
     src, comments = _mask_non_code(code)
     findings = []
@@ -226,6 +245,9 @@ def inspect_code(code: str) -> list[Finding]:
             if any(failure_body is not None and handled(failure_body) for failure_body in failures):
                 continue
         elif any(name == 'getOrNull' for name, _ in chain):
+            # 单表达式可空探测保留为合法用法；复杂块直接吞成 null 且无日志时报告
+            if _complex_block(src, body) and not _nearby_log(src, match.start(), body[1]):
+                report(match.start(), "runCatching 复杂块直接 getOrNull（无日志/无 onFailure 处理）", body)
             continue
         report(match.start(), "runCatching 疑似吞异常（无日志/无 onFailure 处理）", body)
     return sorted(findings, key=lambda finding: finding.line)

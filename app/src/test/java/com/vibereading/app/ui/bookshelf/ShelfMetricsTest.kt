@@ -123,4 +123,12 @@ class ShelfMetricsTest {
         assertEquals("已读完 · 共 20 章", listProgressLabel(1f, 20))
     }
 
+    @Test
+    fun `排序行滚动收紧进度按滚动距离线性映射并夹在 0 到 1`() {
+        assertEquals(0f, sortRowCollapseFraction(0f, 84f), 0f)
+        assertEquals(0.5f, sortRowCollapseFraction(42f, 84f), 0.001f)
+        assertEquals(1f, sortRowCollapseFraction(100f, 84f), 0f)
+        assertEquals(0f, sortRowCollapseFraction(42f, 0f), 0f)
+    }
+
 }

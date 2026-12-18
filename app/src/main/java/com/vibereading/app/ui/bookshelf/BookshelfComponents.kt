@@ -27,10 +27,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -71,6 +75,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
@@ -199,6 +205,23 @@ internal fun BoxScope.BookshelfContent(
     onSelectGroupFilter: (Long) -> Unit,
     onManageGroups: () -> Unit
 ) {
+    // 网格与列表各自保留滚动状态，同时把「首个可见项偏移」映射为排序行收紧进度；
+    // 两个视图共用同一套收紧逻辑，切换布局时状态不会丢。
+    val gridState = rememberLazyGridState()
+    val listState = rememberLazyListState()
+    val collapseDistancePx = with(LocalDensity.current) {
+        ShelfMetrics.SortRowCollapseDistance.toPx()
+    }
+    val collapseFraction: () -> Float = {
+        val offsetPx = if (state.layout == "grid") {
+            if (gridState.firstVisibleItemIndex > 0) collapseDistancePx
+            else gridState.firstVisibleItemScrollOffset.toFloat()
+        } else {
+            if (listState.firstVisibleItemIndex > 0) collapseDistancePx
+            else listState.firstVisibleItemScrollOffset.toFloat()
+        }
+        sortRowCollapseFraction(offsetPx, collapseDistancePx)
+    }
     when {
         // 首帧数据未到：骨架屏顶住版面，避免先闪一下空态
         state.isInitialLoading -> ShelfSkeleton()
@@ -215,6 +238,7 @@ internal fun BoxScope.BookshelfContent(
                 sortOrder = state.sortOrder,
                 groups = state.groups,
                 groupFilter = state.groupFilter,
+                collapseFraction = collapseFraction,
                 onSort = onSort,
                 onToggleOrder = onToggleOrder,
                 onSelectGroupFilter = onSelectGroupFilter,
@@ -233,6 +257,7 @@ internal fun BoxScope.BookshelfContent(
                 }
 
                 state.layout == "grid" -> BooksGrid(
+                    state = gridState,
                     items = state.filteredItems,
                     coverTransition = coverTransition,
                     bottomChromePadding = bottomChromePadding,
@@ -241,6 +266,7 @@ internal fun BoxScope.BookshelfContent(
                 )
 
                 else -> BooksList(
+                    state = listState,
                     items = state.filteredItems,
                     coverTransition = coverTransition,
                     bottomChromePadding = bottomChromePadding,
@@ -298,6 +324,7 @@ private fun EmptyShelf() {
 
 @Composable
 private fun BooksGrid(
+    state: LazyGridState,
     items: List<BookShelfItem>,
     coverTransition: @Composable (Long) -> Modifier,
     bottomChromePadding: Dp,
@@ -309,13 +336,14 @@ private fun BooksGrid(
         val cardWidth = shelfCardWidth(maxWidth, columns)
         val coverHeight = cardWidth / ShelfMetrics.CoverAspect
         LazyVerticalGrid(
+            state = state,
             columns = GridCells.Fixed(columns),
             modifier = Modifier.fillMaxSize(),
             // 底部余量给玻璃底栏：最后一排书卡能完整滚出栏体
             contentPadding = PaddingValues(
                 start = ShelfMetrics.PagePadding,
                 end = ShelfMetrics.PagePadding,
-                top = 2.dp,
+                top = 0.dp,
                 bottom = bottomChromePadding + 12.dp
             ),
             horizontalArrangement = Arrangement.spacedBy(ShelfMetrics.GridSpacing),
@@ -336,6 +364,7 @@ private fun BooksGrid(
 
 @Composable
 private fun BooksList(
+    state: LazyListState,
     items: List<BookShelfItem>,
     coverTransition: @Composable (Long) -> Modifier,
     bottomChromePadding: Dp,
@@ -344,6 +373,7 @@ private fun BooksList(
     onMoreClickBook: (BookShelfItem, Rect) -> Unit
 ) {
     LazyColumn(
+        state = state,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = ShelfMetrics.PagePadding,
@@ -402,7 +432,8 @@ internal fun BoxScope.ShelfMessageBanner(message: ShelfMessage?) {
  * 「管理分组…」收在分组下拉末尾，保证没有分组时也有创建入口。
  *
  * 视觉上仍是 34dp 高胶囊，但外层点击热区有 48dp 高（满足最小触摸目标）；
- * 胶囊背景用 drawBehind 在 48dp 热区里垂直居中绘制。
+ * 胶囊背景用 drawBehind 在 48dp 热区里居中绘制，顶部对齐统计页首张卡片；
+ * 列表向下滚动时整行从 61dp 收紧到 48dp，顶部留白收掉同时胶囊视觉上提（触控热区不缩）。
  */
 @Composable
 private fun SortBar(
@@ -410,6 +441,7 @@ private fun SortBar(
     sortOrder: String,
     groups: List<BookGroup>,
     groupFilter: Long,
+    collapseFraction: () -> Float,
     onSort: (String) -> Unit,
     onToggleOrder: (String) -> Unit,
     onSelectGroupFilter: (Long) -> Unit,
@@ -423,6 +455,10 @@ private fun SortBar(
     var menuExpanded by remember { mutableStateOf(false) }
     val currentLabel = options.firstOrNull { it.first == sort }?.second ?: "最近阅读"
     val isDesc = sortOrder == SortOrder.DESC
+    val collapse = collapseFraction()
+    val topPadding = ShelfMetrics.SortRowTopPadding * (1f - collapse)
+    val bottomPadding = ShelfMetrics.SortRowBottomPadding * (1f - collapse)
+    val pillLift = ShelfMetrics.SortPillMaxLift * collapse
     // 轻量浅灰胶囊：无描边、无投影，不与书封抢视觉重量
     val pillColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(
         alpha = if (LocalIsDarkTheme.current) 0.14f else 0.08f
@@ -433,20 +469,20 @@ private fun SortBar(
             .padding(
                 start = ShelfMetrics.HeaderPadding,
                 end = ShelfMetrics.HeaderPadding,
-                top = ShelfMetrics.SortRowTopPadding,
-                bottom = ShelfMetrics.SortRowBottomPadding
+                top = topPadding,
+                bottom = bottomPadding
             ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        PillContainer(pillColor = pillColor) {
+        PillContainer(pillColor = pillColor, pillLift = pillLift) {
             Row(
-                modifier = Modifier.height(48.dp),
+                modifier = Modifier.height(ShelfMetrics.SortRowTouchHeight),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .height(48.dp)
+                        .height(ShelfMetrics.SortRowTouchHeight)
                         .width(40.dp)
                         .clip(CircleShape)
                         .clickable(
@@ -458,14 +494,14 @@ private fun SortBar(
                     Icon(
                         Icons.Filled.SwapVert,
                         contentDescription = "按${currentLabel}${if (isDesc) "降序" else "升序"}",
-                        modifier = Modifier.size(15.dp),
+                        modifier = Modifier.size(15.dp).pillLift(pillLift),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Box {
                     Row(
                         modifier = Modifier
-                            .height(48.dp)
+                            .height(ShelfMetrics.SortRowTouchHeight)
                             .clip(RoundedCornerShape(12.dp))
                             .clickable(onClickLabel = "选择排序方式", role = Role.Button) {
                                 menuExpanded = true
@@ -473,20 +509,25 @@ private fun SortBar(
                             .padding(start = 2.dp, end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            currentLabel,
-                            style = ShelfTypography.pillLabel,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 84.dp)
-                        )
-                        Icon(
-                            Icons.Filled.ArrowDropDown,
-                            contentDescription = null,
-                            modifier = Modifier.size(17.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Row(
+                            modifier = Modifier.pillLift(pillLift),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                currentLabel,
+                                style = ShelfTypography.pillLabel,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 84.dp)
+                            )
+                            Icon(
+                                Icons.Filled.ArrowDropDown,
+                                contentDescription = null,
+                                modifier = Modifier.size(17.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                     AppDropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                         options.forEach { (key, label) ->
@@ -505,24 +546,32 @@ private fun SortBar(
             groupFilter = groupFilter,
             onSelect = onSelectGroupFilter,
             onManage = onManageGroups,
-            pillColor = pillColor
+            pillColor = pillColor,
+            pillLift = pillLift
         )
     }
 }
 
-/** 48dp 点击热区 + 居中 34dp 胶囊底；内部内容自行撑满 48dp 高度。 */
+/** 仅移动胶囊内视觉内容，不改变外层 48dp 点击热区（避免上提后与顶栏按钮热区重叠）。 */
+private fun Modifier.pillLift(lift: Dp): Modifier = graphicsLayer {
+    translationY = -lift.toPx()
+}
+
+/** 48dp 点击热区 + 34dp 胶囊底；胶囊底随 [pillLift] 上提，内部内容由调用方同步上移。 */
 @Composable
 private fun PillContainer(
     pillColor: Color,
     modifier: Modifier = Modifier,
+    pillLift: Dp = 0.dp,
     content: @Composable () -> Unit
 ) {
     Box(
         modifier = modifier
-            .height(48.dp)
+            .height(ShelfMetrics.SortRowTouchHeight)
             .drawBehind {
-                val pillHeightPx = 34.dp.toPx()
-                val top = (size.height - pillHeightPx) / 2f
+                val pillHeightPx = ShelfMetrics.SortPillHeight.toPx()
+                val centeredTop = (size.height - pillHeightPx) / 2f
+                val top = (centeredTop - pillLift.toPx()).coerceIn(0f, centeredTop)
                 drawRoundRect(
                     color = pillColor,
                     topLeft = Offset(0f, top),
@@ -542,35 +591,41 @@ private fun GroupFilterMenu(
     groupFilter: Long,
     onSelect: (Long) -> Unit,
     onManage: () -> Unit,
-    pillColor: Color
+    pillColor: Color,
+    pillLift: Dp
 ) {
     var expanded by remember { mutableStateOf(false) }
     val pillShape = RoundedCornerShape(17.dp)
     Box {
-        PillContainer(pillColor = pillColor) {
+        PillContainer(pillColor = pillColor, pillLift = pillLift) {
             Row(
                 modifier = Modifier
-                    .height(48.dp)
+                    .height(ShelfMetrics.SortRowTouchHeight)
                     .clip(pillShape)
                     .clickable(onClickLabel = "选择分组", role = Role.Button) { expanded = true }
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    groupFilterLabel(groups, groupFilter),
-                    style = ShelfTypography.pillSecondary,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 108.dp)
-                )
-                Spacer(Modifier.width(3.dp))
-                Icon(
-                    Icons.Filled.ArrowDropDown,
-                    contentDescription = null,
-                    modifier = Modifier.size(17.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(
+                    modifier = Modifier.pillLift(pillLift),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        groupFilterLabel(groups, groupFilter),
+                        style = ShelfTypography.pillSecondary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 108.dp)
+                    )
+                    Spacer(Modifier.width(3.dp))
+                    Icon(
+                        Icons.Filled.ArrowDropDown,
+                        contentDescription = null,
+                        modifier = Modifier.size(17.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
         AppDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {

@@ -39,7 +39,13 @@ internal fun ShelfSkeleton(modifier: Modifier = Modifier) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = ShelfMetrics.PagePadding),
+                // 与真实内容一致：顶栏下方先让出排序行展开态高度（顶部留白 + 48dp 热区 + 底部留白）
+                .padding(
+                    start = ShelfMetrics.PagePadding,
+                    end = ShelfMetrics.PagePadding,
+                    top = ShelfMetrics.SortRowTopPadding +
+                        ShelfMetrics.SortRowTouchHeight + ShelfMetrics.SortRowBottomPadding
+                ),
             verticalArrangement = Arrangement.spacedBy(ShelfMetrics.GridRowSpacing)
         ) {
             repeat(SKELETON_ROWS) {

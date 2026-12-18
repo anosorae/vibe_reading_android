@@ -43,9 +43,19 @@ internal object ShelfMetrics {
     /** 顶栏两枚玻璃圆钮的间距（圆钮尺寸由 GlassCircleButton 默认 40dp 统一） */
     val HeaderButtonGap = 10.dp
 
-    /** 排序行上方/下方留白 */
-    val SortRowTopPadding = 12.dp
-    val SortRowBottomPadding = 12.dp
+    /**
+     * 排序/分组筛选行：34dp 胶囊置于 48dp 触控热区中央。
+     * 展开态顶部留白 7dp + 胶囊居中余量 7dp，使胶囊视觉顶边（距顶栏 14dp）
+     * 正好与统计页首张卡片顶边对齐；向下滚动 28dp 内顶部留白与底部留白收掉、
+     * 胶囊同步上提 7dp，整行 61→48dp，触控热区保持 48dp 不缩。
+     */
+    val SortRowTopPadding = 7.dp
+    val SortRowBottomPadding = 6.dp
+    val SortPillHeight = 34.dp
+    val SortRowTouchHeight = 48.dp
+    /** 展开态胶囊居中余量：收紧时胶囊最多上提这段距离，同时仍留在 48dp 触控热区内 */
+    val SortPillMaxLift = 7.dp
+    val SortRowCollapseDistance = 28.dp
 
     /** 液态玻璃悬浮底栏：条高 52dp（紧凑 iOS 风格，单项触控仍 ≥48dp）、全胶囊圆角 26dp、距手势区 12dp、选中胶囊内缩 4dp */
     val NavBarHeight = 52.dp
@@ -127,4 +137,10 @@ internal fun listProgressLabel(progress: Float, totalChapters: Int): String {
         read > 0 -> "已读 $read/$totalChapters 章 · ${percentLabel(progress)}"
         else -> "共 $totalChapters 章"
     }
+}
+
+/** 排序行滚动收紧进度：0 = 展开（与统计首卡对齐），1 = 收紧到 48dp 触控行高。 */
+internal fun sortRowCollapseFraction(scrollOffsetPx: Float, distancePx: Float): Float {
+    if (distancePx <= 0f || scrollOffsetPx <= 0f) return 0f
+    return (scrollOffsetPx / distancePx).coerceIn(0f, 1f)
 }

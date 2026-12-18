@@ -44,7 +44,10 @@ data class LlmSettingsSheetUiState(
     val editApiBase: String,
     val editModel: String,
     val testResult: String?,
-    val testSuccess: Boolean?
+    val testSuccess: Boolean?,
+    val isSaving: Boolean = false,
+    val isTesting: Boolean = false,
+    val saveError: String? = null
 )
 
 interface LlmSettingsSheetActions {
@@ -75,6 +78,8 @@ fun LlmSettingsSheet(
 ) {
     var showApiKey by remember { mutableStateOf(false) }
     var paramsExpanded by remember { mutableStateOf(false) }
+    // 切换编辑对象/退出编辑时收起明文 Key，避免上一个配置的显隐状态带到下一个
+    LaunchedEffect(state.editingProfileId) { showApiKey = false }
     val chevronRotation by animateFloatAsState(
         targetValue = if (paramsExpanded) 90f else 0f,
         label = "paramsChevron"
@@ -148,7 +153,10 @@ fun LlmSettingsSheet(
                     onUpdateModel = actions::updateModel,
                     onToggleShowApiKey = { showApiKey = !showApiKey },
                     onSave = actions::save,
-                    onTest = actions::test
+                    onTest = actions::test,
+                    isSaving = state.isSaving,
+                    isTesting = state.isTesting,
+                    saveError = state.saveError
                 )
             } else {
                 // ── 配置列表 ──

@@ -1,10 +1,13 @@
 package com.vibereading.app.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -62,7 +65,8 @@ const val DECIMAL_PARAM_STEP: Float = 0.1f
  * 失焦或 IME 确认时归一化：空串/非法回退为当前值，越界值夹取到边界。
  *
  * 编辑期间文本框草稿独立于父级 `value`：聚焦时父级状态刷新不会覆盖正在键入的文本；
- * 失焦/确认才回写并格式化草稿。整行热区 48dp，视觉胶囊仍保持紧凑。
+ * 失焦/确认才回写并格式化草稿。默认整行热区 48dp，视觉胶囊仍保持紧凑；
+ * [compact] 为阅读器设置面板保留原先的两列紧凑胶囊观感（28dp 高、26dp 按钮）。
  */
 @Composable
 fun StepperValueInput(
@@ -72,7 +76,8 @@ fun StepperValueInput(
     onValueChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
     fieldWidth: Dp = 68.dp,
-    label: String? = null
+    label: String? = null,
+    compact: Boolean = false
 ) {
     var text by remember { mutableStateOf(value.toString()) }
     var focused by remember { mutableStateOf(false) }
@@ -120,7 +125,8 @@ fun StepperValueInput(
         onDone = {
             commit(text.toIntOrNull())
             focusManager.clearFocus()
-        }
+        },
+        compact = compact
     )
 }
 
@@ -138,7 +144,8 @@ fun StepperValueInput(
     modifier: Modifier = Modifier,
     decimals: Int = 1,
     fieldWidth: Dp = 52.dp,
-    label: String? = null
+    label: String? = null,
+    compact: Boolean = false
 ) {
     var text by remember { mutableStateOf(formatDecimalParam(value, decimals)) }
     var focused by remember { mutableStateOf(false) }
@@ -181,13 +188,15 @@ fun StepperValueInput(
         onDone = {
             commit(text.toFloatOrNull() ?: value)
             focusManager.clearFocus()
-        }
+        },
+        compact = compact
     )
 }
 
 /**
- * 胶囊容器：48dp 高的触控行，背景用 drawBehind 画居中的 30dp 高圆角胶囊；
+ * 胶囊容器：默认是 48dp 高的触控行，背景用 drawBehind 画居中的 30dp 高圆角胶囊，
  * 左右各 48×48dp 透明点击区（中央 14dp 图标），中间数值输入垂直居中。
+ * [compact] 时退回原阅读器设置的两列紧凑形态：整体 28dp 高、26dp 按钮（两列半栏放得下）。
  */
 @Composable
 private fun StepperPill(
@@ -203,14 +212,20 @@ private fun StepperPill(
     onFocusChanged: (Boolean) -> Unit,
     onFocusLost: () -> Unit,
     onDone: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     val pillColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
     // 首次挂载 onFocusChanged 会以未聚焦回调一次；记录曾聚焦，仅在 true→false 时触发失焦提交
     var wasFocused by remember { mutableStateOf(false) }
 
-    Row(
-        modifier = modifier
+    val pillModifier = if (compact) {
+        modifier
+            .clip(RoundedCornerShape(50))
+            .background(pillColor)
+            .padding(horizontal = 2.dp, vertical = 1.dp)
+    } else {
+        modifier
             .height(48.dp)
             .drawBehind {
                 val pillHeight = 30.dp.toPx()
@@ -221,14 +236,18 @@ private fun StepperPill(
                     size = Size(size.width, pillHeight),
                     cornerRadius = CornerRadius(pillHeight / 2f)
                 )
-            },
+            }
+    }
+    Row(
+        modifier = pillModifier,
         verticalAlignment = Alignment.CenterVertically
     ) {
         StepperButton(
             icon = Icons.Filled.Remove,
             contentDescription = "减少${label.orEmpty()}",
             enabled = canDecrement,
-            onClick = onDecrement
+            onClick = onDecrement,
+            compact = compact
         )
         BasicTextField(
             value = text,
@@ -264,25 +283,31 @@ private fun StepperPill(
             icon = Icons.Filled.Add,
             contentDescription = "增加${label.orEmpty()}",
             enabled = canIncrement,
-            onClick = onIncrement
+            onClick = onIncrement,
+            compact = compact
         )
     }
 }
 
-/** 胶囊两端的步进按钮：48×48dp 触控区，到达边界时置灰。 */
+/** 胶囊两端的步进按钮：默认 48×48dp 触控区；compact 保留 26dp 旧观感，到达边界时置灰。 */
 @Composable
 private fun StepperButton(
     icon: ImageVector,
     contentDescription: String,
     enabled: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    compact: Boolean = false
 ) {
     IconButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier
-            .size(48.dp)
-            .clip(CircleShape)
+        modifier = if (compact) {
+            Modifier.size(26.dp)
+        } else {
+            Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+        }
     ) {
         Icon(
             icon,

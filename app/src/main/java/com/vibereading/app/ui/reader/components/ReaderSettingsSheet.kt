@@ -227,7 +227,8 @@ fun ReaderSettingsSheet(
                     step = 1,
                     fieldWidth = 52.dp,
                     onValueChange = { onUpdate(settings.copy(fontSize = it)) },
-                    label = "字号"
+                    label = "字号",
+                    compact = true
                 )
                 Spacer(Modifier.width(12.dp))
                 OutlinedButton(
@@ -279,38 +280,54 @@ fun ReaderSettingsSheet(
                 )
             }
 
-            // ── 行间距 / 段落间距 / 字间距 / 首行缩进（胶囊步进单列逐行，宽触摸目标不挤半栏） ──
-            StepperSettingRow(label = "行间距") {
-                StepperValueInput(
-                    value = settings.lineSpacing, range = 0..24, step = 1,
-                    fieldWidth = 52.dp,
-                    onValueChange = { onUpdate(settings.copy(lineSpacing = it)) },
-                    label = "行间距"
-                )
+            // ── 行间距 / 段落间距 / 字间距 / 首行缩进（胶囊步进，两行每行两个，字号下方） ──
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Text("行间距", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(56.dp))
+                    StepperValueInput(
+                        value = settings.lineSpacing, range = 0..24, step = 1,
+                        fieldWidth = 52.dp,
+                        onValueChange = { onUpdate(settings.copy(lineSpacing = it)) },
+                        label = "行间距",
+                        compact = true
+                    )
+                }
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Text("段落间距", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(56.dp))
+                    StepperValueInput(
+                        value = settings.paragraphSpacing, range = 4..32, step = 1,
+                        fieldWidth = 52.dp,
+                        onValueChange = { onUpdate(settings.copy(paragraphSpacing = it)) },
+                        label = "段落间距",
+                        compact = true
+                    )
+                }
             }
-            StepperSettingRow(label = "段落间距") {
-                StepperValueInput(
-                    value = settings.paragraphSpacing, range = 4..32, step = 1,
-                    fieldWidth = 52.dp,
-                    onValueChange = { onUpdate(settings.copy(paragraphSpacing = it)) },
-                    label = "段落间距"
-                )
-            }
-            StepperSettingRow(label = "字间距") {
-                StepperValueInput(
-                    value = settings.letterSpacing, range = -0.5f..0.5f, step = 0.01f,
-                    decimals = 2, fieldWidth = 52.dp,
-                    onValueChange = { onUpdate(settings.copy(letterSpacing = it)) },
-                    label = "字间距"
-                )
-            }
-            StepperSettingRow(label = "首行缩进") {
-                StepperValueInput(
-                    value = settings.indentEm, range = 0f..4f, step = 0.5f,
-                    decimals = 1, fieldWidth = 52.dp,
-                    onValueChange = { onUpdate(settings.copy(indentEm = it)) },
-                    label = "首行缩进"
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Text("字间距", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(56.dp))
+                    StepperValueInput(
+                        value = settings.letterSpacing, range = -0.5f..0.5f, step = 0.01f,
+                        decimals = 2, fieldWidth = 52.dp,
+                        onValueChange = { onUpdate(settings.copy(letterSpacing = it)) },
+                        label = "字间距",
+                        compact = true
+                    )
+                }
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Text("首行缩进", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(56.dp))
+                    StepperValueInput(
+                        value = settings.indentEm, range = 0f..4f, step = 0.5f,
+                        decimals = 1, fieldWidth = 52.dp,
+                        onValueChange = { onUpdate(settings.copy(indentEm = it)) },
+                        label = "首行缩进",
+                        compact = true
+                    )
+                }
             }
 
             // ── 排版滑块（左右边距 / 上下边距 / 页眉间距 / 页脚间距） ──
@@ -413,25 +430,6 @@ fun ReaderSettingsSheet(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun StepperSettingRow(
-    label: String,
-    content: @Composable () -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            label,
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(56.dp)
-        )
-        content()
     }
 }
 

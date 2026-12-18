@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -149,12 +150,25 @@ private fun IdentityHero() {
 }
 
 /**
+ * 自适应图标画布是 108dp，而系统桌面蒙版只显示中心 72dp；身份卡要复现桌面图标的观感，
+ * 需把两层按 108/72 = 1.5 倍放大并居中裁切，只露出中心 72dp 视口。
+ */
+private const val AdaptiveIconViewportScale = 108f / 72f
+
+/**
  * 真实 App 图标：把自适应图标的 background / foreground 两层按圆角方形裁切渲染
- * （与 Launcher 图标同一份矢量源）；白色书页底部落在白卡上时靠极细描边与软投影托出轮廓。
+ * （与 Launcher 图标同一份矢量源，按桌面可见的 72dp 视口取景）；白色书页底部落在白卡上时
+ * 靠极细描边与软投影托出轮廓。
  */
 @Composable
 private fun BrandAppIcon(size: Dp, elevation: Dp = 2.dp) {
     val shape = RoundedCornerShape(percent = 22)
+    val layerModifier = Modifier
+        .fillMaxSize()
+        .graphicsLayer {
+            scaleX = AdaptiveIconViewportScale
+            scaleY = AdaptiveIconViewportScale
+        }
     Box(
         modifier = Modifier
             .size(size)
@@ -170,12 +184,12 @@ private fun BrandAppIcon(size: Dp, elevation: Dp = 2.dp) {
         Image(
             painter = painterResource(R.drawable.ic_launcher_background),
             contentDescription = null,
-            modifier = Modifier.fillMaxSize()
+            modifier = layerModifier
         )
         Image(
             painter = painterResource(R.drawable.ic_launcher_foreground),
             contentDescription = null,
-            modifier = Modifier.fillMaxSize()
+            modifier = layerModifier
         )
     }
 }

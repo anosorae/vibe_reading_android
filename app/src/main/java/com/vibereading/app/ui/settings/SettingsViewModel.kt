@@ -1,25 +1,31 @@
 package com.vibereading.app.ui.settings
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import android.content.Context
 import com.vibereading.app.data.remote.TranslationService
 import com.vibereading.app.data.repository.LlmProfileRepository
 import com.vibereading.app.data.repository.SettingsRepository
 import com.vibereading.app.domain.model.AppAccent
 import com.vibereading.app.domain.model.LlmDefaults
 import com.vibereading.app.domain.model.LlmProfile
-import com.vibereading.app.log.AppLog
 import com.vibereading.app.domain.model.LlmSettings
-import com.vibereading.app.domain.model.ReadingSettings
 import com.vibereading.app.domain.model.ThemeMode
 import com.vibereading.app.domain.model.ThemeSettings
 import com.vibereading.app.domain.model.toLlmSettings
+import com.vibereading.app.log.AppLog
 import com.vibereading.app.web.WebCompanionService
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 data class SettingsUiState(
     val profiles: List<LlmProfile> = emptyList(),
@@ -27,16 +33,14 @@ data class SettingsUiState(
     val editingProfile: LlmProfile? = null,     // null = 没有在编辑
     val isNewProfile: Boolean = false,           // true = 新建模式
     val llmSettings: LlmSettings = LlmSettings(), // 当前活跃配置映射
-    val readingSettings: ReadingSettings = ReadingSettings(),
     val theme: ThemeSettings = ThemeSettings(),
-    val bookshelfLayout: String = "list",
-    val bookshelfSort: String = "recent",
     val isSaving: Boolean = false,
     val isTesting: Boolean = false,
     val testResult: String? = null,
     val testSuccess: Boolean? = null,
+    /** 保存/校验失败信息；与连接测试结果（testResult/testSuccess）分开呈现。 */
+    val saveError: String? = null,
     val showApiKey: Boolean = false,
-    val saved: Boolean = false,
     val webCompanionRunning: Boolean = false,
     val webCompanionUrl: String? = null
 )
@@ -57,6 +61,10 @@ class SettingsViewModel(
     private val _editModel = MutableStateFlow("")
     private val _editName = MutableStateFlow("")
     private var editDirty = false
+
+    // 翻译参数落库串行化：同一时间只有一个基于最新档案的整行更新在飞行中，避免旧快照覆盖新值
+    private val paramUpdateMutex = Mutex()
+    private val operationLock = Any()
 
     val editApiKey: StateFlow<String> = _editApiKey.asStateFlow()
     val editApiBase: StateFlow<String> = _editApiBase.asStateFlow()
@@ -86,23 +94,8 @@ class SettingsViewModel(
             }
         }
         viewModelScope.launch {
-            settingsRepo.reading.settings.collect { rs ->
-                _uiState.update { it.copy(readingSettings = rs) }
-            }
-        }
-        viewModelScope.launch {
             settingsRepo.theme.settings.collect { t ->
                 _uiState.update { it.copy(theme = t) }
-            }
-        }
-        viewModelScope.launch {
-            settingsRepo.bookshelf.layout.collect { l ->
-                _uiState.update { it.copy(bookshelfLayout = l) }
-            }
-        }
-        viewModelScope.launch {
-            settingsRepo.bookshelf.sort.collect { s ->
-                _uiState.update { it.copy(bookshelfSort = s) }
             }
         }
         // 伴读服务状态：开关持久化在 DataStore，地址由服务在网络切换时经 urlFlow 事件式
@@ -170,7 +163,16 @@ class SettingsViewModel(
     fun addProfile() {
         editDirty = true
         val newProfile = LlmProfile(name = "")
-        _uiState.update { it.copy(editingProfile = newProfile, isNewProfile = true) }
+        _uiState.update {
+            it.copy(
+                editingProfile = newProfile,
+                isNewProfile = true,
+                showApiKey = false,
+                testResult = null,
+                testSuccess = null,
+                saveError = null
+            )
+        }
         _editName.value = ""
         _editApiKey.value = ""
         _editApiBase.value = LlmDefaults.API_BASE
@@ -181,7 +183,16 @@ class SettingsViewModel(
     fun editProfile(id: Long) {
         val profile = _uiState.value.profiles.find { it.id == id } ?: return
         editDirty = true
-        _uiState.update { it.copy(editingProfile = profile, isNewProfile = false) }
+        _uiState.update {
+            it.copy(
+                editingProfile = profile,
+                isNewProfile = false,
+                showApiKey = false,
+                testResult = null,
+                testSuccess = null,
+                saveError = null
+            )
+        }
         _editName.value = profile.name
         _editApiKey.value = profile.apiKey
         _editApiBase.value = profile.apiBase
@@ -191,7 +202,16 @@ class SettingsViewModel(
     /** 取消编辑 */
     fun cancelEdit() {
         editDirty = false
-        _uiState.update { it.copy(editingProfile = null, isNewProfile = false, testResult = null, testSuccess = null) }
+        _uiState.update {
+            it.copy(
+                editingProfile = null,
+                isNewProfile = false,
+                showApiKey = false,
+                testResult = null,
+                testSuccess = null,
+                saveError = null
+            )
+        }
         // 恢复编辑字段为当前活跃配置
         val ls = _uiState.value.llmSettings
         _editApiKey.value = ls.apiKey
@@ -207,12 +227,46 @@ class SettingsViewModel(
         }
     }
 
+    /** 保存/测试互斥的入口守卫；同一时刻只允许一个落库/测试操作在飞行中。 */
+    private fun tryBeginOperation(saving: Boolean): Boolean {
+        synchronized(operationLock) {
+            val current = _uiState.value
+            if (current.isSaving || current.isTesting) return false
+            _uiState.value = if (saving) {
+                current.copy(isSaving = true, saveError = null, showApiKey = false)
+            } else {
+                current.copy(
+                    isTesting = true,
+                    testResult = null,
+                    testSuccess = null,
+                    saveError = null,
+                    showApiKey = false
+                )
+            }
+            return true
+        }
+    }
+
+    /** 校验 API Base 为合法 http(s) URL；合法返回 null，非法返回错误文案。 */
+    private fun validateProfile(profile: LlmProfile): String? {
+        val url = profile.apiBase.toHttpUrlOrNull()
+        return if (url == null || (url.scheme != "http" && url.scheme != "https")) {
+            "API Base 需为 http(s) 地址"
+        } else {
+            null
+        }
+    }
+
     /** 保存配置（新建或更新） */
     fun saveProfile() {
+        if (!tryBeginOperation(saving = true)) return
         viewModelScope.launch {
-            _uiState.update { it.copy(isSaving = true) }
             try {
                 val profile = currentEditedProfile()
+                validateProfile(profile)?.let { error ->
+                    _uiState.update { it.copy(isSaving = false, saveError = error) }
+                    return@launch
+                }
                 if (_uiState.value.isNewProfile) {
                     val id = llmProfileRepo.addProfile(profile)
                     // 新建的第一个配置自动设为活跃
@@ -231,19 +285,24 @@ class SettingsViewModel(
                 _uiState.update {
                     it.copy(
                         isSaving = false,
-                        saved = true,
                         editingProfile = null,
                         isNewProfile = false,
                         testResult = null,
-                        testSuccess = null
+                        testSuccess = null,
+                        saveError = null,
+                        showApiKey = false
                     )
                 }
             } catch (e: CancellationException) {
+                _uiState.update { it.copy(isSaving = false) }
                 throw e
             } catch (e: Exception) {
                 AppLog.put("保存 LLM 配置失败", e)
                 _uiState.update {
-                    it.copy(isSaving = false, saved = false, testResult = e.message ?: "保存配置失败", testSuccess = false)
+                    it.copy(
+                        isSaving = false,
+                        saveError = e.message?.takeIf { msg -> msg.isNotBlank() } ?: "保存配置失败"
+                    )
                 }
             }
         }
@@ -251,10 +310,14 @@ class SettingsViewModel(
 
     /** 测试连接 */
     fun testConnection() {
+        if (!tryBeginOperation(saving = false)) return
         viewModelScope.launch {
-            _uiState.update { it.copy(isTesting = true, testResult = null, testSuccess = null) }
             try {
                 val profile = currentEditedProfile()
+                validateProfile(profile)?.let { error ->
+                    _uiState.update { it.copy(isTesting = false, saveError = error) }
+                    return@launch
+                }
                 val settings = profile.toLlmSettings()
                 // 先保存再测试
                 if (_uiState.value.isNewProfile) {
@@ -268,19 +331,30 @@ class SettingsViewModel(
                 }
                 editDirty = false
                 val result = translationService.testConnection(settings)
+                result.exceptionOrNull()?.let { AppLog.put("连接测试失败", it) }
+                val message = if (result.isSuccess) {
+                    result.getOrNull()?.takeIf { it.isNotBlank() } ?: "连接成功"
+                } else {
+                    result.exceptionOrNull()?.message?.takeIf { it.isNotBlank() } ?: "连接测试失败"
+                }
                 _uiState.update {
                     it.copy(
                         isTesting = false,
-                        testResult = result.getOrNull() ?: result.exceptionOrNull()?.message,
+                        testResult = message,
                         testSuccess = result.isSuccess
                     )
                 }
             } catch (e: CancellationException) {
+                _uiState.update { it.copy(isTesting = false) }
                 throw e
             } catch (e: Exception) {
-                AppLog.put("测试 LLM 连接失败", e)
+                AppLog.put("连接测试失败", e)
                 _uiState.update {
-                    it.copy(isTesting = false, testResult = e.message ?: "测试连接失败", testSuccess = false)
+                    it.copy(
+                        isTesting = false,
+                        testResult = e.message?.takeIf { msg -> msg.isNotBlank() } ?: "连接测试失败",
+                        testSuccess = false
+                    )
                 }
             }
         }
@@ -288,62 +362,102 @@ class SettingsViewModel(
 
     // ── 编辑字段更新 ──
 
-    fun updateEditApiKey(key: String) { editDirty = true; _editApiKey.value = key }
-    fun updateEditApiBase(base: String) { editDirty = true; _editApiBase.value = base }
-    fun updateEditModel(model: String) { editDirty = true; _editModel.value = model }
-    fun updateEditName(name: String) { editDirty = true; _editName.value = name }
+    private fun clearLlmResults() {
+        _uiState.update { it.copy(testResult = null, testSuccess = null, saveError = null) }
+    }
+
+    fun updateEditApiKey(key: String) {
+        editDirty = true
+        _editApiKey.value = key
+        clearLlmResults()
+    }
+
+    fun updateEditApiBase(base: String) {
+        editDirty = true
+        _editApiBase.value = base
+        clearLlmResults()
+    }
+
+    fun updateEditModel(model: String) {
+        editDirty = true
+        _editModel.value = model
+        clearLlmResults()
+    }
+
+    fun updateEditName(name: String) {
+        editDirty = true
+        _editName.value = name
+        clearLlmResults()
+    }
 
     // ── 翻译参数（解绑自 LLM 配置，即时持久化到活跃 profile） ──
 
+    /**
+     * 统一翻译参数更新：先乐观更新 UI；落库在互斥通道里按「读最新档案 → 改字段 → 整行写回」
+     * 串行执行，避免多个快速调整各持旧快照互相覆盖。
+     */
+    private fun updateActiveProfile(
+        optimistic: (LlmSettings) -> LlmSettings,
+        transform: (LlmProfile) -> LlmProfile
+    ) {
+        _uiState.update { it.copy(llmSettings = optimistic(it.llmSettings)) }
+        val id = _uiState.value.activeProfileId ?: return
+        viewModelScope.launch {
+            try {
+                paramUpdateMutex.withLock {
+                    val fresh = llmProfileRepo.getProfile(id) ?: return@withLock
+                    llmProfileRepo.updateProfileWithActiveState(transform(fresh), isActive = true)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLog.put("保存翻译参数失败", e)
+            }
+        }
+    }
+
     fun updateChapterMaxChars(value: Int) {
-        _uiState.update { it.copy(llmSettings = it.llmSettings.copy(chapterMaxChars = value)) }
-        viewModelScope.launch {
-            val id = _uiState.value.activeProfileId ?: return@launch
-            val profile = _uiState.value.profiles.find { it.id == id } ?: return@launch
-            llmProfileRepo.updateProfileWithActiveState(profile.copy(chapterMaxChars = value), isActive = true)
-        }
+        updateActiveProfile(
+            optimistic = { it.copy(chapterMaxChars = value) },
+            transform = { it.copy(chapterMaxChars = value) }
+        )
     }
+
     fun updateMaxOutputTokens(value: Int) {
-        _uiState.update { it.copy(llmSettings = it.llmSettings.copy(maxOutputTokens = value)) }
-        viewModelScope.launch {
-            val id = _uiState.value.activeProfileId ?: return@launch
-            val profile = _uiState.value.profiles.find { it.id == id } ?: return@launch
-            llmProfileRepo.updateProfileWithActiveState(profile.copy(maxOutputTokens = value), isActive = true)
-        }
+        updateActiveProfile(
+            optimistic = { it.copy(maxOutputTokens = value) },
+            transform = { it.copy(maxOutputTokens = value) }
+        )
     }
+
     fun updateThinking(enabled: Boolean) {
-        _uiState.update { it.copy(llmSettings = it.llmSettings.copy(enableThinking = enabled)) }
-        viewModelScope.launch {
-            val id = _uiState.value.activeProfileId ?: return@launch
-            val profile = _uiState.value.profiles.find { it.id == id } ?: return@launch
-            llmProfileRepo.updateProfileWithActiveState(profile.copy(enableThinking = enabled), isActive = true)
-        }
+        updateActiveProfile(
+            optimistic = { it.copy(enableThinking = enabled) },
+            transform = { it.copy(enableThinking = enabled) }
+        )
     }
+
     fun updateExplainThinking(enabled: Boolean) {
-        _uiState.update { it.copy(llmSettings = it.llmSettings.copy(enableExplainThinking = enabled)) }
-        viewModelScope.launch {
-            val id = _uiState.value.activeProfileId ?: return@launch
-            val profile = _uiState.value.profiles.find { it.id == id } ?: return@launch
-            llmProfileRepo.updateProfileWithActiveState(profile.copy(enableExplainThinking = enabled), isActive = true)
-        }
+        updateActiveProfile(
+            optimistic = { it.copy(enableExplainThinking = enabled) },
+            transform = { it.copy(enableExplainThinking = enabled) }
+        )
     }
+
     fun updateTemperature(value: Float) {
         val clamped = value.coerceIn(0f, 2f)
-        _uiState.update { it.copy(llmSettings = it.llmSettings.copy(temperature = clamped)) }
-        viewModelScope.launch {
-            val id = _uiState.value.activeProfileId ?: return@launch
-            val profile = _uiState.value.profiles.find { it.id == id } ?: return@launch
-            llmProfileRepo.updateProfileWithActiveState(profile.copy(temperature = clamped), isActive = true)
-        }
+        updateActiveProfile(
+            optimistic = { it.copy(temperature = clamped) },
+            transform = { it.copy(temperature = clamped) }
+        )
     }
+
     fun updateTopP(value: Float) {
         val clamped = value.coerceIn(0f, 1f)
-        _uiState.update { it.copy(llmSettings = it.llmSettings.copy(topP = clamped)) }
-        viewModelScope.launch {
-            val id = _uiState.value.activeProfileId ?: return@launch
-            val profile = _uiState.value.profiles.find { it.id == id } ?: return@launch
-            llmProfileRepo.updateProfileWithActiveState(profile.copy(topP = clamped), isActive = true)
-        }
+        updateActiveProfile(
+            optimistic = { it.copy(topP = clamped) },
+            transform = { it.copy(topP = clamped) }
+        )
     }
 
     fun toggleShowApiKey() {
@@ -373,20 +487,6 @@ class SettingsViewModel(
         val next = _uiState.value.theme.copy(accent = accent)
         _uiState.update { it.copy(theme = next) }
         viewModelScope.launch { settingsRepo.theme.saveSettings(next) }
-    }
-
-    // ── 阅读设置 ──
-
-    fun saveReadingSettings() {
-        viewModelScope.launch {
-            settingsRepo.reading.saveSettings(_uiState.value.readingSettings)
-            _uiState.update { it.copy(saved = true) }
-        }
-    }
-
-    fun resetReadingSettings() {
-        _uiState.update { it.copy(readingSettings = ReadingSettings()) }
-        saveReadingSettings()
     }
 
     class Factory(

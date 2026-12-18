@@ -1,6 +1,5 @@
 package com.vibereading.app.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,8 +12,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -29,16 +30,22 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,10 +57,8 @@ import com.vibereading.app.domain.model.LlmSettings
 /**
  * LLM 配置面板的共享组件（单一实现）。
  *
- * 阅读器内的翻译设置抽屉与设置页的 LLM 区块此前各写了一份逐字相同的列表、
- * 编辑表单、七行翻译参数与连接测试结果，共约 500 行重复；此文件是它们唯一的实现。
- *
- * 差异用参数表达而非复制组件：
+ * 阅读器内的翻译设置抽屉与设置页的 LLM 区块共用同一套列表、编辑表单、
+ * 七行翻译参数与连接测试结果；差异用参数表达而非复制组件：
  * - 设置页有「配置名称」字段、删除按钮、添加按钮与保存/测试的进行中态；阅读器内没有。
  * - 设置页的翻译参数不含「提前翻译下一章」（预译是阅读场景的开关）。
  */
@@ -67,28 +72,53 @@ fun LlmSectionTitle(title: String) {
 /** 连接测试结果条（成功/失败两态）。 */
 @Composable
 fun LlmTestResultBanner(testResult: String, testSuccess: Boolean?) {
+    val success = testSuccess == true
+    val message = testResult.ifBlank { if (success) "连接成功" else "连接测试失败" }
     Surface(
         shape = AppControlShape,
-        color = if (testSuccess == true) MaterialTheme.colorScheme.secondaryContainer
-        else MaterialTheme.colorScheme.errorContainer
+        color = if (success) MaterialTheme.colorScheme.secondaryContainer
+        else MaterialTheme.colorScheme.errorContainer,
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                if (testSuccess == true) "✓ 连接成功" else "✗ 连接失败",
+                if (success) "✓ 连接成功" else "✗ 连接失败",
                 fontWeight = FontWeight.SemiBold,
-                color = if (testSuccess == true) MaterialTheme.colorScheme.onSecondaryContainer
-                else MaterialTheme.colorScheme.onErrorContainer
+                color = if (success) MaterialTheme.colorScheme.onSecondaryContainer
+                else MaterialTheme.colorScheme.onErrorContainer,
+                maxLines = 1
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                testResult,
+                message,
                 fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                lineHeight = 18.sp,
+                color = if (success) MaterialTheme.colorScheme.onSecondaryContainer
+                else MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.weight(1f)
             )
         }
+    }
+}
+
+/** 保存/校验失败提示条：与连接测试结果分开呈现。 */
+@Composable
+private fun LlmErrorBanner(message: String) {
+    Surface(
+        shape = AppControlShape,
+        color = MaterialTheme.colorScheme.errorContainer,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            message,
+            modifier = Modifier.padding(12.dp),
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            color = MaterialTheme.colorScheme.onErrorContainer
+        )
     }
 }
 
@@ -102,6 +132,7 @@ fun LlmProfileList(
     onDelete: ((Long) -> Unit)? = null,
     onAdd: (() -> Unit)? = null
 ) {
+    var pendingDelete by remember { mutableStateOf<LlmProfile?>(null) }
     Column(modifier = Modifier.fillMaxWidth()) {
         profiles.forEachIndexed { index, profile ->
             if (index > 0) {
@@ -115,8 +146,12 @@ fun LlmProfileList(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onSelect(profile.id) }
-                    .padding(horizontal = 16.dp, vertical = 11.dp),
+                    .selectable(
+                        selected = isActive,
+                        role = Role.RadioButton,
+                        onClick = { onSelect(profile.id) }
+                    )
+                    .padding(horizontal = 16.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(modifier = Modifier.size(22.dp), contentAlignment = Alignment.Center) {
@@ -160,7 +195,7 @@ fun LlmProfileList(
                     PanelIconButton(
                         icon = Icons.Filled.Delete,
                         contentDescription = "删除",
-                        onClick = { onDelete(profile.id) },
+                        onClick = { pendingDelete = profile },
                         tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f)
                     )
                 }
@@ -194,9 +229,29 @@ fun LlmProfileList(
             }
         }
     }
+
+    pendingDelete?.let { profile ->
+        val displayName = profile.name.ifEmpty { "未命名" }
+        val message = if (profile.id == activeProfileId) {
+            "确定删除「$displayName」吗？它是当前使用的配置，删除后会自动切换到其他配置。"
+        } else {
+            "确定删除「$displayName」吗？删除后无法恢复。"
+        }
+        AppAlertDialog(
+            title = "删除配置",
+            message = message,
+            confirmText = "删除",
+            destructive = true,
+            onConfirm = {
+                pendingDelete = null
+                onDelete?.invoke(profile.id)
+            },
+            onDismissRequest = { pendingDelete = null }
+        )
+    }
 }
 
-/** 列表/表单末尾的轻量图标钮（34dp 可点区，避免 Material IconButton 撑高行）。 */
+/** 列表/表单末尾的轻量图标钮：48dp 触摸目标，视觉图标 17dp。 */
 @Composable
 private fun PanelIconButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -206,9 +261,9 @@ private fun PanelIconButton(
 ) {
     Box(
         modifier = Modifier
-            .size(34.dp)
+            .size(48.dp)
             .clip(CircleShape)
-            .clickable(onClick = onClick),
+            .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Icon(icon, contentDescription = contentDescription, modifier = Modifier.size(17.dp), tint = tint)
@@ -219,7 +274,8 @@ private fun PanelIconButton(
  * 配置编辑表单：API Key（可显隐）/ API Base / Model + 保存与测试连接。
  *
  * [editName] 非空时在顶部显示「配置名称」字段（设置页的新建/编辑配置）；
- * [isSaving]/[isTesting] 用于禁用按钮并显示进行中态。
+ * [isSaving]/[isTesting] 用于禁用按钮并显示进行中态（保存与测试互斥）；
+ * [saveError] 是保存/校验失败信息，与连接测试结果 [testResult]/[testSuccess] 分开显示。
  * 「返回配置列表」或「取消」这类返回入口由调用方在表单外提供（两处形态不同）。
  */
 @Composable
@@ -240,8 +296,10 @@ fun LlmProfileEditor(
     onUpdateName: ((String) -> Unit)? = null,
     isSaving: Boolean = false,
     isTesting: Boolean = false,
-    editorTitle: String? = null
+    editorTitle: String? = null,
+    saveError: String? = null
 ) {
+    val busy = isSaving || isTesting
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (editorTitle != null) {
             LlmSectionTitle(editorTitle)
@@ -264,6 +322,10 @@ fun LlmProfileEditor(
             onValueChange = onUpdateApiKey,
             label = { Text("API Key") },
             visualTransformation = if (showApiKey) VisualTransformation.None else PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Password,
+                autoCorrectEnabled = false
+            ),
             trailingIcon = {
                 IconButton(onClick = onToggleShowApiKey) {
                     Icon(
@@ -282,6 +344,7 @@ fun LlmProfileEditor(
             value = editApiBase,
             onValueChange = onUpdateApiBase,
             label = { Text("API Base URL") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             modifier = Modifier.fillMaxWidth(),
             shape = AppControlShape,
             singleLine = true
@@ -292,6 +355,7 @@ fun LlmProfileEditor(
             value = editModel,
             onValueChange = onUpdateModel,
             label = { Text("模型") },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             modifier = Modifier.fillMaxWidth(),
             shape = AppControlShape,
             singleLine = true
@@ -304,23 +368,35 @@ fun LlmProfileEditor(
         ) {
             Button(
                 onClick = onSave,
-                modifier = Modifier.weight(1f).height(46.dp),
+                modifier = Modifier.weight(1f).height(48.dp),
                 shape = AppControlShape,
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                enabled = !isSaving
+                enabled = !busy
             ) {
-                Text("保存", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                if (isSaving) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                    Spacer(Modifier.width(4.dp))
+                }
+                Text(
+                    if (isSaving) "保存中…" else "保存",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
             Button(
                 onClick = onTest,
-                modifier = Modifier.weight(1f).height(46.dp),
+                modifier = Modifier.weight(1f).height(48.dp),
                 shape = AppControlShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
                     contentColor = MaterialTheme.colorScheme.primary
                 ),
                 elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
-                enabled = !isTesting
+                enabled = !busy
             ) {
                 if (isTesting) {
                     CircularProgressIndicator(
@@ -330,10 +406,17 @@ fun LlmProfileEditor(
                     )
                     Spacer(Modifier.width(4.dp))
                 }
-                Text("测试连接", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text(
+                    "测试连接",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium
+                )
             }
         }
 
+        if (!saveError.isNullOrBlank()) {
+            LlmErrorBanner(saveError)
+        }
         if (testResult != null) {
             LlmTestResultBanner(testResult = testResult, testSuccess = testSuccess)
         }
@@ -345,10 +428,14 @@ fun LlmProfileEditor(
 private fun LlmParamRow(
     title: String,
     description: String? = null,
+    modifier: Modifier = Modifier,
     trailing: @Composable () -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 6.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 16.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -375,7 +462,7 @@ private fun LlmParamRow(
     }
 }
 
-/** 标题 + 可选说明 + 右侧开关的一行参数（设置页与阅读器弹窗一级共用）。 */
+/** 标题 + 可选说明 + 右侧开关的一行参数（设置页与阅读器弹窗一级共用）；整行可点。 */
 @Composable
 fun LlmSwitchRow(
     title: String,
@@ -383,8 +470,16 @@ fun LlmSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
     description: String? = null
 ) {
-    LlmParamRow(title, description) {
-        AppSwitch(checked = checked, onCheckedChange = onCheckedChange)
+    LlmParamRow(
+        title = title,
+        description = description,
+        modifier = Modifier.toggleable(
+            value = checked,
+            role = Role.Switch,
+            onValueChange = onCheckedChange
+        )
+    ) {
+        AppSwitch(checked = checked, onCheckedChange = null)
     }
 }
 
@@ -403,7 +498,8 @@ private fun LlmStepperRow(
             value = value,
             range = range,
             step = step,
-            onValueChange = onValueChange
+            onValueChange = onValueChange,
+            label = title
         )
     }
 }
@@ -423,7 +519,8 @@ private fun LlmIntStepperRow(
             value = value,
             range = range,
             step = step,
-            onValueChange = onValueChange
+            onValueChange = onValueChange,
+            label = title
         )
     }
 }
@@ -433,7 +530,7 @@ private fun LlmIntStepperRow(
  *
  * 层级约定：思考模式、解释时思考、提前翻译下一章这类**行为开关**由调用方放在一级
  * （设置页的「翻译与 AI」分区、阅读器弹窗的顶层），不要塞回本组件——
- * 两处的翻译参数入口都是二级，只放低频调整的数值项。
+ * 两处的翻译参数入口都是二级，只放低频调整的数值项；说明小字仅此二级页允许。
  */
 @Composable
 fun LlmTranslationParams(
@@ -447,7 +544,7 @@ fun LlmTranslationParams(
     Column(modifier = Modifier.fillMaxWidth()) {
         LlmIntStepperRow(
             title = "单章字符上限",
-            description = null,
+            description = "范围 1000–200000，超长章节会按段落分块翻译",
             value = llmSettings.chapterMaxChars,
             range = CHAPTER_MAX_CHARS_RANGE,
             step = 1000,
@@ -460,7 +557,7 @@ fun LlmTranslationParams(
         )
         LlmIntStepperRow(
             title = "最大输出 Token",
-            description = null,
+            description = "范围 256–65536，控制单次响应长度",
             value = llmSettings.maxOutputTokens,
             range = MAX_OUTPUT_TOKENS_RANGE,
             step = 1024,
@@ -473,7 +570,7 @@ fun LlmTranslationParams(
         )
         LlmStepperRow(
             title = "采样温度",
-            description = null,
+            description = "范围 0–2，越低输出越稳定",
             value = llmSettings.temperature,
             range = TEMPERATURE_RANGE,
             step = DECIMAL_PARAM_STEP,
@@ -486,7 +583,7 @@ fun LlmTranslationParams(
         )
         LlmStepperRow(
             title = "Top P",
-            description = null,
+            description = "范围 0–1，核采样候选词概率阈值",
             value = llmSettings.topP,
             range = TOP_P_RANGE,
             step = DECIMAL_PARAM_STEP,

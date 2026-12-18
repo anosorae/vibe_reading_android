@@ -5,7 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -60,6 +61,7 @@ import com.vibereading.app.ui.components.LlmTranslationParams
 import com.vibereading.app.ui.components.SoftCard
 import com.vibereading.app.ui.theme.IndigoColors
 import com.vibereading.app.ui.theme.InkColors
+import com.vibereading.app.ui.theme.LocalIsDarkTheme
 import com.vibereading.app.ui.theme.LotusColors
 import com.vibereading.app.ui.theme.MossColors
 import com.vibereading.app.ui.theme.VibeColors
@@ -116,23 +118,38 @@ internal fun ThemeSettingsSection(
 
         SectionDivider()
 
-        ThemeRow(label = "主题色") {
+        val dark = LocalIsDarkTheme.current
+        val accents = listOf(
+            Triple(AppAccent.INDIGO, "黛蓝", if (dark) IndigoColors.AccentLight else IndigoColors.Accent),
+            Triple(AppAccent.MOSS, "苔绿", if (dark) MossColors.AccentLight else MossColors.Accent),
+            Triple(AppAccent.VIBE, "原木", if (dark) VibeColors.SiennaLight else VibeColors.Sienna),
+            Triple(AppAccent.LOTUS, "藕荷", if (dark) LotusColors.AccentLight else LotusColors.Accent),
+            Triple(AppAccent.INK, "墨白", if (dark) InkColors.AccentLight else InkColors.Accent)
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 5.dp)
+        ) {
+            Text(
+                "主题色",
+                fontSize = 16.sp,
+                lineHeight = 21.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(Modifier.height(2.dp))
             Row(
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                listOf(
-                    Triple(AppAccent.INDIGO, "黛蓝", IndigoColors.Accent),
-                    Triple(AppAccent.MOSS, "苔绿", MossColors.Accent),
-                    Triple(AppAccent.VIBE, "原木", VibeColors.Sienna),
-                    Triple(AppAccent.LOTUS, "藕荷", LotusColors.Accent),
-                    Triple(AppAccent.INK, "墨白", InkColors.Accent)
-                ).forEach { (accent, label, color) ->
+                accents.forEach { (accent, label, color) ->
                     AccentDot(
                         label = label,
                         color = color,
                         isSelected = theme.accent == accent,
-                        onClick = { onAccentChange(accent) }
+                        onClick = { onAccentChange(accent) },
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
@@ -397,7 +414,8 @@ internal fun LlmProfilesSection(
                             onSave = onSave,
                             onTest = onTest,
                             isSaving = state.isSaving,
-                            isTesting = state.isTesting
+                            isTesting = state.isTesting,
+                            saveError = state.saveError
                         )
                     }
                 } else {
@@ -465,9 +483,8 @@ private fun ThemeRow(
 @Composable
 internal fun SettingsNavigationRow(
     title: String,
-    subtitle: String? = null,
     value: String? = null,
-    horizontalPadding: Dp = 16.dp,
+    horizontalPadding: Dp = AppLayout.RowHorizontalPadding,
     onClick: () -> Unit
 ) {
     Row(
@@ -486,15 +503,6 @@ internal fun SettingsNavigationRow(
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface
             )
-            if (subtitle != null) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    subtitle,
-                    fontSize = 12.5.sp,
-                    lineHeight = 17.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
         }
         if (value != null) {
             Spacer(Modifier.width(10.dp))
@@ -504,14 +512,15 @@ internal fun SettingsNavigationRow(
                 lineHeight = 18.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 130.dp)
             )
         }
         Spacer(Modifier.width(6.dp))
         Icon(
             Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
             modifier = Modifier.size(18.dp)
         )
     }
@@ -520,15 +529,19 @@ internal fun SettingsNavigationRow(
 @Composable
 internal fun SettingsSwitchRow(
     title: String,
-    subtitle: String? = null,
     checked: Boolean,
-    horizontalPadding: Dp = 16.dp,
+    horizontalPadding: Dp = AppLayout.RowHorizontalPadding,
     onCheckedChange: (Boolean) -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = onCheckedChange
+            )
             .padding(horizontal = horizontalPadding, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -540,18 +553,9 @@ internal fun SettingsSwitchRow(
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface
             )
-            if (subtitle != null) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    subtitle,
-                    fontSize = 12.5.sp,
-                    lineHeight = 17.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
         }
         Spacer(Modifier.width(10.dp))
-        AppSwitch(checked = checked, onCheckedChange = onCheckedChange)
+        AppSwitch(checked = checked, onCheckedChange = null)
     }
 }
 
@@ -569,12 +573,12 @@ private fun AccentDot(
     label: String,
     color: Color,
     isSelected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Box(
-        modifier = Modifier
-            .size(34.dp)
-            .clip(CircleShape)
+        modifier = modifier
+            .heightIn(min = 48.dp)
             .selectable(
                 selected = isSelected,
                 role = Role.RadioButton,
@@ -583,16 +587,16 @@ private fun AccentDot(
             .semantics { contentDescription = "主题色：$label" },
         contentAlignment = Alignment.Center
     ) {
-        // 选中态 = 主色描边环 + 3dp 空隙 + 色点，空隙透出卡片底色
+        // 选中态 = 主色描边环 + 4dp 空隙 + 22dp 色点，空隙透出卡片底色
         Box(
             modifier = Modifier
-                .size(if (isSelected) 26.dp else 20.dp)
+                .size(if (isSelected) 30.dp else 22.dp)
                 .border(
                     width = if (isSelected) 2.dp else 0.dp,
                     color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
                     shape = CircleShape
                 )
-                .padding(if (isSelected) 3.dp else 0.dp)
+                .padding(if (isSelected) 4.dp else 0.dp)
                 .clip(CircleShape)
                 .background(color)
         )

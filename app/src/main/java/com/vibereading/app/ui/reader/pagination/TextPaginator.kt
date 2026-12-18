@@ -21,7 +21,7 @@ import com.vibereading.app.ui.reader.content.ReadingParagraph
  *
  * - **每章一个 [ChapterPaginator]**：该章全部内容同步排成 [TextPage] 列表常驻，
  *   由 `BookWindow`（章窗口模型）持有 ±1 窗口；
- * - **真实页宽测量**：`measureLayout` 传 `Constraints(maxWidth = contentWidth)`，
+ * - **真实页宽测量**：`measureBodyLayout` / `measureHeadingLayout` 传 `Constraints(maxWidth = contentWidth)`，
  *   行高/切段基于真实换行（修复旧实现无约束测量导致「所见≠所排」）；
  * - **mode 感知排版**：zh 模式测量 cnText 分页，en 模式测量 enText 分页（无则回退 cnText）；
  *   段落放不下本页剩余空间时按行边界切开填满当前页（ADR-004），续段顶格续排到下一页
@@ -42,6 +42,25 @@ data class PageStyle(
     val bottomJustify: Boolean = true, // 底部对齐：页内行距重分布使末行沉底（排版引擎参数，恒开）
     val titleMode: Int = TITLE_MODE_LEFT // 0 左 / 1 居中 / 2 隐藏（排版引擎参数，生产恒左对齐）
 ) {
+    /**
+     * 标题块（卷名 / 章节名）的水平对齐：只按 [titleMode] 左对齐或居中，
+     * **绝不继承正文的 [TextAlign.Justify]**。
+     */
+    val titleAlign: TextAlign
+        get() = when (titleMode) {
+            TITLE_MODE_CENTER -> TextAlign.Center
+            else -> TextAlign.Start
+        }
+
+    /**
+     * 卷名呈现样式：`ReadingChapterTitle` 渲染与 `ChapterPaginator` 标题块测量、
+     * 仿真卷页位图共用这一个样式口径，避免两侧各自 copy(textAlign) 出现分叉。
+     */
+    fun resolvedSectionStyle(): TextStyle = cn.copy(textAlign = titleAlign)
+
+    /** 章节名呈现样式（与卷名同规则，渲染 / 测量 / 位图共用）。 */
+    fun resolvedTitleStyle(): TextStyle = title.copy(textAlign = titleAlign)
+
     companion object {
         // 章节标题模式（对齐 Legado titleMode）；不持久化，仅排版引擎/测试用
         const val TITLE_MODE_LEFT = 0
@@ -311,8 +330,12 @@ class ChapterPaginator(
                         pos++
                         continue
                     }
-                    val sectionLayout = item.section?.let { measureLayout(it, style.cn) }
-                    val titleLayout = measureLayout(item.title, style.title)
+                    // 标题块不做两端对齐：与 ReadingChapterTitle 同样式整宽纯测量，
+                    // 不能被正文的 CjkJustifier 拉伸（否则仿真卷页位图与静止页字距跳变）
+                    val sectionLayout = item.section?.let {
+                        measureHeadingLayout(it, style.resolvedSectionStyle())
+                    }
+                    val titleLayout = measureHeadingLayout(item.title, style.resolvedTitleStyle())
                     val h = measureTitleHeight(sectionLayout, titleLayout)
                     if (units.isNotEmpty() && used + h > contentHeightPx) pageDone()
                     units += PageUnit.Title(item.chapterId, item.section, item.title, item.status, item.errorMessage, sectionLayout, titleLayout)
@@ -349,7 +372,7 @@ class ChapterPaginator(
                         // zh 模式：以中文侧文本排版分页；英文书译文未就绪回退英文原文（ADR-003）
                         val text = if (isChunk) chunk!!.text
                             else item.cnText.ifBlank { item.enText.orEmpty() }
-                        val layout = measureLayout(text, paraStyle)
+                        val layout = measureBodyLayout(text, paraStyle)
                         val h = layout.size.height.toFloat()
                         val remaining = contentHeightPx - used
                         if (h > contentHeightPx || (units.isNotEmpty() && h > remaining)) {
@@ -361,7 +384,7 @@ class ChapterPaginator(
                             }
                             val bound = if (units.isNotEmpty()) remaining else contentHeightPx
                             val (c1, c2, c2Index) = splitLayout(text, layout, bound)
-                            val l1 = if (c1 != text) measureLayout(c1, paraStyle, justifyLastLine = c2.isNotBlank()) else layout
+                            val l1 = if (c1 != text) measureBodyLayout(c1, paraStyle, justifyLastLine = c2.isNotBlank()) else layout
                             units += PageUnit.Para(
                                 item.chapterId, item.paraIndex, c1, null,
                                 splitFirst = true, continuation = cont,
@@ -397,7 +420,7 @@ class ChapterPaginator(
                         // 4dp top/bottom padding 和中文气泡（ADR-004），测量必须同样计入，
                         // 否则每片段凭空多出 8dp，页面内容逐段下移、仿真卷页起手上下断层
                         val hasTranslation = item.cnText.isNotBlank() && item.enText?.isNotBlank() == true
-                        val enLayout = measureLayout(en, paraStyle)
+                        val enLayout = measureBodyLayout(en, paraStyle)
                         val h = enLayout.size.height.toFloat()
                         // 双语对额外占位：PageBilingualParagraph 的 4dp top + 4dp bottom padding
                         val padPx = if (hasTranslation) bilingualPadPx else 0f
@@ -413,7 +436,7 @@ class ChapterPaginator(
                             val bound = ((if (units.isNotEmpty()) remaining else contentHeightPx) - padPx)
                                 .coerceAtLeast(enLayout.getLineBottom(0))
                             val (c1, c2, c2Index) = splitLayout(en, enLayout, bound)
-                            val l1 = if (c1 != en) measureLayout(c1, paraStyle, justifyLastLine = c2.isNotBlank()) else enLayout
+                            val l1 = if (c1 != en) measureBodyLayout(c1, paraStyle, justifyLastLine = c2.isNotBlank()) else enLayout
                             units += PageUnit.Para(
                                 item.chapterId, item.paraIndex, item.cnText, c1,
                                 splitFirst = true, continuation = cont,
@@ -467,7 +490,7 @@ class ChapterPaginator(
                     val naturalStyle = paragraphBaseStyle(u)
                     u.copy(
                         lineHeightExtraPx = 0f,
-                        mainLayout = measureLayout(paragraphDisplayText(u), naturalStyle, u.paragraphContinues)
+                        mainLayout = measureBodyLayout(paragraphDisplayText(u), naturalStyle, u.paragraphContinues)
                     )
                 } else u
             }
@@ -534,7 +557,7 @@ class ChapterPaginator(
                 )
                 u.copy(
                     lineHeightExtraPx = extra,
-                    mainLayout = measureLayout(paragraphDisplayText(u), effectiveStyle, u.paragraphContinues)
+                    mainLayout = measureBodyLayout(paragraphDisplayText(u), effectiveStyle, u.paragraphContinues)
                 )
             } else u
         }
@@ -571,7 +594,11 @@ class ChapterPaginator(
 
     // ── 测量（真实页宽约束，minWidth=maxWidth 对齐 Compose Text 的 fillMaxWidth） ──
 
-    private fun measureLayout(
+    /**
+     * 正文测量：两端对齐走 [CjkJustifier]（与 `SelectableParagraphText` 同口径）。
+     * 仅供正文段落使用——标题块测量走 [measureHeadingLayout]，不得调用本函数。
+     */
+    private fun measureBodyLayout(
         text: String,
         textStyle: TextStyle,
         justifyLastLine: Boolean = false
@@ -589,6 +616,24 @@ class ChapterPaginator(
         return measurer.measure(
             text = justified.annotated,
             style = effectiveStyle,
+            constraints = Constraints(minWidth = cw, maxWidth = cw)
+        )
+    }
+
+    /**
+     * 标题块（卷名 / 章节名）测量：纯文本整宽布局，样式由
+     * [PageStyle.resolvedSectionStyle] / [PageStyle.resolvedTitleStyle] 给出，与
+     * `ReadingChapterTitle` 的 Compose `Text` 逐像素同口径。
+     *
+     * 不得经过 [CjkJustifier]：标题块不做两端对齐，若误用正文的 [measureBodyLayout]，
+     * 折行的卷名/章节名首行会被 span 字距拉伸到内容宽——静止页仍是自然字距，而仿真
+     * 卷页位图直接绘制本布局，翻页瞬间卷名字距跳变（卷名标题抖动）。
+     */
+    private fun measureHeadingLayout(text: String, textStyle: TextStyle): TextLayoutResult {
+        val cw = contentWidthPx.toInt().coerceAtLeast(1)
+        return measurer.measure(
+            text = AnnotatedString(text),
+            style = textStyle,
             constraints = Constraints(minWidth = cw, maxWidth = cw)
         )
     }

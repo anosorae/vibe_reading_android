@@ -74,10 +74,11 @@ object CjkJustifier {
      * 词宽）。仅在 [annotateDetailed] 拒绝接管（[JustifiedText.tookOver] = false）时使用；
      * span 接管的文本以 Start 渲染，不走平台 justify，不受该回归影响。
      *
-     * 分页测量（[com.vibereading.app.ui.reader.pagination.ChapterPaginator.measureLayout]）、
+     * 分页正文测量（[com.vibereading.app.ui.reader.pagination.ChapterPaginator.measureBodyLayout]）、
      * 渲染（[com.vibereading.app.ui.reader.components.SelectableParagraphText]）与仿真位图重建
      * （PageRenderer/renderPageBitmap）必须共用本口径，保证「排版测量与屏幕渲染」使用同一份
      * TextStyle（AGENTS.md：测量与渲染同一口径，换行/页高一致）。
+     * 卷名/章节标题不走两端对齐（`ChapterPaginator.measureHeadingLayout` 纯测量）。
      */
     fun adjustLatinTextStyle(text: String, style: TextStyle): TextStyle {
         if (style.textAlign != TextAlign.Justify) return style

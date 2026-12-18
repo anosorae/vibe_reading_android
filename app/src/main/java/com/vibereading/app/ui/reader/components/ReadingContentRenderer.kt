@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.vibereading.app.ui.reader.BookSearchHit
 import com.vibereading.app.ui.reader.ReaderPalette
@@ -26,10 +25,9 @@ fun ReadingChapterTitle(
     pageStyle: PageStyle
 ) {
     if (pageStyle.titleMode == PageStyle.TITLE_MODE_HIDDEN) return
-    val align = when (pageStyle.titleMode) {
-        PageStyle.TITLE_MODE_CENTER -> TextAlign.Center
-        else -> TextAlign.Start
-    }
+    // 标题块不做两端对齐：样式由 PageStyle 解析，与 ChapterPaginator 标题块测量/卷页位图同源
+    val sectionStyle = pageStyle.resolvedSectionStyle()
+    val titleStyle = pageStyle.resolvedTitleStyle()
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -38,7 +36,7 @@ fun ReadingChapterTitle(
         if (section != null) {
             Text(
                 text = section,
-                style = pageStyle.cn.copy(textAlign = align),
+                style = sectionStyle,
                 // 卷名色单一来源 ReaderPalette.accent（阅读世界固定赭色，不随全局主题）；
                 // 仿真位图 renderPageBitmap 同源取色，两侧不设第二条接线
                 color = palette.accent,
@@ -49,7 +47,7 @@ fun ReadingChapterTitle(
         }
         Text(
             text = title,
-            style = pageStyle.title.copy(textAlign = align),
+            style = titleStyle,
             color = palette.titleText,
             modifier = Modifier
                 .fillMaxWidth()

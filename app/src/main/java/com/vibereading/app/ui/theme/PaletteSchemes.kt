@@ -184,7 +184,22 @@ fun mossColorScheme() = lightPaletteScheme(
     errorContainer = MossColors.RedContainer, onErrorContainer = MossColors.OnRedContainer
 )
 
-fun mossDarkColorScheme() = indigoDarkColorScheme()
+// 苔绿深色：暗绿底 + 柔和薄荷绿主色，色相贴近浅色档 Accent #247963 / AccentLight #7CC8AC。
+fun mossDarkColorScheme() = darkPaletteScheme(
+    primary = Color(0xFF8AD3B0), onPrimary = Color(0xFF003828),
+    primaryContainer = Color(0xFF0B523D), onPrimaryContainer = Color(0xFFB6EFD5),
+    secondary = Color(0xFFA6D4BE), onSecondary = Color(0xFF0D3728),
+    secondaryContainer = Color(0xFF2E5644), onSecondaryContainer = Color(0xFFC2ECD8),
+    tertiary = Color(0xFFD9C58E), onTertiary = Color(0xFF3B2F0B),
+    tertiaryContainer = Color(0xFF55471E), onTertiaryContainer = Color(0xFFF5E3B8),
+    background = Color(0xFF0F1B15), onBackground = Color(0xFFDCEFE4),
+    surface = Color(0xFF14221B), surfaceVariant = Color(0xFF3A4A42),
+    onSurfaceVariant = Color(0xFFBCCBC2), containerLow = Color(0xFF1A2821),
+    containerHigh = Color(0xFF26362D), outline = Color(0xFF8A9C92),
+    outlineVariant = Color(0xFF4A5B52), error = Color(0xFFFFB4AB),
+    onError = Color(0xFF690005), errorContainer = Color(0xFF93000A),
+    onErrorContainer = Color(0xFFFFDAD6)
+)
 
 fun lotusColorScheme() = lightPaletteScheme(
     primary = LotusColors.Accent, onPrimary = LotusColors.White,
@@ -199,7 +214,22 @@ fun lotusColorScheme() = lightPaletteScheme(
     errorContainer = LotusColors.RedContainer, onErrorContainer = LotusColors.OnRedContainer
 )
 
-fun lotusDarkColorScheme() = indigoDarkColorScheme()
+// 藕荷深色：暗紫底 + 柔和紫粉主色，色相贴近浅色档 Accent #98518A / AccentLight #D68CC5。
+fun lotusDarkColorScheme() = darkPaletteScheme(
+    primary = Color(0xFFE3B5DA), onPrimary = Color(0xFF4A1741),
+    primaryContainer = Color(0xFF6B3260), onPrimaryContainer = Color(0xFFFFD7F5),
+    secondary = Color(0xFFE0BDD8), onSecondary = Color(0xFF422D3F),
+    secondaryContainer = Color(0xFF594253), onSecondaryContainer = Color(0xFFF6D9EF),
+    tertiary = Color(0xFFF0C39A), onTertiary = Color(0xFF4A2812),
+    tertiaryContainer = Color(0xFF5E3E27), onTertiaryContainer = Color(0xFFFFDCC2),
+    background = Color(0xFF1C151B), onBackground = Color(0xFFF2DEEB),
+    surface = Color(0xFF231A22), surfaceVariant = Color(0xFF4B3D48),
+    onSurfaceVariant = Color(0xFFD3C0CE), containerLow = Color(0xFF281E27),
+    containerHigh = Color(0xFF342730), outline = Color(0xFFA08C9C),
+    outlineVariant = Color(0xFF5B4A58), error = Color(0xFFFFB4AB),
+    onError = Color(0xFF690005), errorContainer = Color(0xFF93000A),
+    onErrorContainer = Color(0xFFFFDAD6)
+)
 
 fun inkColorScheme() = lightPaletteScheme(
     primary = InkColors.Accent, onPrimary = InkColors.White,
@@ -214,4 +244,19 @@ fun inkColorScheme() = lightPaletteScheme(
     errorContainer = InkColors.RedContainer, onErrorContainer = InkColors.OnRedContainer
 )
 
-fun inkDarkColorScheme() = indigoDarkColorScheme()
+// 墨白深色：暗青灰底 + 柔和青灰蓝主色，色相贴近浅色档 Accent #3F6878 / AccentLight #89B4C2。
+fun inkDarkColorScheme() = darkPaletteScheme(
+    primary = Color(0xFFA8C9D1), onPrimary = Color(0xFF12353F),
+    primaryContainer = Color(0xFF2A4E5A), onPrimaryContainer = Color(0xFFC6E7F1),
+    secondary = Color(0xFFBECAD0), onSecondary = Color(0xFF22343A),
+    secondaryContainer = Color(0xFF3A4B52), onSecondaryContainer = Color(0xFFD8E6EC),
+    tertiary = Color(0xFFE2C6A0), onTertiary = Color(0xFF40300F),
+    tertiaryContainer = Color(0xFF584626), onTertiaryContainer = Color(0xFFF8E2BE),
+    background = Color(0xFF131A1C), onBackground = Color(0xFFDCE8EC),
+    surface = Color(0xFF182124), surfaceVariant = Color(0xFF3D4B50),
+    onSurfaceVariant = Color(0xFFBDCACE), containerLow = Color(0xFF1C272A),
+    containerHigh = Color(0xFF29363B), outline = Color(0xFF8A9A9F),
+    outlineVariant = Color(0xFF4A595E), error = Color(0xFFFFB4AB),
+    onError = Color(0xFF690005), errorContainer = Color(0xFF93000A),
+    onErrorContainer = Color(0xFFFFDAD6)
+)

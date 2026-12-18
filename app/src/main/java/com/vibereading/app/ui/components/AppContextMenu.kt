@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
@@ -39,6 +40,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -66,6 +68,7 @@ fun AppContextMenu(
     anchorRect: Rect,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    dismissOnBackPress: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val density = LocalDensity.current
@@ -85,14 +88,17 @@ fun AppContextMenu(
     }
     val appear = remember { Animatable(0f) }
     LaunchedEffect(Unit) { appear.animateTo(1f, tween(durationMillis = 140)) }
-    val maxHeight = (LocalConfiguration.current.screenHeightDp.dp - 96.dp).coerceAtLeast(240.dp)
+    val topInsetDp = with(density) { topInsetPx.toDp() }
+    val bottomInsetDp = with(density) { bottomInsetPx.toDp() }
+    val maxHeight = (LocalConfiguration.current.screenHeightDp.dp - topInsetDp - bottomInsetDp - 24.dp)
+        .coerceAtLeast(240.dp)
     Popup(
         popupPositionProvider = positionProvider,
         onDismissRequest = onDismissRequest,
         properties = PopupProperties(
             focusable = true,
             dismissOnClickOutside = true,
-            dismissOnBackPress = true
+            dismissOnBackPress = dismissOnBackPress
         )
     ) {
         Surface(
@@ -124,7 +130,7 @@ fun AppContextMenu(
 }
 
 /**
- * 上下文菜单操作行：图标 + 单行标题，42dp 行高，不放副标题。
+ * 上下文菜单操作行：图标 + 单行标题，48dp 最小热区，不放副标题。
  * 只有会展开二级子菜单的项目传 `showChevron = true`（iOS UIMenu 的右箭头）；
  * 直接执行的动作保持无箭头。
  */
@@ -141,7 +147,7 @@ fun AppContextMenuRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .heightIn(min = 42.dp)
+            .heightIn(min = 48.dp)
             .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -170,7 +176,7 @@ fun AppContextMenuRow(
                 Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
                 modifier = Modifier.size(17.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
             )
         }
     }
@@ -190,7 +196,8 @@ fun AppContextMenuSubHeader(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onBack)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
@@ -237,8 +244,12 @@ fun AppContextMenuOptionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .heightIn(min = 42.dp)
+            .selectable(
+                selected = selected,
+                role = Role.RadioButton,
+                onClick = onClick
+            )
+            .heightIn(min = 48.dp)
             .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

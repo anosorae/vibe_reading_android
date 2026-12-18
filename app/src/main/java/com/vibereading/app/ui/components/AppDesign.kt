@@ -5,10 +5,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,9 +48,6 @@ object AppLayout {
 
     /** 内容卡片圆角（SoftCard 默认 24dp） */
     val CardCorner = 24.dp
-
-    /** 卡片之间的垂直间距（由分组小字 + 上下留白共同形成） */
-    val CardSpacing = 14.dp
 
     /** 列表行最小高度与左右内边距 */
     val RowMinHeight = 48.dp
@@ -104,6 +105,10 @@ fun AppBottomSheet(
         shape = RoundedCornerShape(topStart = AppLayout.SheetCorner, topEnd = AppLayout.SheetCorner),
         containerColor = appCardColor(),
         contentColor = MaterialTheme.colorScheme.onSurface,
+        // material3 1.4.0 的 sheet 会按当前 offset 消耗 top inset 回灌给内容测量：
+        // offset → 顶部 insets padding → sheet 测量高度 → 锚点位置 → snap 回 offset，
+        // 内容接近满屏时构成测量反馈环（面板持续抖动）。固定只保留底部 inset，切断耦合。
+        contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom) },
         content = content
     )
 }
@@ -140,7 +145,8 @@ fun AppSheetHeader(
 }
 
 /**
- * 弹层操作行：与设置列表同一套 16sp 标题 / 12.5sp 说明 / 48dp 最小行高。
+ * 弹层操作行：15.5sp 标题 / 12.5sp 说明 / 48dp 最小行高，左右 20dp 与弹层头
+ * [AppSheetHeader] 对齐是刻意设计（不改成 16dp）；
  * 默认行尾带浅色箭头；`showChevron = false` 用于纯执行动作（开始阅读/删除等）。
  */
 @Composable
@@ -197,7 +203,7 @@ fun AppSheetActionRow(
             Icon(
                 Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -206,9 +212,9 @@ fun AppSheetActionRow(
 
 /** 弹层行间分隔线：与列表内分隔线一致，左右 20dp 留白、0.6dp 细线。 */
 @Composable
-fun AppSheetDivider() {
+fun AppSheetDivider(modifier: Modifier = Modifier) {
     HorizontalDivider(
-        modifier = Modifier.padding(horizontal = AppLayout.PagePadding),
+        modifier = modifier.padding(horizontal = AppLayout.PagePadding),
         thickness = 0.6.dp,
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)
     )

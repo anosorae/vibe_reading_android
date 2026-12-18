@@ -1,6 +1,5 @@
 package com.vibereading.app.ui.reader
 
-import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -9,7 +8,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -17,6 +15,10 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.vibereading.app.ui.theme.ReaderSystemBarOverride
+import com.vibereading.app.ui.theme.SystemBarOverride
+import com.vibereading.app.ui.theme.applySystemBars
+import com.vibereading.app.ui.theme.findActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -40,7 +42,9 @@ fun ReaderSystemUiEffects(
 ): () -> Unit {
     val lifecycleOwner = LocalLifecycleOwner.current
     val view = LocalView.current
-    val activity = view.context as? Activity
+    // Compose 视图的 context 可能是 ContextThemeWrapper，逐层解包到 Activity；
+    // 直接 as? Activity 会在包壳场景下拿到 null，隐藏/恢复系统栏整段失效。
+    val activity = view.context.findActivity()
 
     // DisposableEffect 只在 lifecycleOwner 变化时重注册，观察者闭包若直接捕获参数
     // 会一直持有首帧组合的 syncProgress（当时 window 为空 → chapterOfPage 恒 null，
@@ -91,7 +95,16 @@ fun ReaderSystemUiEffects(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    DisposableEffect(Unit) { onDispose { restoreSystemBars() } }
+    DisposableEffect(Unit) {
+        // 进入阅读器即接管系统栏：VibeReadingTheme 读取该覆盖，切后台回前台时
+        // 生命周期观察者会优先应用阅读器栏色/图标明暗，不再被全局主题覆盖。
+        SystemBarOverride.current = ReaderSystemBarOverride(dark = isDark, background = background)
+        onDispose {
+            // 清掉覆盖后 VibeReadingTheme 会重组并按全局主题重新应用系统栏外观。
+            SystemBarOverride.current = null
+            restoreSystemBars()
+        }
+    }
     BackHandler(onBack = leaveReader)
 
     LaunchedEffect(toolbarHidden, hideStatusBar, hideNavigationBar) {
@@ -105,13 +118,10 @@ fun ReaderSystemUiEffects(
         }
     }
     SideEffect {
+        // 阅读背景或深浅变化时更新覆盖并立即应用（API 35+ 只写图标明暗，不写栏底色）。
+        SystemBarOverride.current = ReaderSystemBarOverride(dark = isDark, background = background)
         activity?.window?.let { window ->
-            WindowCompat.getInsetsController(window, view).apply {
-                isAppearanceLightStatusBars = !isDark
-                isAppearanceLightNavigationBars = !isDark
-            }
-            window.statusBarColor = background.toArgb()
-            window.navigationBarColor = background.toArgb()
+            applySystemBars(window, view, dark = isDark, background = background)
         }
     }
     return leaveReader

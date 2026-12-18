@@ -24,10 +24,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.vibereading.app.R
+import com.vibereading.app.ui.theme.IndigoColors
 import kotlinx.coroutines.delay
 
 /**
@@ -79,6 +81,15 @@ fun LaunchBrandOverlay(
 ) {
     val overlayAlpha = remember { Animatable(1f) }
     val textAlpha = remember { Animatable(0f) }
+    // 文字颜色按启动底色亮度直接决定，不依赖 MaterialTheme：冷启动首帧主题可能尚未就绪，
+    // 避免深色底上压深字（或反之）看不清。
+    val darkBackground = backgroundColor.luminance() < 0.5f
+    val titleColor = if (darkBackground) Color.White else IndigoColors.Charcoal
+    val subtitleColor = if (darkBackground) {
+        Color.White.copy(alpha = 0.72f)
+    } else {
+        IndigoColors.WarmGray
+    }
     LaunchedEffect(Unit) {
         // 时间线必须锚在「首帧真正画出来」之后：慢设备上从组合完成到上屏可能隔好几秒，
         // 按组合时刻计时的话品牌页会在上屏前就播完，用户完全看不到。
@@ -126,13 +137,13 @@ fun LaunchBrandOverlay(
                 text = "译读",
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
+                color = titleColor
             )
             Spacer(Modifier.height(6.dp))
             Text(
                 text = "用双语，阅读更大的世界",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = subtitleColor
             )
         }
     }

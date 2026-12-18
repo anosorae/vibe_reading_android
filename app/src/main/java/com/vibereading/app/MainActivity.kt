@@ -21,13 +21,17 @@ import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.vibereading.app.data.repository.SettingsRepository
 import com.vibereading.app.domain.model.ThemeMode
+import com.vibereading.app.domain.model.ThemeSettings
+import com.vibereading.app.log.AppLog
 import com.vibereading.app.ui.launch.LaunchBrandOverlay
 import com.vibereading.app.ui.launch.LaunchBrandState
 import com.vibereading.app.ui.navigation.AppNavigation
 import com.vibereading.app.ui.theme.LocalIsDarkTheme
+import com.vibereading.app.ui.theme.SystemBarOverride
 import com.vibereading.app.ui.theme.VibeReadingTheme
 import com.vibereading.app.ui.theme.applySystemBarAppearance
 import com.vibereading.app.ui.theme.findActivity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -47,7 +51,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // 启动主题必须在 installSplashScreen() 之前定好：用户强制浅/深色且与系统相反时，
         // values-night 的启动底色会和 App 首帧对不上，这里先按偏好选显式变体。
-        val forcedDark = readForcedDarkMode()
+        val startupTheme = readStartupTheme()
+        val forcedDark = when (startupTheme?.themeMode) {
+            ThemeMode.DARK -> true
+            ThemeMode.LIGHT -> false
+            ThemeMode.SYSTEM, null -> null
+        }
         if (forcedDark != null) {
             setTheme(
                 if (forcedDark) R.style.Theme_VibeReading_Starting_Dark
@@ -93,7 +102,7 @@ class MainActivity : ComponentActivity() {
         )
 
         setContent {
-            VibeReadingTheme {
+            VibeReadingTheme(initialTheme = startupTheme) {
                 Box(Modifier.fillMaxSize()) {
                     // 品牌页播放期间先不组合整个 App：首帧只画轻量的品牌页本身，底层缓冲
                     // 能尽快完成呈现，避免系统启动页退出后先露出一帧还没上屏的窗口（黑屏）。
@@ -121,12 +130,15 @@ class MainActivity : ComponentActivity() {
                     val barView = LocalView.current
                     val barDark = LocalIsDarkTheme.current
                     LaunchedEffect(brandVisible, barDark) {
-                        if (!brandVisible) {
+                        // 阅读器接管系统栏时跳过，避免品牌页补强逻辑覆盖阅读器自定义栏色/图标明暗。
+                        if (!brandVisible && SystemBarOverride.current == null) {
                             withFrameNanos { }
                             val window = barView.context.findActivity()?.window ?: return@LaunchedEffect
                             applySystemBarAppearance(window, barView, barDark)
                             kotlinx.coroutines.delay(60)
-                            applySystemBarAppearance(window, barView, barDark)
+                            if (SystemBarOverride.current == null) {
+                                applySystemBarAppearance(window, barView, barDark)
+                            }
                         }
                     }
                 }
@@ -135,22 +147,26 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * 用户在设置里强制浅色/深色时返回对应深浅；跟随系统、读取失败或超时返回 null，
-     * 交给 values-night 决定（不阻塞启动）。
+     * 同步读取完整启动主题（亮暗 + 强调色），供首帧启动主题选择与 VibeReadingTheme 初始值使用；
+     * 读取失败或超时返回 null，交给系统主题/默认值兜底（不阻塞启动）。
      */
-    private fun readForcedDarkMode(): Boolean? {
-        val mode = runCatching {
+    private fun readStartupTheme(): ThemeSettings? {
+        val theme = try {
             runBlocking {
                 withTimeoutOrNull(THEME_READ_TIMEOUT_MS) {
-                    SettingsRepository(this@MainActivity).theme.settings.first().themeMode
+                    SettingsRepository(this@MainActivity).theme.settings.first()
                 }
             }
-        }.getOrNull() ?: return null
-        return when (mode) {
-            ThemeMode.DARK -> true
-            ThemeMode.LIGHT -> false
-            ThemeMode.SYSTEM -> null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLog.put("读取启动主题失败", e)
+            return null
         }
+        if (theme == null) {
+            AppLog.put("读取启动主题超时，按系统主题启动")
+        }
+        return theme
     }
 
     override fun onNewIntent(intent: Intent) {

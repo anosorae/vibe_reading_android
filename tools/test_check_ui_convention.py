@@ -297,6 +297,30 @@ class CheckUiConventionTest(unittest.TestCase):
         self.assertEqual(1, len(findings))
         self.assertEqual("com/vibereading/app/MainActivity.kt", findings[0][0])
 
+    def test_flags_system_dark_theme_outside_theme_file(self):
+        f = write(
+            self.root,
+            "com/vibereading/app/ui/settings/Page.kt",
+            "val dark = isSystemInDarkTheme()\n",
+        )
+        findings = check_file(f, self.root)
+        self.assertEqual(1, len(findings))
+        self.assertIn("isSystemInDarkTheme", findings[0][1])
+
+    def test_allows_system_dark_theme_only_in_theme_file_and_ignores_comments_strings(self):
+        theme = write(
+            self.root,
+            "com/vibereading/app/ui/theme/Theme.kt",
+            "val dark = isSystemInDarkTheme()\n",
+        )
+        commented = write(
+            self.root,
+            "com/vibereading/app/ui/settings/Page.kt",
+            '// isSystemInDarkTheme()\nval text = "isSystemInDarkTheme()"\n',
+        )
+        self.assertEqual([], check_file(theme, self.root))
+        self.assertEqual([], check_file(commented, self.root))
+
 
 if __name__ == "__main__":
     unittest.main()

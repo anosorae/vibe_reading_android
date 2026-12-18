@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """
-检查 catch / runCatching 错误路径的日志约定（AGENTS.md）。
+检查 catch / runCatching 错误路径的日志约定，以及散落的直接日志 / printStackTrace（AGENTS.md）。
 
 启发式检查，不替代代码审查：catch 与 onFailure 应落日志或重新抛出；
 单表达式 `runCatching { probe() }.getOrNull()` 的可空探测保留为合法用法，但含嵌套块/多语句
 的复杂 runCatching 直接 `.getOrNull()` 且没有 onFailure/附近 AppLog/ignore 时仍视为吞异常。
-特殊的正常回退或日志设施自身失败，可在对应块内写 `// log-check: ignore 原因`，必须说明理由且只豁免该块。
+同时禁止业务代码直接使用 `android.util.Log` / `Log.x(...)`（日志基础设施 `log/` 包除外）
+与无参 `printStackTrace()`。
+特殊的正常回退、日志设施自身失败或确需的例外，可在对应块/行写 `// log-check: ignore 原因`，
+必须说明理由且只豁免对应作用域（块或行）。
 
 用法：python tools/check_log_convention.py [--dir app/src/main/java]
 有疑似点返回 1，干净返回 0。
@@ -26,6 +29,10 @@ LOG_CALL = re.compile(
     r"Log\s*\.\s*[vdiew])\s*\("
 )
 SUPPRESSION = re.compile(r"//\s*log-check:\s*ignore[ \t]+\S[^\r\n]*$")
+DIRECT_ANDROID_LOG = re.compile(r"\bandroid\s*\.\s*util\s*\.\s*Log\b")
+DIRECT_LOG_CALL = re.compile(r"(?<![A-Za-z0-9_])Log\s*\.\s*[vdiewtf]\s*\(")
+PRINT_STACK_TRACE = re.compile(r"\.\s*printStackTrace\s*\(\s*\)")
+LOG_INFRA_PREFIX = "com/vibereading/app/log/"
 
 
 @dataclass(frozen=True)
@@ -219,7 +226,18 @@ def _nearby_log(src: str, start: int, end: int, lines_after: int = 3) -> bool:
     return LOG_CALL.search(src[start:limit]) is not None
 
 
-def inspect_code(code: str) -> list[Finding]:
+def _line_suppressed(code: str, comments: list[tuple[int, int]], index: int) -> bool:
+    """同一行是否有带理由的 `// log-check: ignore 原因` 行注释。"""
+    line = code.count('\n', 0, index) + 1
+    for start, end in comments:
+        if code.count('\n', 0, start) + 1 != line:
+            continue
+        if SUPPRESSION.fullmatch(code[start:end].rstrip()):
+            return True
+    return False
+
+
+def inspect_code(code: str, rel_path: str = "") -> list[Finding]:
     src, comments = _mask_non_code(code)
     findings = []
 
@@ -230,6 +248,12 @@ def inspect_code(code: str) -> list[Finding]:
         start, end = body
         snippet = tuple(line.strip() for line in code[start:end + 1].splitlines()[:2] if line.strip())
         findings.append(Finding(code.count('\n', 0, call) + 1, kind, snippet))
+
+    def report_line(index: int, kind: str):
+        line = code.count('\n', 0, index) + 1
+        lines = code.splitlines()
+        snippet = (lines[line - 1].strip()[:200],) if 0 < line <= len(lines) else ()
+        findings.append(Finding(line, kind, snippet))
 
     for call, body in _catch_blocks(src):
         if not handled(body):
@@ -250,6 +274,20 @@ def inspect_code(code: str) -> list[Finding]:
                 report(match.start(), "runCatching 复杂块直接 getOrNull（无日志/无 onFailure 处理）", body)
             continue
         report(match.start(), "runCatching 疑似吞异常（无日志/无 onFailure 处理）", body)
+
+    if not rel_path.startswith(LOG_INFRA_PREFIX):
+        android_log_spans = [m.span() for m in DIRECT_ANDROID_LOG.finditer(src)]
+        for match in DIRECT_ANDROID_LOG.finditer(src):
+            if not _line_suppressed(code, comments, match.start()):
+                report_line(match.start(), "禁止散落 android.util.Log（请使用 AppLog/LogUtils）")
+        for match in DIRECT_LOG_CALL.finditer(src):
+            if any(start <= match.start() < end for start, end in android_log_spans):
+                continue
+            if not _line_suppressed(code, comments, match.start()):
+                report_line(match.start(), "禁止散落 Log.x()（请使用 AppLog/LogUtils）")
+    for match in PRINT_STACK_TRACE.finditer(src):
+        if not _line_suppressed(code, comments, match.start()):
+            report_line(match.start(), "禁止无参 printStackTrace()（请使用 AppLog.put 或 CrashHandler）")
     return sorted(findings, key=lambda finding: finding.line)
 
 
@@ -262,17 +300,18 @@ def main() -> int:
         parser.error(f"目录不存在：{root}")
     findings = []
     for path in sorted(root.rglob('*.kt')):
-        for finding in inspect_code(path.read_text(encoding='utf-8')):
+        rel = path.relative_to(root).as_posix()
+        for finding in inspect_code(path.read_text(encoding='utf-8'), rel):
             findings.append((path.relative_to(root), finding))
     if not findings:
-        print("干净：未发现无日志的 catch / runCatching。")
+        print("干净：未发现无日志的 catch / runCatching、散落的直接日志或 printStackTrace。")
         return 0
-    print("疑似「吞异常且未落日志」的点（需人工确认，见 AGENTS.md 约定）：")
+    print("疑似违反日志约定的点（需人工确认，见 AGENTS.md / docs/AGENTS-build.md）：")
     for path, finding in findings:
         print(f"  {path}:{finding.line}  [{finding.kind}]")
         for line in finding.snippet:
             print(f"      {line}")
-    print(f"\n共 {len(findings)} 处。合法回退需在对应块内写 // log-check: ignore 原因。")
+    print(f"\n共 {len(findings)} 处。合法回退或例外需在对应块/行内写 // log-check: ignore 原因。")
     return 1
 
 

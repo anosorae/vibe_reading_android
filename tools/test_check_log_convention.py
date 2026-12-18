@@ -164,6 +164,35 @@ runCatching({ load() }).onFailure({ AppLog.put("读取失败", it) })'''
         code = 'runCatching { load() }\nother.onFailure {\n// log-check: ignore best effort\n}'
         self.assertEqual(1, len(checker.inspect_code(code)))
 
+    def test_direct_android_log_and_short_log_calls_are_flagged(self):
+        code = 'import android.util.Log\nfun f() { Log.e("tag", "msg") }\n'
+        findings = checker.inspect_code(code)
+        self.assertEqual([1, 2], [finding.line for finding in findings])
+        self.assertTrue(all("Log" in finding.kind for finding in findings))
+
+        full_path = checker.inspect_code('fun f() { android.util.Log.e("tag", "msg") }\n')
+        self.assertEqual(1, len(full_path))
+
+    def test_log_infrastructure_package_is_allowed(self):
+        code = 'fun f() { android.util.Log.e("tag", "msg") }\nfun g() { Log.w("tag", "msg") }\n'
+        self.assertEqual([], checker.inspect_code(code, "com/vibereading/app/log/AppLog.kt"))
+        self.assertEqual(2, len(checker.inspect_code(code, "com/vibereading/app/ui/Page.kt")))
+
+    def test_print_stack_trace_requires_no_args_and_can_be_suppressed(self):
+        self.assertEqual(1, len(checker.inspect_code("fun f(e: Exception) { e.printStackTrace() }\n")))
+        self.assertEqual(
+            [],
+            checker.inspect_code("fun f(e: Exception, w: java.io.PrintWriter) { e.printStackTrace(w) }\n"),
+        )
+        suppressed = "fun f(e: Exception) { e.printStackTrace() } // log-check: ignore 日志设施自检\n"
+        self.assertEqual([], checker.inspect_code(suppressed))
+        no_reason = "fun f(e: Exception) { e.printStackTrace() } // log-check: ignore\n"
+        self.assertEqual(1, len(checker.inspect_code(no_reason)))
+
+    def test_direct_log_call_in_comment_or_string_is_not_flagged(self):
+        code = '// Log.e("tag", "comment")\nval s = "android.util.Log.e(\\"tag\\", \\"msg\\")"\n'
+        self.assertEqual([], checker.inspect_code(code))
+
     def test_cli_reports_relative_path_and_failure_exit_code(self):
         with tempfile.TemporaryDirectory() as directory:
             Path(directory, "Sample.kt").write_text('runCatching { load() }', encoding="utf-8")

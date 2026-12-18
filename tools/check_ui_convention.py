@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-检查 App 侧 UI 约定（AGENTS.md「UI 设计系统 / 方案 A」）。
+检查 App 侧 UI 约定（app/src/main/java/com/vibereading/app/ui/AGENTS.md「UI 设计系统 / 方案 A」）。
 
 只做高信号的结构性守卫，不替代视觉验收（真机/模拟器截图）：
 1. App 侧 UI 禁止直接写 `Color(0x...)`（书籍封面插画色板与主题定义除外）；
@@ -10,7 +10,9 @@
 4. `ModalBottomSheet` 只允许出现在阅读器与 `AppDesign.kt`（App 侧统一走 `AppBottomSheet`）；
 5. App 侧（`ui/reader/` 除外）禁止 `OutlinedButton(`；
 6. 原始 `DropdownMenu(` 只允许出现在 `AppContextMenu.kt` 的 `AppDropdownMenu` 定义内
-   （以及 `ui/reader/` 的阅读器独立皮肤）。
+   （以及 `ui/reader/` 的阅读器独立皮肤）；
+7. `isSystemInDarkTheme()` 只允许用于 `ui/theme/Theme.kt` 解析全局主题，其余位置必须用
+   `LocalIsDarkTheme`。
 
 匹配前先做源码清洗：注释（`//`、`/* */`，Kotlin 支持嵌套块注释）与字符串/字符字面量
 （含三引号原始字符串与 `${...}` 模板）都替换为空格，并保持原文长度与换行，避免 KDoc
@@ -38,6 +40,7 @@ DETAIL_SCOPE_CALL = re.compile(r"\bSettingsDetailScaffold\s*\(")
 DETAIL_HEADER_CALL = re.compile(r"\bDetailPageHeader\s*\(")
 OUTLINED_BUTTON = re.compile(r"\bOutlinedButton\s*\(")
 RAW_DROPDOWN_MENU = re.compile(r"(?<![A-Za-z0-9_])DropdownMenu\s*\(")
+SYSTEM_DARK_THEME = re.compile(r"\bisSystemInDarkTheme\s*\(")
 FUN_PREFIX = re.compile(r"\bfun\s+$")
 
 
@@ -331,6 +334,13 @@ def check_file(path: Path, root: Path) -> list[tuple[int, str]]:
     for m in RAW_DROPDOWN_MENU.finditer(code):
         if not allowed_raw_dropdown_menu(rel, code, m.start()):
             report(m.start(), "App 侧禁止直接使用 DropdownMenu；请使用 AppDropdownMenu")
+
+    if not rel.endswith("ui/theme/Theme.kt"):
+        for m in SYSTEM_DARK_THEME.finditer(code):
+            report(
+                m.start(),
+                "禁止直接调用 isSystemInDarkTheme()；请使用 LocalIsDarkTheme（仅 ui/theme/Theme.kt 解析全局主题时允许）",
+            )
 
     return findings
 

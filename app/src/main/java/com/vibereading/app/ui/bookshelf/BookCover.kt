@@ -1,6 +1,6 @@
 package com.vibereading.app.ui.bookshelf
 
-import android.graphics.BitmapFactory
+import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -13,6 +13,7 @@ import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,13 +29,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vibereading.app.data.image.BookImageStore
-import com.vibereading.app.log.AppLog
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
  * 书架封面：有 [coverPath]（EPUB 内置封面落盘，ADR-002 D6）时加载真实封面，
- * 失败/为空回退程序化渐变占位（按书名 hash 选色 → 横排书名 → 书脊高光）。
+ * 失败/为空回退程序化渐变占位（按书名 hash 选色 → 横排书名 → 顶亮底暗层次）。
+ * 按当前布局宽度取目标宽做 inSampleSize 降采样，避免书架上多本大封面同时解码撑爆内存；
+ * 图片本身不带 contentDescription（周围已有书名文本，避免 TalkBack 重复朗读）。
  */
 @Composable
 fun BookCover(
@@ -42,25 +45,28 @@ fun BookCover(
     modifier: Modifier = Modifier,
     coverPath: String? = null
 ) {
-    val bitmap = coverPath?.let { path ->
-        produceState<android.graphics.Bitmap?>(initialValue = null, key1 = path) {
-            value = withContext(Dispatchers.IO) {
-                try {
-                    BookImageStore.coverFile(path).takeIf { it.exists() }
-                        ?.let { BitmapFactory.decodeFile(it.absolutePath) }
-                } catch (e: Exception) {
-                    AppLog.put("封面解码失败，回退渐变占位: $path", e)
-                    null
-                }
+    BoxWithConstraints(modifier = modifier) {
+        val density = LocalDensity.current
+        val targetWidthPx = if (constraints.hasBoundedWidth) {
+            with(density) { maxWidth.toPx().roundToInt() }.coerceAtLeast(0)
+        } else {
+            0
+        }
+        val bitmap by produceState<Bitmap?>(
+            initialValue = null,
+            key1 = coverPath,
+            key2 = targetWidthPx
+        ) {
+            value = coverPath?.let { path ->
+                withContext(Dispatchers.IO) { BookImageStore.loadCover(path, targetWidthPx) }
             }
-        }.value
-    }
+        }
 
-    Box(modifier = modifier) {
-        if (bitmap != null) {
+        val cover = bitmap
+        if (cover != null) {
             Image(
-                bitmap = bitmap.asImageBitmap(),
-                contentDescription = title,
+                bitmap = cover.asImageBitmap(),
+                contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
@@ -139,16 +145,22 @@ private fun GradientCover(title: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** 封面渐变色板：暖棕 / 冷绿 / 蓝灰 / 墨青 / 酒红 等低饱和组合。 */
+/**
+ * 封面渐变色板：暖棕 / 冷绿 / 蓝灰 / 墨青 / 酒红 等低饱和组合。
+ *
+ * 对比度依据：纯白 0.94 文字叠在顶部 10% 白色高光后的最亮端，8 组渐变对比度为
+ * 4.73–6.44:1（均 ≥4.5:1）；色相与明度比例沿用原色板，仅整体压暗一档，
+ * 避免浅色渐变上的白字只有 3.4 左右不达标。调色后请用同一口径复算。
+ */
 private object CoverPalettes {
     val PALETTE = listOf(
-        Color(0xFF8A5A44) to Color(0xFF5C3A2B),   // 暖棕
-        Color(0xFF6B8F71) to Color(0xFF3E5543),   // 冷绿
-        Color(0xFF5B7FA8) to Color(0xFF384F6B),   // 蓝灰
-        Color(0xFF4A7B7D) to Color(0xFF2F5354),   // 墨青
-        Color(0xFF9A5B5B) to Color(0xFF663A3A),   // 酒红
-        Color(0xFF7A6BA0) to Color(0xFF4E4270),   // 紫灰
-        Color(0xFFA07A4E) to Color(0xFF6B4F2F),   // 驼金
-        Color(0xFF5E7A6B) to Color(0xFF3C5247)    // 松绿
+        Color(0xFF613F30) to Color(0xFF40291E),   // 暖棕
+        Color(0xFF4B644F) to Color(0xFF2B3B2F),   // 冷绿
+        Color(0xFF3F5976) to Color(0xFF27374B),   // 蓝灰
+        Color(0xFF345657) to Color(0xFF213A3B),   // 墨青
+        Color(0xFF6C4040) to Color(0xFF472929),   // 酒红
+        Color(0xFF554972) to Color(0xFF372E4E),   // 紫灰
+        Color(0xFF705537) to Color(0xFF4B3721),   // 驼金
+        Color(0xFF42554B) to Color(0xFF2A3932)    // 松绿
     )
 }

@@ -11,6 +11,8 @@ import kotlin.math.max
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -117,6 +119,44 @@ class BookImageStoreTest {
         assertTrue(BookImageStore.coverExists(userPath))
         BookImageStore.deleteCover(userPath)
         assertFalse("deleteCover 应删除目标文件", BookImageStore.coverExists(userPath))
+
+        // ── 8. 内嵌封面同样按最长边 1600 降采样后落盘 ──
+        val bigEmbedded = writeJpeg(File(context.cacheDir, "big-embedded.jpg"), 2400, 1800)
+        val embedded10 = BookImageStore.saveEmbeddedCover(10L, bigEmbedded.readBytes())
+        assertEquals("covers/10_embedded.jpg", embedded10)
+        val embeddedBitmap = decode(embedded10!!)
+        assertEquals("内嵌封面最长边应降到 1600", 1600, max(embeddedBitmap.width, embeddedBitmap.height))
+        assertEquals("应保持原始宽高比 4:3", 1200, embeddedBitmap.height)
+        embeddedBitmap.recycle()
+
+        // ── 9. loadCover：按目标宽 inSampleSize 降采样、缓存命中、删除后缓存失效 ──
+        val full = BookImageStore.loadCover(embedded10, 0)
+        assertNotNull("loadCover 应能读取封面", full)
+        assertEquals(1600, full!!.width)
+        val small = BookImageStore.loadCover(embedded10, 200)
+        assertNotNull("按目标宽降采样应成功", small)
+        assertTrue("采样后宽度应不超过目标宽两倍，实际=${small!!.width}", small.width <= 400)
+        assertSame("同一路径/目标宽应命中内存缓存", small, BookImageStore.loadCover(embedded10, 200))
+        BookImageStore.deleteCover(embedded10)
+        assertNull(
+            "deleteCover 后应逐出缓存并返回 null",
+            BookImageStore.loadCover(embedded10, 200)
+        )
+        assertNull(BookImageStore.loadCover(embedded10, 0))
+
+        // ── 10. deleteBookFiles 同时逐出该书的封面与插图缓存 ──
+        val smallJpeg = writeJpeg(File(context.cacheDir, "small-11.jpg"), 120, 160)
+        val embedded11 = BookImageStore.saveEmbeddedCover(11L, smallJpeg.readBytes())!!
+        assertNotNull("删除前应可加载封面", BookImageStore.loadCover(embedded11, 120))
+        val imageBytes = smallJpeg.readBytes()
+        val imageName = BookImageStore.saveImages(11L, mapOf("p.jpg" to imageBytes)) { ".jpg" }["p.jpg"]!!
+        val imageKey = "11/$imageName"
+        assertNotNull("删除前应可加载插图", BookImageStore.loadBitmap(imageKey, 120))
+
+        BookImageStore.deleteBookFiles(11L)
+
+        assertNull("删书后应逐出封面缓存", BookImageStore.loadCover(embedded11, 120))
+        assertNull("删书后应逐出插图缓存", BookImageStore.loadBitmap(imageKey, 120))
     }
 
     private fun decode(coverPath: String): Bitmap =

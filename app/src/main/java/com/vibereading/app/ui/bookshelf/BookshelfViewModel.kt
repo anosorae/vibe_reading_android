@@ -12,12 +12,10 @@ import com.vibereading.app.data.repository.BookGroupRepository
 import com.vibereading.app.data.repository.BookRepository
 import com.vibereading.app.data.repository.ChapterRepository
 import com.vibereading.app.data.repository.SettingsRepository
-import com.vibereading.app.domain.model.AppAccent
 import com.vibereading.app.domain.model.Book
 import com.vibereading.app.domain.model.BookGroup
 import com.vibereading.app.domain.model.BookShelfItem
 import com.vibereading.app.domain.model.ShelfGroupFilter
-import com.vibereading.app.domain.model.ThemeSettings
 import com.vibereading.app.domain.parser.EpubParser
 import com.vibereading.app.domain.parser.SourceLanguageDetector
 import com.vibereading.app.domain.parser.TxtParser
@@ -55,7 +53,6 @@ data class BookshelfUiState(
     val isInitialLoading: Boolean = true,
     /** 书架操作提示（导入结果 / 封面设置结果）。 */
     val shelfMessage: ShelfMessage? = null,
-    val accent: AppAccent = AppAccent.VIBE,
     /** "list" | "grid" —— 默认值与 [BookshelfPrefsStore] 的持久化默认值保持一致（都是 grid） */
     val layout: String = "grid",
     val sort: String = ShelfSort.RECENT,
@@ -75,7 +72,9 @@ class BookshelfViewModel(
     private val chapterRepo: ChapterRepository,
     private val groupRepo: BookGroupRepository,
     private val settingsRepo: SettingsRepository,
-    private val translationCoordinator: TranslationCoordinator
+    private val translationCoordinator: TranslationCoordinator,
+    /** 测试可关闭横幅自动收起，避免虚拟时间自动推进把待断言的瞬时消息清掉。 */
+    private val autoDismissMessages: Boolean = true
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(BookshelfUiState())
@@ -88,7 +87,6 @@ class BookshelfViewModel(
     private val sortPref = combine(settingsRepo.bookshelf.sort, settingsRepo.bookshelf.sortOrder) { sort, order -> sort to order }
 
     private data class ShelfPrefs(
-        val theme: ThemeSettings,
         val layout: String,
         val sort: String,
         val sortOrder: String,
@@ -103,14 +101,13 @@ class BookshelfViewModel(
         val prefs: ShelfPrefs
     )
 
-    // 与书架列表无关的偏好合成流：主题 / 布局 / 排序 / 搜索
+    // 与书架列表无关的偏好合成流：布局 / 排序 / 搜索（主题色走 MaterialTheme，不在此重算）
     private val shelfPrefs = combine(
-        settingsRepo.theme.settings,
         settingsRepo.bookshelf.layout,
         sortPref,
         searchQuery
-    ) { theme, layout, (sort, sortOrder), query ->
-        ShelfPrefs(theme, layout, sort, sortOrder, query)
+    ) { layout, (sort, sortOrder), query ->
+        ShelfPrefs(layout, sort, sortOrder, query)
     }
 
     init {
@@ -141,7 +138,6 @@ class BookshelfViewModel(
                         filteredItems = snapshot.filteredItems,
                         groups = snapshot.groups,
                         groupFilter = snapshot.groupFilter,
-                        accent = snapshot.prefs.theme.accent,
                         layout = snapshot.prefs.layout,
                         sort = snapshot.prefs.sort,
                         sortOrder = snapshot.prefs.sortOrder,
@@ -273,6 +269,7 @@ class BookshelfViewModel(
     private fun showMessage(message: ShelfMessage, durationMs: Long = 4000L) {
         messageJob?.cancel()
         _uiState.update { it.copy(shelfMessage = message) }
+        if (!autoDismissMessages) return
         messageJob = viewModelScope.launch {
             delay(durationMs)
             if (_uiState.value.shelfMessage === message) {

@@ -79,12 +79,15 @@ class BookshelfViewModelTest {
         val coordinator = TranslationCoordinator(
             chapterRepo, FakeTranslationService(), coordinatorScope, app
         )
-        return BookshelfViewModel(bookRepo, chapterRepo, groupRepo, settings, coordinator).also { vm = it }
+        return BookshelfViewModel(
+            bookRepo, chapterRepo, groupRepo, settings, coordinator,
+            autoDismissMessages = false
+        ).also { vm = it }
     }
 
-    /** Room 用真实 IO 线程：等待走真实时钟，避免虚拟时间抢先超时。 */
+    /** Room 用真实 IO 线程：等待走真实时钟，避免虚拟时间抢先超时；10s 兼容 CI 冷启动抖动。 */
     private suspend fun <T> awaitReal(block: suspend () -> T): T =
-        withContext(Dispatchers.Default) { withTimeout(5000) { block() } }
+        withContext(Dispatchers.Default) { withTimeout(10_000) { block() } }
 
     @Test
     fun `shelf items follow sort preference and search query`() = runTest {

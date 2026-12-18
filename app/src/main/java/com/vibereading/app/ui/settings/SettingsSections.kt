@@ -284,9 +284,10 @@ private fun CompanionAddressBlock(
         Spacer(Modifier.height(2.dp))
         Row(
             modifier = Modifier
+                .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .clickable(onClick = onRegenerateToken)
-                .padding(horizontal = 4.dp, vertical = 8.dp),
+                .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(

@@ -3,12 +3,15 @@ package com.vibereading.app.ui.settings
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -17,24 +20,20 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.vibereading.app.BuildConfig
 import com.vibereading.app.ui.components.DetailPageHeader
 import com.vibereading.app.ui.components.SoftCard
 import com.vibereading.app.ui.theme.LocalStableSystemBarInsets
 
 /**
- * 二级页脚手架：大标题头部（玻璃圆形返回钮 + 标题）+ 纵向滚动内容，
+ * 二级页脚手架：紧凑导航头（玻璃圆形返回钮 + 行内标题）+ 纵向滚动内容，
  * 与一级页「大标题 + 白卡」的设计语言一致。标题下不挂说明小字。
  */
 @Composable
 internal fun SettingsDetailScaffold(
     title: String,
-    subtitle: String? = null,
     onBack: () -> Unit,
     scrollState: ScrollState = rememberScrollState(),
     floatingActionButton: @Composable () -> Unit = {},
@@ -50,15 +49,57 @@ internal fun SettingsDetailScaffold(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .imePadding()
                 .verticalScroll(scrollState)
         ) {
             DetailPageHeader(
                 title = title,
-                subtitle = subtitle,
                 onBack = onBack,
                 modifier = Modifier.padding(top = 6.dp)
             )
             Spacer(Modifier.height(2.dp))
+            content()
+        }
+    }
+}
+
+/**
+ * 惰性列表版二级页脚手架：同样的紧凑导航头 + [LazyColumn]，首项固定为导航头，
+ * 其余内容由调用方以 lazy item/items 声明，避免长列表一次性组合全部条目。
+ */
+@Composable
+internal fun SettingsDetailLazyScaffold(
+    title: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    scrollState: LazyListState = rememberLazyListState(),
+    floatingActionButton: @Composable () -> Unit = {},
+    content: LazyListScope.() -> Unit
+) {
+    val stableInsets = LocalStableSystemBarInsets.current
+    Scaffold(
+        modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = stableInsets,
+        floatingActionButton = floatingActionButton
+    ) { padding ->
+        LazyColumn(
+            state = scrollState,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .imePadding()
+        ) {
+            item(key = "settings-detail-header") {
+                Column {
+                    DetailPageHeader(
+                        title = title,
+                        onBack = onBack,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                    Spacer(Modifier.height(2.dp))
+                }
+            }
             content()
         }
     }

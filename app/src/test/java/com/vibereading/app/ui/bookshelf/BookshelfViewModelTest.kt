@@ -101,9 +101,31 @@ class BookshelfViewModelTest {
         assertEquals(SortOrder.ASC, sorted.sortOrder)
 
         viewModel.setSearchQuery("beta")
-        val filtered = awaitReal { viewModel.uiState.first { it.filteredItems.size == 1 } }
+        val filtered = awaitReal {
+            viewModel.uiState.first { it.filteredItems.size == 1 && it.searchQuery == "beta" }
+        }
         assertEquals(listOf("Beta书"), filtered.filteredItems.map { it.book.title })
         assertEquals(2, filtered.items.size) // 全量列表不受搜索影响
+    }
+
+    @Test
+    fun `search query lives in ui state and clearing it restores full list`() = runTest {
+        seedBookAndChapters(db, bookId = 1L, chapterCount = 1, bookTitle = "Alpha")
+        seedBookAndChapters(db, bookId = 2L, chapterCount = 1, bookTitle = "Beta")
+        val viewModel = newVm()
+        awaitReal { viewModel.uiState.first { it.items.size == 2 } }
+
+        viewModel.setSearchQuery("alpha")
+        val filtered = awaitReal {
+            viewModel.uiState.first { it.filteredItems.size == 1 && it.searchQuery == "alpha" }
+        }
+        assertEquals("Alpha", filtered.filteredItems.single().book.title)
+
+        viewModel.setSearchQuery("")
+        val reset = awaitReal {
+            viewModel.uiState.first { it.filteredItems.size == 2 && it.searchQuery.isEmpty() }
+        }
+        assertEquals(2, reset.filteredItems.size)
     }
 
     @Test
@@ -154,8 +176,10 @@ class BookshelfViewModelTest {
         val state = awaitReal { viewModel.uiState.first { it.shelfMessage != null } }
 
         assertFalse(state.isLoading)
-        assertTrue(state.shelfMessage!!.contains("上传成功"))
-        assertTrue(state.shelfMessage!!.contains("2 章"))
+        val message = state.shelfMessage!!
+        assertTrue(message.text.contains("上传成功"))
+        assertTrue(message.text.contains("2 章"))
+        assertFalse(message.isError)
         val book = awaitReal { bookRepo.getShelfItems().first { it.isNotEmpty() } }.single().book
         assertEquals("我的书", book.title)
         assertEquals("zh", book.sourceLanguage)
@@ -190,7 +214,8 @@ class BookshelfViewModelTest {
         viewModel.uploadBook(app, uri)
         val state = awaitReal { viewModel.uiState.first { it.shelfMessage != null } }
 
-        assertTrue(state.shelfMessage!!.contains("上传成功"))
+        assertTrue(state.shelfMessage!!.text.contains("上传成功"))
+        assertFalse(state.shelfMessage!!.isError)
         val book = awaitReal { bookRepo.getShelfItems().first { it.isNotEmpty() } }.single().book
         assertEquals("唐醉", book.title)
         assertEquals("zh", book.sourceLanguage)
@@ -206,7 +231,8 @@ class BookshelfViewModelTest {
         val state = awaitReal { viewModel.uiState.first { it.shelfMessage != null } }
 
         assertFalse(state.isLoading)
-        assertTrue(state.shelfMessage!!.startsWith("上传失败"))
+        assertTrue(state.shelfMessage!!.text.startsWith("上传失败"))
+        assertTrue(state.shelfMessage!!.isError)
         assertTrue(bookRepo.getShelfItems().first().isEmpty())
     }
 

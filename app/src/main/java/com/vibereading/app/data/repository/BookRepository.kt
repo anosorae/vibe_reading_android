@@ -54,6 +54,14 @@ class BookRepository(private val bookDao: BookDao) {
     suspend fun updateGroup(bookId: Long, groupId: Long?): Boolean =
         bookDao.updateGroup(bookId, groupId) > 0
 
+    /** 定向修正总章数（EPUB 剔除空章后更新），返回是否命中书籍。 */
+    suspend fun updateTotalChapters(bookId: Long, totalChapters: Int): Boolean =
+        bookDao.updateTotalChapters(bookId, totalChapters) > 0
+
+    /** 定向更新封面路径（null = 无封面），返回是否命中书籍。 */
+    suspend fun updateCoverPath(bookId: Long, coverPath: String?): Boolean =
+        bookDao.updateCoverPath(bookId, coverPath) > 0
+
     private fun BookEntity.toDomain() = Book(
         id = id, title = title, filePath = filePath,
         totalChapters = totalChapters,

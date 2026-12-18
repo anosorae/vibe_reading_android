@@ -73,4 +73,12 @@ interface BookDao {
     /** 把书移动到指定分组（null = 未分组）；删除分组时的回落由外键 SET NULL 负责。 */
     @Query("UPDATE books SET groupId = :groupId WHERE id = :bookId")
     suspend fun updateGroup(bookId: Long, groupId: Long?): Int
+
+    /** 定向修正总章数（EPUB 剔除空章后更新），不整行覆盖其他字段。 */
+    @Query("UPDATE books SET totalChapters = :totalChapters WHERE id = :bookId")
+    suspend fun updateTotalChapters(bookId: Long, totalChapters: Int): Int
+
+    /** 定向更新封面路径（null = 无封面），避免整行覆盖与并发写竞态。 */
+    @Query("UPDATE books SET coverPath = :coverPath WHERE id = :bookId")
+    suspend fun updateCoverPath(bookId: Long, coverPath: String?): Int
 }

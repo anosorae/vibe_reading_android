@@ -25,7 +25,7 @@ object VibeColors {
     val Parchment = Color(0xFFF3EDE4)   // surfaceVariant / surfaceContainer
     val Linen = Color(0xFFEDE7DC)       // surfaceContainerHigh / surfaceDim
     val Sand = Color(0xFFD9D0C3)        // outlineVariant（分隔线，低对比为设计意图）
-    val Outline = Color(0xFF8F8577)     // outline：浅底 3.39:1
+    val Outline = Color(0xFF887E70)     // outline：浅底 3.73:1；暖米阅读底 3.10:1
     val Stone = Color(0xFFB8AFA3)       // 仅深色阅读底上的弱化文字（浅底 2.03:1，勿用于浅底）
     val Charcoal = Color(0xFF2C2825)
     val Ink = Color(0xFF1A1714)
@@ -42,10 +42,10 @@ object VibeColors {
     val SageLight = Color(0xFFE8F0E4)
     val OnSageLight = Color(0xFF2F4634)
 
-    // 提醒色（琥珀）：亮/暗阅读底都 ≥3.2:1，所以配深色字而非白字。
+    // 提醒色（琥珀）：在新暖米阅读底（#E8E3D0）上 ≥3.1:1，所以配深色字而非白字。
     // 注意：它是**图形用**中间调，不能当 `tertiary` 的文字色 —— 白字或深字压其上
     // 都只有 3.4:1 左右（正在用 `Tertiary`）。
-    val Amber = Color(0xFFA17D2F)
+    val Amber = Color(0xFF9C782B)
     val AmberLight = Color(0xFFF5EAD2)
     val OnAmberLight = Color(0xFF4E3A0D)
 
@@ -247,15 +247,17 @@ object ChapterStatusDarkColors {
 }
 
 // ── Reader background presets ──
+// 取色对齐参考阅读页截图：默认暖米 #E8E3D0，另有纸白 / 浅绿 / 浅蓝三个浅色档；
+// 深色只取截图最后一个颜色 #262626（不铺开中间几档黑）。
 object ReaderBgPresets {
-    val WarmCream = Color(0xFFFAF7F2)
-    val DarkCream = Color(0xFFF5F0E8)
-    val GreenTint = Color(0xFFF0F4EE)
-    val GrayCream = Color(0xFFEEECE8)
-    val DarkNight = Color(0xFF2C2825)
+    val WarmCream = Color(0xFFE8E3D0)
+    val PaperWhite = Color(0xFFF6F6F6)
+    val GreenTint = Color(0xFFE7F0DB)
+    val BlueTint = Color(0xFFDAE4EE)
+    val DarkNight = Color(0xFF262626)
 
     /** 阅读背景档位，**顺序即 `ReadingSettings.bgColorIndex` 的取值语义**：只能追加在末尾，不得插入或重排。 */
-    val all: List<Color> = listOf(WarmCream, DarkCream, GreenTint, GrayCream, DarkNight)
+    val all: List<Color> = listOf(WarmCream, PaperWhite, GreenTint, BlueTint, DarkNight)
 
     /** 深色档位下标（顶栏/底栏/浮层据此取深色或浅色语义色）。 */
     private val darkIndices: Set<Int> = setOf(all.indexOf(DarkNight))

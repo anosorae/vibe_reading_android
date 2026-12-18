@@ -1,6 +1,5 @@
 package com.vibereading.app.ui.bookshelf
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -72,10 +71,6 @@ internal fun BookActionsMenu(
     onDelete: () -> Unit
 ) {
     var page by remember(item.book.id) { mutableStateOf(BookMenuPage.ACTIONS) }
-    // 子菜单里按返回键先回主菜单，再按一次才关闭整个浮层
-    BackHandler(enabled = page != BookMenuPage.ACTIONS) {
-        page = BookMenuPage.ACTIONS
-    }
     // 内嵌封面备份是否存在：决定菜单显示「恢复原封面」还是「移除封面」（与 VM 用同一判据）。
     // 磁盘 stat 放 IO，菜单打开时只查一次；查询完成前不渲染该行，避免文案从「移除」跳成「恢复」
     val canRestoreCover by produceState<Boolean?>(
@@ -93,7 +88,15 @@ internal fun BookActionsMenu(
             page = BookMenuPage.ACTIONS
             onDismiss()
         },
-        dismissOnBackPress = page == BookMenuPage.ACTIONS
+        // 子菜单里按返回键先回主菜单，再按一次才关闭整个浮层
+        onBackPress = {
+            if (page != BookMenuPage.ACTIONS) {
+                page = BookMenuPage.ACTIONS
+                true
+            } else {
+                false
+            }
+        }
     ) {
         when (page) {
             BookMenuPage.GROUP -> {

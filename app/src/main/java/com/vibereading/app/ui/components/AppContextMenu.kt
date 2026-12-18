@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -34,10 +35,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -68,7 +76,8 @@ fun AppContextMenu(
     anchorRect: Rect,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    dismissOnBackPress: Boolean = true,
+    /** 子菜单页吞掉返回键时返回 true（回到父菜单）；返回 false 或无回调则关闭浮层。 */
+    onBackPress: (() -> Boolean)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val density = LocalDensity.current
@@ -87,7 +96,11 @@ fun AppContextMenu(
         )
     }
     val appear = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { appear.animateTo(1f, tween(durationMillis = 140)) }
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        appear.animateTo(1f, tween(durationMillis = 140))
+        focusRequester.requestFocus()
+    }
     val topInsetDp = with(density) { topInsetPx.toDp() }
     val bottomInsetDp = with(density) { bottomInsetPx.toDp() }
     val maxHeight = (LocalConfiguration.current.screenHeightDp.dp - topInsetDp - bottomInsetDp - 24.dp)
@@ -98,33 +111,50 @@ fun AppContextMenu(
         properties = PopupProperties(
             focusable = true,
             dismissOnClickOutside = true,
-            dismissOnBackPress = dismissOnBackPress
+            // 返回键由内容根节点接管：子页先回父菜单，父页才关闭浮层。
+            // Popup 自身的 dismissOnBackPress 会直接关闭整个浮层，无法区分层级。
+            dismissOnBackPress = false
         )
     ) {
-        Surface(
-            modifier = modifier
-                .width(268.dp)
-                .heightIn(max = maxHeight)
-                .graphicsLayer {
-                    val p = appear.value
-                    alpha = p
-                    scaleX = 0.94f + 0.06f * p
-                    scaleY = 0.94f + 0.06f * p
-                },
-            shape = RoundedCornerShape(20.dp),
-            color = appCardColor(),
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            tonalElevation = 0.dp,
-            shadowElevation = 16.dp,
-            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        Box(
+            modifier = Modifier.onPreviewKeyEvent { event ->
+                if (event.key == Key.Back) {
+                    if (event.type == KeyEventType.KeyDown) {
+                        if (onBackPress?.invoke() != true) onDismissRequest()
+                    }
+                    true
+                } else {
+                    false
+                }
+            }
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(vertical = 6.dp),
-                content = content
-            )
+            Surface(
+                modifier = modifier
+                    .width(268.dp)
+                    .heightIn(max = maxHeight)
+                    .graphicsLayer {
+                        val p = appear.value
+                        alpha = p
+                        scaleX = 0.94f + 0.06f * p
+                        scaleY = 0.94f + 0.06f * p
+                    },
+                shape = RoundedCornerShape(20.dp),
+                color = appCardColor(),
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                tonalElevation = 0.dp,
+                shadowElevation = 16.dp,
+                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester)
+                        .focusable()
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 6.dp),
+                    content = content
+                )
+            }
         }
     }
 }

@@ -8,9 +8,6 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
@@ -28,13 +25,13 @@ import com.vibereading.app.data.repository.ReadingTimeRepository
 import com.vibereading.app.data.repository.SettingsRepository
 import com.vibereading.app.log.CrashMark
 import com.vibereading.app.ui.bookshelf.BookshelfViewModel
+import com.vibereading.app.ui.components.AppAlertDialog
 import com.vibereading.app.ui.log.LogViewerScreen
 import com.vibereading.app.ui.reader.ReaderScreen
 import com.vibereading.app.ui.reader.ReaderViewModel
 import com.vibereading.app.ui.reader.TranslationCoordinatorProvider
 import com.vibereading.app.ui.settings.AboutScreen
 import com.vibereading.app.ui.settings.LlmSettingsDetailScreen
-import com.vibereading.app.ui.settings.SettingsScreen
 import com.vibereading.app.ui.settings.SettingsViewModel
 import com.vibereading.app.ui.settings.TextReplaceRuleListScreen
 import com.vibereading.app.ui.settings.TextReplaceRulesScreen
@@ -49,7 +46,6 @@ import kotlinx.coroutines.flow.first
 object Routes {
     const val BOOKSHELF = "bookshelf"
     const val READER = "reader/{bookId}"
-    const val SETTINGS = "settings"
     const val LLM_SETTINGS = "settings/llm"
     const val TRANSLATION_PARAMS = "settings/translation-params"
     const val TEXT_REPLACE_RULES = "settings/text-replace-rules"
@@ -78,22 +74,22 @@ fun AppNavigation(
         }
     }
 
-    // 上次启动若崩溃，本次启动提示用户查看崩溃日志
-    var showCrashPrompt by remember { mutableStateOf(CrashMark.consumeCrashed(application)) }
+    // 上次启动若崩溃，本次启动提示用户查看崩溃日志（标记只在首次组合时消费一次）
+    var showCrashPrompt by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (CrashMark.consumeCrashed(application)) showCrashPrompt = true
+    }
     if (showCrashPrompt) {
-        AlertDialog(
-            onDismissRequest = { showCrashPrompt = false },
-            title = { Text("检测到崩溃") },
-            text = { Text("译读上次异常退出，是否打开日志查看崩溃信息？") },
-            confirmButton = {
-                TextButton(onClick = {
-                    showCrashPrompt = false
-                    navController.navigate(Routes.LOGS)
-                }) { Text("查看日志") }
+        AppAlertDialog(
+            title = "检测到崩溃",
+            message = "译读上次异常退出，是否打开日志查看崩溃信息？",
+            confirmText = "查看日志",
+            dismissText = "忽略",
+            onConfirm = {
+                showCrashPrompt = false
+                navController.navigate(Routes.LOGS)
             },
-            dismissButton = {
-                TextButton(onClick = { showCrashPrompt = false }) { Text("忽略") }
-            }
+            onDismissRequest = { showCrashPrompt = false }
         )
     }
 
@@ -167,7 +163,6 @@ fun AppNavigation(
                     onOpenTranslationParams = { navController.navigate(Routes.TRANSLATION_PARAMS) { launchSingleTop = true } },
                     onOpenTextReplaceRules = { navController.navigate(Routes.TEXT_REPLACE_RULES) { launchSingleTop = true } },
                     onOpenAbout = { navController.navigate(Routes.ABOUT) { launchSingleTop = true } },
-                    onExitProfile = {},
                     externalOpenUri = externalOpenUri,
                     onExternalOpenConsumed = onPendingOpenConsumed,
                     coverTransition = { bookId ->
@@ -209,23 +204,6 @@ fun AppNavigation(
                         }
                     )
                 }
-            }
-
-            composable(Routes.SETTINGS) {
-                val vm: SettingsViewModel = viewModel(
-                    factory = SettingsViewModel.Factory(
-                        settingsRepo, llmProfileRepo, llmService, application
-                    )
-                )
-                SettingsScreen(
-                    vm = vm,
-                    onBack = { navController.popBackStack() },
-                    onOpenLogs = { navController.navigate(Routes.LOGS) { launchSingleTop = true } },
-                    onOpenLlmSettings = { navController.navigate(Routes.LLM_SETTINGS) { launchSingleTop = true } },
-                    onOpenTranslationParams = { navController.navigate(Routes.TRANSLATION_PARAMS) { launchSingleTop = true } },
-                    onOpenTextReplaceRules = { navController.navigate(Routes.TEXT_REPLACE_RULES) { launchSingleTop = true } },
-                    onOpenAbout = { navController.navigate(Routes.ABOUT) { launchSingleTop = true } }
-                )
             }
 
             composable(Routes.LLM_SETTINGS) {

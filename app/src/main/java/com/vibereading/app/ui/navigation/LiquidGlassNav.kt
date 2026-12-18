@@ -307,8 +307,10 @@ private fun RowScope.GlassTabCell(
         animationSpec = tween(durationMillis = 120),
         label = "glassTabPress"
     )
+    // 选中色用 onPrimaryContainer：浅色档深蓝、深色档浅蓝，压在玻璃白/暗底上都满足正文对比度
+    // （直接用 primary 在浅色玻璃上只有 3.6–4.2:1）；未选中保持 onSurfaceVariant
     val tint by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primary
+        targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
         else MaterialTheme.colorScheme.onSurfaceVariant,
         animationSpec = tween(durationMillis = 200),
         label = "glassTabTint"
@@ -333,7 +335,8 @@ private fun RowScope.GlassTabCell(
         ) {
             Icon(
                 tab.icon,
-                contentDescription = tab.label,
+                // 下方已有同文本标签，图标不再重复朗读
+                contentDescription = null,
                 modifier = Modifier.size(22.dp),
                 tint = tint
             )
@@ -377,6 +380,7 @@ internal fun GlassAddBookFab(
             .clickable(
                 interactionSource = interaction,
                 indication = null,
+                role = Role.Button,
                 onClick = onClick
             )
     ) {

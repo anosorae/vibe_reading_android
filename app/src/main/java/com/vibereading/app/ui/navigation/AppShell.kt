@@ -1,6 +1,7 @@
 package com.vibereading.app.ui.navigation
 
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -68,17 +69,16 @@ internal fun AppShell(
     onOpenTranslationParams: () -> Unit,
     onOpenTextReplaceRules: () -> Unit,
     onOpenAbout: () -> Unit,
-    onExitProfile: () -> Unit,
     coverTransition: @Composable (Long) -> Modifier,
     externalOpenUri: Uri? = null,
     onExternalOpenConsumed: () -> Unit = {}
 ) {
     // 三栏内容横向翻页：底栏点按与滑动手势共用同一个 PagerState。
-    // 选中态从 currentPage 派生（拖过半页即切换），底栏胶囊与加号按钮随之更新；
+    // 选中态从 settledPage 派生（吸附落页后才切换），避免拖过半页时底栏胶囊与 FAB 提前闪现；
     // PagerState 自带 saveable，旋转/进程重建后仍停在原来那一栏。
     val tabs = AppTab.entries
     val pagerState = rememberPagerState { tabs.size }
-    val selectedTab = tabs[pagerState.currentPage]
+    val selectedTab = tabs[pagerState.settledPage]
     val scope = rememberCoroutineScope()
     val selectTab: (AppTab) -> Unit = { tab ->
         scope.launch { pagerState.animateScrollToPage(tab.ordinal) }
@@ -98,13 +98,15 @@ internal fun AppShell(
             ShelfMetrics.NavBarHeight + 12.dp
     }
 
-    // 页面内容捕获层 + 帧失效信号：内容每帧重绘后自增，玻璃表面据此跟进重绘模糊底衬
+    // 页面内容捕获层 + 帧失效信号：内容每帧重绘后自增，玻璃表面据此跟进重绘模糊底衬。
+    // 背景模糊只在 API 31+ 可用，低版本不录制离屏层也不写帧信号，避免每帧无谓状态更新。
+    val blurSupported = Build.VERSION.SDK_INT >= 31
     val captureLayer = rememberGraphicsLayer()
     val captureTick = remember { mutableIntStateOf(0) }
 
     // 上传书籍入口收在 AppShell：与玻璃加号按钮同层（原书架 Scaffold 的 FAB 槽位）。
     // TXT 与 EPUB 一起可选（ADR-002）；部分文件管理器对 epub 上报的 MIME 不规范，
-    // 同时给出具体类型与通配扩展名兜底
+    // 同时给出具体类型与 octet-stream 兜底（不用 */*，避免把任意文件都放进选择器）
     val context = LocalContext.current
     val fileLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -121,6 +123,16 @@ internal fun AppShell(
         onExternalOpenConsumed()
     }
 
+    val captureModifier: Modifier = if (blurSupported) {
+        Modifier.drawWithContent {
+            captureLayer.record { this@drawWithContent.drawContent() }
+            drawContent()
+            captureTick.intValue++
+        }
+    } else {
+        Modifier
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -129,11 +141,7 @@ internal fun AppShell(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .drawWithContent {
-                    captureLayer.record { this@drawWithContent.drawContent() }
-                    drawContent()
-                    captureTick.intValue++
-                }
+                .then(captureModifier)
         ) {
             AppTabPager(
                 state = pagerState,
@@ -153,28 +161,28 @@ internal fun AppShell(
                     )
                     AppTab.PROFILE -> SettingsScreen(
                         vm = settingsVm,
-                        onBack = {
-                            selectTab(AppTab.BOOKSHELF)
-                            onExitProfile()
-                        },
                         onOpenLogs = onOpenLogs,
                         onOpenLlmSettings = onOpenLlmSettings,
                         onOpenTranslationParams = onOpenTranslationParams,
                         onOpenTextReplaceRules = onOpenTextReplaceRules,
                         onOpenAbout = onOpenAbout,
-                        showTopBar = false,
                         bottomChromePadding = bottomChromePadding
                     )
                 }
             }
             // 底部渐隐：内容滚到玻璃底栏后先淡出成页面底色，再由玻璃底栏盖在上面；
             // 画在捕获层内部，玻璃底栏拿到的捕获画面也已带这层渐隐，不会透出半截书名/进度。
+            // 渐隐顶与各页滚动容器底部预留对齐（bottomInset + bottomChromePadding，
+            // 其中 bottomChromePadding = 12 + 64 + 16 = 92dp），不再额外多出一段渐隐空白。
             val bottomInsetDp = with(LocalDensity.current) { stableInsets.getBottom(this).toDp() }
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .height(bottomInsetDp + ShelfMetrics.NavBarBottomGap + ShelfMetrics.NavBarHeight + 40.dp)
+                    .height(
+                        bottomInsetDp + ShelfMetrics.NavBarBottomGap +
+                            ShelfMetrics.NavBarHeight + ShelfMetrics.NavBarScrollBreath
+                    )
                     .background(
                         Brush.verticalGradient(
                             0f to Color.Transparent,
@@ -191,7 +199,11 @@ internal fun AppShell(
 
         if (selectedTab == AppTab.BOOKSHELF) {
             GlassAddBookFab(
-                onClick = { fileLauncher.launch(arrayOf("text/plain", "application/epub+zip", "*/*")) },
+                onClick = {
+                    fileLauncher.launch(
+                        arrayOf("text/plain", "application/epub+zip", "application/octet-stream")
+                    )
+                },
                 isDark = isDark,
                 captureLayer = captureLayer,
                 captureTick = captureTick,

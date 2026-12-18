@@ -1,5 +1,4 @@
 package com.vibereading.app.ui.settings
-import com.vibereading.app.ui.components.AppControlShape
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -12,8 +11,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
@@ -32,7 +33,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.vibereading.app.ui.theme.FunctionalColors
+import com.vibereading.app.ui.components.AppControlShape
+import com.vibereading.app.ui.components.appCardColor
 
 /**
  * 三种导入来源（文件/粘贴/网络）共用的预览弹窗。
@@ -59,7 +61,10 @@ internal fun TextRuleImportPreviewDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("选择要导入的规则") },
+        shape = RoundedCornerShape(24.dp),
+        containerColor = appCardColor(),
+        tonalElevation = 0.dp,
+        title = { Text("选择要导入的规则", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
@@ -131,13 +136,12 @@ internal fun TextRuleImportPreviewDialog(
                     )
                 }
 
-                Column(
+                LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 300.dp)
-                        .verticalScroll(rememberScrollState())
                 ) {
-                    preview.candidates.forEachIndexed { index, candidate ->
+                    itemsIndexed(preview.candidates) { index, candidate ->
                         ImportCandidateRow(
                             candidate = candidate,
                             groupTarget = preview.groupTarget,
@@ -163,7 +167,10 @@ internal fun TextRuleImportPreviewDialog(
                 showNewGroup = false
                 newGroupName = ""
             },
-            title = { Text("新建分组") },
+            shape = RoundedCornerShape(24.dp),
+            containerColor = appCardColor(),
+            tonalElevation = 0.dp,
+            title = { Text("新建分组", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
             text = {
                 OutlinedTextField(
                     value = newGroupName,
@@ -231,7 +238,7 @@ private fun ImportCandidateRow(
                     color = if (candidate.duplicate) {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     } else {
-                        FunctionalColors.Green
+                        MaterialTheme.colorScheme.primary
                     }
                 )
             }

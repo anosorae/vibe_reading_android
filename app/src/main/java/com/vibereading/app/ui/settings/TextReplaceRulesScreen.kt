@@ -1,6 +1,6 @@
 package com.vibereading.app.ui.settings
-import com.vibereading.app.ui.components.AppControlShape
 
+import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,9 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.FindReplace
-import androidx.compose.material.icons.outlined.FormatListNumbered
-import androidx.compose.material.icons.outlined.ImportExport
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,14 +33,25 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vibereading.app.log.AppLog
-import com.vibereading.app.ui.theme.FunctionalColors
+import com.vibereading.app.ui.components.AppControlShape
+import com.vibereading.app.ui.components.appCardColor
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private const val MAX_RULE_FILE_BYTES = 4 * 1024 * 1024
 
 /**
  * 替换净化总览页：启用开关 + 规则列表入口 + 导入导出。
@@ -59,6 +67,7 @@ fun TextReplaceRulesScreen(
 ) {
     val state by vm.uiState.collectAsState()
     val scrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
 
     val context = LocalContext.current
     var showPasteImport by remember { mutableStateOf(false) }
@@ -66,12 +75,36 @@ fun TextReplaceRulesScreen(
     var pasteError by remember { mutableStateOf<String?>(null) }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        readRulesFile(context, uri, vm)
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            try {
+                val text = withContext(Dispatchers.IO) { readRulesFile(context, uri) }
+                vm.previewImportText(text, fileLabel(uri))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLog.put("读取替换净化规则文件失败", e)
+                vm.reportError("导入失败：${e.message ?: "未知错误"}")
+            }
+        }
     }
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
-        writeRulesFile(context, uri, vm)
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    writeRulesFile(context, uri, vm.exportJson())
+                }
+                vm.reportSuccess("已导出全部规则")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLog.put("导出替换净化规则失败", e)
+                vm.reportError("导出失败：${e.message ?: "未知错误"}")
+            }
+        }
     }
     val launchFileImport: () -> Unit = {
         importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
@@ -79,6 +112,15 @@ fun TextReplaceRulesScreen(
 
     // 导入成功的提示条在页面顶部；从下方操作后把视图带回顶部。
     LaunchedEffect(state.notice) { scrollState.scrollTo(0) }
+
+    // 粘贴解析成功后会通过 importPreview 接管；此时关闭粘贴输入弹窗。
+    LaunchedEffect(state.importPreview, showPasteImport) {
+        if (showPasteImport && state.importPreview != null) {
+            showPasteImport = false
+            pasteText = ""
+            pasteError = null
+        }
+    }
 
     SettingsDetailScaffold(
         title = "替换净化",
@@ -148,7 +190,10 @@ fun TextReplaceRulesScreen(
                 pasteText = ""
                 pasteError = null
             },
-            title = { Text("粘贴规则 JSON") },
+            shape = RoundedCornerShape(24.dp),
+            containerColor = appCardColor(),
+            tonalElevation = 0.dp,
+            title = { Text("粘贴规则 JSON", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
             text = {
                 Column {
                     OutlinedTextField(
@@ -174,13 +219,8 @@ fun TextReplaceRulesScreen(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val failure = vm.previewImportText(pasteText, "粘贴的 JSON")
-                    if (failure == null) {
-                        showPasteImport = false
-                        pasteText = ""
-                        pasteError = null
-                    } else {
-                        pasteError = failure
+                    vm.previewImportText(pasteText, "粘贴的 JSON") { message ->
+                        pasteError = message
                     }
                 }) { Text("预览") }
             },
@@ -259,15 +299,21 @@ internal fun RuleNoticeBanner(notice: TextRuleNotice, onDismiss: () -> Unit) {
     }
 }
 
-private fun readRulesFile(context: android.content.Context, uri: Uri?, vm: TextRuleViewModel) {
-    if (uri == null) return
-    try {
-        context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { reader ->
-            vm.previewImportText(reader.readText(), fileLabel(uri))
-        } ?: vm.reportError("导入失败：无法读取文件")
-    } catch (e: Exception) {
-        AppLog.put("读取替换净化规则文件失败", e)
-        vm.reportError("导入失败：${e.message ?: "未知错误"}")
+private fun readRulesFile(context: Context, uri: Uri): String {
+    val input = context.contentResolver.openInputStream(uri)
+        ?: throw IOException("无法读取文件")
+    return input.use { stream ->
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(16 * 1024)
+        var total = 0
+        while (true) {
+            val read = stream.read(buffer)
+            if (read == -1) break
+            total += read
+            if (total > MAX_RULE_FILE_BYTES) throw IOException("规则文件超过 4 MB 上限")
+            output.write(buffer, 0, read)
+        }
+        String(output.toByteArray(), Charsets.UTF_8)
     }
 }
 
@@ -277,18 +323,8 @@ private fun fileLabel(uri: Uri): String {
     return if (name.isNullOrBlank()) "文件导入" else "文件：$name"
 }
 
-private fun writeRulesFile(context: android.content.Context, uri: Uri?, vm: TextRuleViewModel) {
-    if (uri == null) return
-    try {
-        val stream = context.contentResolver.openOutputStream(uri)
-        if (stream == null) {
-            vm.reportError("导出失败：无法写入文件")
-            return
-        }
-        stream.bufferedWriter(Charsets.UTF_8).use { it.write(vm.exportJson()) }
-        vm.reportSuccess("已导出全部规则")
-    } catch (e: Exception) {
-        AppLog.put("导出替换净化规则失败", e)
-        vm.reportError("导出失败：${e.message ?: "未知错误"}")
-    }
+private fun writeRulesFile(context: Context, uri: Uri, json: String) {
+    val stream = context.contentResolver.openOutputStream(uri)
+        ?: throw IOException("无法写入文件")
+    stream.bufferedWriter(Charsets.UTF_8).use { it.write(json) }
 }

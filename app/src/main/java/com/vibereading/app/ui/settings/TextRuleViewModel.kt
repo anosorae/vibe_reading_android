@@ -11,6 +11,7 @@ import com.vibereading.app.domain.parser.TextPurifier
 import com.vibereading.app.domain.parser.TextPurifierPreview
 import com.vibereading.app.log.AppLog
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** 页面内一次性提示；[isError] 决定提示条配色，由用户点关闭或下一次操作清除。 */
 data class TextRuleNotice(
@@ -139,8 +141,16 @@ class TextRuleViewModel(
         _uiState.update { it.copy(draft = rule, isNew = false, draftError = null, notice = null) }
     }
 
-    fun cancelEdit() = _uiState.update {
-        it.copy(draft = null, isNew = false, draftError = null, isSaving = false)
+    fun cancelEdit() {
+        _uiState.update { state ->
+            // 保存中不允许取消编辑，避免写入完成后又保留/清空错位。
+            if (state.isSaving) state else state.copy(
+                draft = null,
+                isNew = false,
+                draftError = null,
+                isSaving = false
+            )
+        }
     }
 
     fun updateDraft(transform: (ReplaceRule) -> ReplaceRule) {
@@ -271,30 +281,44 @@ class TextRuleViewModel(
     // ── 导入：三种来源共用预览 + 追加 ──
 
     /**
-     * 解析本地文本并进入导入预览。返回 null 表示已开始预览；
-     * 返回字符串是给「粘贴导入」对话框就地展示的错误。
+     * 解析本地文本并进入导入预览；JSON 解析放在 IO 线程，避免大文件阻塞主线程。
+     * 失败时把错误交给 [onError]（粘贴弹窗就地展示），同时照常更新页面提示条。
      */
-    fun previewImportText(json: String, sourceLabel: String): String? {
-        if (json.isBlank()) return failImport("请先粘贴规则 JSON")
-        val imported = try {
-            store.fromJson(json)
-        } catch (e: Exception) {
-            AppLog.put("解析导入的替换净化规则失败", e)
-            return failImport("导入失败：${e.message ?: "JSON 格式错误"}")
+    fun previewImportText(
+        json: String,
+        sourceLabel: String,
+        onError: (String) -> Unit = {}
+    ) {
+        if (json.isBlank()) {
+            onError(failImport("请先粘贴规则 JSON"))
+            return
         }
-        if (imported.isEmpty()) return failImport("未找到有效规则，未做修改")
-        _uiState.update { state ->
-            state.copy(
-                notice = null,
-                importPreview = buildPreview(
-                    existing = state.rules,
-                    imported = imported,
-                    sourceLabel = sourceLabel,
-                    target = ImportGroupTarget.Keep
+        viewModelScope.launch {
+            val imported = try {
+                withContext(Dispatchers.IO) { store.fromJson(json) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLog.put("解析导入的替换净化规则失败", e)
+                onError(failImport("导入失败：${e.message ?: "JSON 格式错误"}"))
+                return@launch
+            }
+            if (imported.isEmpty()) {
+                onError(failImport("未找到有效规则，未做修改"))
+                return@launch
+            }
+            _uiState.update { state ->
+                state.copy(
+                    notice = null,
+                    importPreview = buildPreview(
+                        existing = state.rules,
+                        imported = imported,
+                        sourceLabel = sourceLabel,
+                        target = ImportGroupTarget.Keep
+                    )
                 )
-            )
+            }
         }
-        return null
     }
 
     fun openRemoteImport() {
@@ -339,7 +363,9 @@ class TextRuleViewModel(
             // 弹窗可能在下载返回的同一瞬间被关闭：取消后不再把预览塞回页面。
             ensureActive()
             val imported = try {
-                store.fromJson(text)
+                withContext(Dispatchers.IO) { store.fromJson(text) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 AppLog.put("解析下载的替换净化规则失败：$resolved", e)
                 _uiState.update {

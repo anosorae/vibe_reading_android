@@ -1,35 +1,34 @@
 package com.vibereading.app.ui.settings
-import com.vibereading.app.ui.components.AppControlShape
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.outlined.FormatListNumbered
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,6 +49,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vibereading.app.domain.model.ReplaceRule
+import com.vibereading.app.ui.components.AppAlertDialog
+import com.vibereading.app.ui.components.AppControlShape
+import com.vibereading.app.ui.components.AppDropdownMenu
 import com.vibereading.app.ui.components.AppSwitch
 
 /**
@@ -60,18 +62,22 @@ import com.vibereading.app.ui.components.AppSwitch
 @Composable
 fun TextReplaceRuleListScreen(vm: TextRuleViewModel, onBack: () -> Unit) {
     val state by vm.uiState.collectAsState()
-    val scrollState = rememberScrollState()
+    val scrollState = rememberLazyListState()
     var showGroupManage by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<ReplaceRule?>(null) }
+    // 每行全局序号预计算一次，避免在 lazy item 里逐行 indexOfFirst（O(n²)）。
+    val globalIndexById = remember(state.rules) {
+        state.rules.withIndex().associate { it.value.id to it.index }
+    }
 
-    // 编辑态下系统返回先回列表，不要直接退出规则列表页。
-    BackHandler(enabled = state.draft != null) { vm.cancelEdit() }
+    // 编辑态下系统返回先回列表，不要直接退出规则列表页；保存中不允许打断。
+    BackHandler(enabled = state.draft != null && !state.isSaving) { vm.cancelEdit() }
 
     // 列表滚到下方再点「添加规则」时，编辑页不能继承滚动位置把顶部字段顶出屏幕；
     // 保存/删除后回到列表也回到顶部，方便看到提示条。
-    LaunchedEffect(state.draft != null, state.notice) { scrollState.scrollTo(0) }
+    LaunchedEffect(state.draft != null, state.notice) { scrollState.scrollToItem(0) }
 
-    SettingsDetailScaffold(
+    SettingsDetailLazyScaffold(
         title = "规则列表",
         onBack = onBack,
         scrollState = scrollState,
@@ -94,90 +100,103 @@ fun TextReplaceRuleListScreen(vm: TextRuleViewModel, onBack: () -> Unit) {
         }
     ) {
         state.notice?.let { notice ->
-            RuleNoticeBanner(notice = notice, onDismiss = vm::consumeNotice)
+            item(key = "notice") {
+                RuleNoticeBanner(notice = notice, onDismiss = vm::consumeNotice)
+            }
         }
 
         val draft = state.draft
         if (draft != null) {
-            TextReplaceRuleEditor(
-                draft = draft,
-                isNew = state.isNew,
-                isSaving = state.isSaving,
-                error = state.draftError,
-                existingGroups = state.groups,
-                onUpdate = vm::updateDraft,
-                onSave = vm::saveDraft,
-                onCancel = vm::cancelEdit,
-                preview = vm::preview
-            )
-        } else if (!state.loaded) {
-            SettingsSection(contentPadding = PaddingValues(20.dp)) {
-                Text(
-                    "正在读取规则…",
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+            item(key = "editor") {
+                TextReplaceRuleEditor(
+                    draft = draft,
+                    isNew = state.isNew,
+                    isSaving = state.isSaving,
+                    error = state.draftError,
+                    existingGroups = state.groups,
+                    onUpdate = vm::updateDraft,
+                    onSave = vm::saveDraft,
+                    onCancel = vm::cancelEdit,
+                    preview = vm::preview
                 )
             }
-        } else {
-            SettingsSection(title = "规则") {
-                if (state.rules.isEmpty()) {
+        } else if (!state.loaded) {
+            item(key = "loading") {
+                SettingsSection(contentPadding = PaddingValues(20.dp)) {
+                    Text(
+                        "正在读取规则…",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        } else if (state.rules.isEmpty()) {
+            item(key = "empty") {
+                SettingsSection(title = "规则") {
                     Box(Modifier.padding(horizontal = 16.dp, vertical = 20.dp)) {
                         EmptyRulesHint(onAdd = vm::startNew)
                     }
-                } else {
-                    Box(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                }
+            }
+        } else {
+            item(key = "filters") {
+                SettingsSection(title = "规则") {
+                    Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                         RuleGroupFilterRow(
                             state = state,
                             onSelect = vm::setGroupFilter,
                             onManage = { showGroupManage = true }
                         )
                     }
-                    if (state.visibleRules.isEmpty()) {
+                }
+            }
+            if (state.visibleRules.isEmpty()) {
+                item(key = "filtered-empty") {
+                    SettingsSection(modifier = Modifier.padding(top = 10.dp)) {
                         Box(Modifier.padding(horizontal = 16.dp, vertical = 18.dp)) {
                             FilteredEmptyHint(onShowAll = { vm.setGroupFilter(RuleGroupFilter.All) })
                         }
-                    } else {
-                        state.visibleRules.forEachIndexed { index, rule ->
-                            if (index > 0) SectionDivider()
-                            val globalIndex = state.rules.indexOfFirst { it.id == rule.id }
-                            RuleRow(
-                                index = if (globalIndex >= 0) globalIndex else index,
-                                rule = rule,
-                                canMoveUp = index > 0,
-                                canMoveDown = index < state.visibleRules.lastIndex,
-                                onToggle = { enabled -> vm.setEnabledForRule(rule.id, enabled) },
-                                onMoveUp = { vm.move(rule.id, -1) },
-                                onMoveDown = { vm.move(rule.id, 1) },
-                                onEdit = { vm.edit(rule.id) },
-                                onDelete = { pendingDelete = rule }
-                            )
-                        }
+                    }
+                }
+            } else {
+                itemsIndexed(
+                    items = state.visibleRules,
+                    key = { _, rule -> rule.id }
+                ) { index, rule ->
+                    val globalIndex = globalIndexById[rule.id] ?: index
+                    SettingsSection(modifier = Modifier.padding(top = 10.dp)) {
+                        RuleRow(
+                            index = globalIndex,
+                            rule = rule,
+                            canMoveUp = index > 0,
+                            canMoveDown = index < state.visibleRules.lastIndex,
+                            onToggle = { enabled -> vm.setEnabledForRule(rule.id, enabled) },
+                            onMoveUp = { vm.move(rule.id, -1) },
+                            onMoveDown = { vm.move(rule.id, 1) },
+                            onEdit = { vm.edit(rule.id) },
+                            onDelete = { pendingDelete = rule }
+                        )
                     }
                 }
             }
         }
         // 给右下角 FAB 留出滚动余量，末条规则不会被遮住。
-        Spacer(Modifier.height(96.dp))
+        item(key = "bottom-spacer") {
+            Spacer(Modifier.height(96.dp))
+        }
     }
 
     pendingDelete?.let { rule ->
-        AlertDialog(
-            onDismissRequest = { pendingDelete = null },
-            title = { Text("删除规则") },
-            text = {
-                Text("确定删除「${rule.displayName}」吗？删除后阅读页会立即恢复被替换的文本。")
+        AppAlertDialog(
+            title = "删除规则",
+            message = "确定删除「${rule.displayName}」吗？删除后阅读页会立即恢复被替换的文本。",
+            confirmText = "删除",
+            destructive = true,
+            onConfirm = {
+                vm.delete(rule.id)
+                pendingDelete = null
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    vm.delete(rule.id)
-                    pendingDelete = null
-                }) {
-                    Text("删除", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text("取消") }
-            }
+            onDismissRequest = { pendingDelete = null }
         )
     }
 
@@ -292,10 +311,17 @@ private fun EmptyRulesHint(onAdd: () -> Unit) {
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(14.dp))
-        OutlinedButton(
+        Button(
             onClick = onAdd,
-            modifier = Modifier.fillMaxWidth(),
-            shape = AppControlShape
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp),
+            shape = AppControlShape,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+                contentColor = MaterialTheme.colorScheme.primary
+            ),
+            elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp)
         ) {
             Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
@@ -318,7 +344,7 @@ private fun RuleRow(
 ) {
     val validationError = rule.validationError()
     var actionsExpanded by remember { mutableStateOf(false) }
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "${index + 1}.",
@@ -326,24 +352,29 @@ private fun RuleRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(end = 6.dp)
             )
-            Text(
-                rule.displayName,
-                fontSize = 15.5.sp,
-                lineHeight = 20.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clickable(onClick = onEdit)
-            )
+                    .heightIn(min = 48.dp)
+                    .clickable(onClick = onEdit),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Text(
+                    rule.displayName,
+                    fontSize = 15.5.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             Spacer(Modifier.width(8.dp))
             AppSwitch(checked = rule.isEnabled, onCheckedChange = onToggle)
             Spacer(Modifier.width(2.dp))
             Box {
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .clickable { actionsExpanded = true },
                     contentAlignment = Alignment.Center
@@ -355,7 +386,7 @@ private fun RuleRow(
                         modifier = Modifier.size(18.dp)
                     )
                 }
-                DropdownMenu(
+                AppDropdownMenu(
                     expanded = actionsExpanded,
                     onDismissRequest = { actionsExpanded = false }
                 ) {

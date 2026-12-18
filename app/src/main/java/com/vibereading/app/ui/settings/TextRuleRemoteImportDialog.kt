@@ -1,6 +1,4 @@
 package com.vibereading.app.ui.settings
-import com.vibereading.app.ui.components.AppControlShape
-import androidx.compose.ui.text.font.FontWeight
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -19,8 +18,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.vibereading.app.ui.components.AppControlShape
+import com.vibereading.app.ui.components.appCardColor
 
 /**
  * 网络导入的链接输入弹窗：下载成功后由 [TextRuleImportPreviewDialog] 接管，
@@ -37,7 +39,10 @@ internal fun TextRuleRemoteImportDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("从网络链接导入", fontWeight = FontWeight.SemiBold) },
+        shape = RoundedCornerShape(24.dp),
+        containerColor = appCardColor(),
+        tonalElevation = 0.dp,
+        title = { Text("从网络链接导入", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
         text = {
             Column {
                 OutlinedTextField(

@@ -1,5 +1,4 @@
 package com.vibereading.app.ui.settings
-import com.vibereading.app.ui.components.AppControlShape
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -9,19 +8,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.FindReplace
-import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -38,7 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vibereading.app.domain.model.ReplaceRule
 import com.vibereading.app.domain.parser.TextPurifierPreview
-import com.vibereading.app.ui.theme.FunctionalColors
+import com.vibereading.app.ui.components.AppControlShape
 
 private const val SAMPLE_CONTENT = "这里是替换净化的示例文本，请收藏本站获得最新章节。"
 private const val SAMPLE_TITLE = "第一章 示例标题"
@@ -243,7 +240,9 @@ internal fun TextReplaceRuleEditor(
         Button(
             onClick = onSave,
             enabled = !isSaving,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 48.dp),
             shape = AppControlShape
         ) {
             if (isSaving) {
@@ -255,11 +254,18 @@ internal fun TextReplaceRuleEditor(
             }
             Text(if (isSaving) "保存中…" else "保存")
         }
-        OutlinedButton(
+        Button(
             onClick = onCancel,
             enabled = !isSaving,
-            modifier = Modifier.weight(1f),
-            shape = AppControlShape
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 48.dp),
+            shape = AppControlShape,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+                contentColor = MaterialTheme.colorScheme.primary
+            ),
+            elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp)
         ) {
             Text("取消")
         }

@@ -1,5 +1,8 @@
 package com.vibereading.app.ui.settings
 
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.lifecycle.viewModelScope
 import com.vibereading.app.data.remote.RuleTextSource
 import com.vibereading.app.data.repository.TextRulePrefsStore
@@ -12,11 +15,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -73,17 +79,21 @@ class TextRuleViewModelTest {
     private fun newVm(source: RuleTextSource = FakeRuleTextSource()): TextRuleViewModel =
         TextRuleViewModel(store, source).also { vm = it }
 
+    /** 真实 IO 线程的异步结果用真实时钟等待，避免 runTest 虚拟时间抢先超时。 */
+    private suspend fun <T> awaitReal(block: suspend () -> T): T =
+        withContext(Dispatchers.Default) { withTimeout(5_000) { block() } }
+
     private suspend fun seedRules(vararg rules: ReplaceRule) {
         store.saveRules(rules.toList())
     }
 
     private suspend fun awaitRules(viewModel: TextRuleViewModel, count: Int): List<ReplaceRule> =
-        withTimeout(2_000) {
+        awaitReal {
             viewModel.uiState.first { it.loaded && it.rules.size == count }.rules
         }
 
     private suspend fun awaitPreview(viewModel: TextRuleViewModel): ImportPreview =
-        withTimeout(2_000) {
+        awaitReal {
             viewModel.uiState.first { it.importPreview != null }.importPreview!!
         }
 
@@ -127,15 +137,82 @@ class TextRuleViewModelTest {
         viewModel.saveDraft()
         val before = awaitRules(viewModel, 1)
 
-        val bad = viewModel.previewImportText("{坏 JSON", "粘贴的 JSON")
+        val badFailure = CompletableDeferred<String>()
+        viewModel.previewImportText("{坏 JSON", "粘贴的 JSON") { badFailure.complete(it) }
+        val bad = awaitReal { badFailure.await() }
         assertNotNull(bad)
         assertNull(viewModel.uiState.value.importPreview)
         assertEquals(before, store.rules.first())
 
-        val empty = viewModel.previewImportText("[]", "粘贴的 JSON")
-        assertTrue(empty!!.contains("未找到有效规则"))
+        val emptyFailure = CompletableDeferred<String>()
+        viewModel.previewImportText("[]", "粘贴的 JSON") { emptyFailure.complete(it) }
+        val empty = awaitReal { emptyFailure.await() }
+        assertTrue(empty.contains("未找到有效规则"))
         assertNull(viewModel.uiState.value.importPreview)
         assertEquals(before, store.rules.first())
+    }
+
+    @Test
+    fun `paste import parse error reports callback and notice`() = runTest {
+        val viewModel = newVm()
+        val failure = CompletableDeferred<String>()
+        viewModel.previewImportText("{坏 JSON", "粘贴的 JSON") { failure.complete(it) }
+        val message = awaitReal { failure.await() }
+
+        assertTrue(message.contains("导入失败"))
+        val state = viewModel.uiState.value
+        assertNull(state.importPreview)
+        assertTrue(state.notice?.isError == true)
+        assertTrue(AppLog.logs.any { "解析导入的替换净化规则失败" in it.message })
+    }
+
+    @Test
+    fun `paste import parses and previews valid rules asynchronously`() = runTest {
+        val viewModel = newVm()
+        val failure = CompletableDeferred<String>()
+        viewModel.previewImportText(
+            """[{"name":"去广告","pattern":"广告","replacement":""}]""",
+            "粘贴的 JSON"
+        ) { failure.complete(it) }
+
+        val preview = awaitPreview(viewModel)
+        assertEquals("粘贴的 JSON", preview.sourceLabel)
+        assertEquals("去广告", preview.candidates.single().rule.name)
+        assertFalse(failure.isCompleted)
+    }
+
+    @Test
+    fun `cancelEdit is ignored while a save is in flight`() = runTest {
+        val writeGate = CompletableDeferred<Unit>()
+        val values = MutableStateFlow(emptyPreferences())
+        val gatedDataStore = object : DataStore<Preferences> {
+            override val data: Flow<Preferences> = values
+            override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences {
+                writeGate.await()
+                return transform(values.value).also { values.value = it }
+            }
+        }
+        val viewModel = TextRuleViewModel(
+            TextRulePrefsStore(gatedDataStore),
+            FakeRuleTextSource()
+        ).also { vm = it }
+        awaitReal { viewModel.uiState.first { it.loaded } }
+
+        viewModel.startNew()
+        viewModel.updateDraft { it.copy(pattern = "广告", replacement = "") }
+        viewModel.saveDraft()
+        assertTrue(viewModel.uiState.value.isSaving)
+        assertNotNull(viewModel.uiState.value.draft)
+
+        viewModel.cancelEdit()
+        assertTrue(viewModel.uiState.value.isSaving)
+        assertNotNull(viewModel.uiState.value.draft)
+
+        writeGate.complete(Unit)
+        val saved = awaitRules(viewModel, 1)
+        assertEquals("广告", saved.single().pattern)
+        assertNull(viewModel.uiState.value.draft)
+        assertFalse(viewModel.uiState.value.isSaving)
     }
 
     @Test
@@ -147,7 +224,7 @@ class TextRuleViewModelTest {
         val rule = awaitRules(viewModel, 1).single()
 
         viewModel.delete(rule.id)
-        val state = withTimeout(2_000) {
+        val state = awaitReal {
             viewModel.uiState.first { it.rules.isEmpty() }
         }
         assertTrue(state.rules.isEmpty())
@@ -188,7 +265,7 @@ class TextRuleViewModelTest {
         assertEquals(3, rules.map { it.id }.toSet().size)
         assertEquals(listOf("分组A", "分组A", "分组B"), rules.map { it.groupName })
 
-        val notice = withTimeout(2_000) {
+        val notice = awaitReal {
             viewModel.uiState.first { it.notice?.text?.contains("已导入") == true }.notice!!
         }
         assertTrue(notice.text.contains("跳过 1 条已存在"))
@@ -254,7 +331,7 @@ class TextRuleViewModelTest {
         awaitRules(viewModel, 1)
         startRemoteDownload(viewModel, "https://example.com/r.json")
 
-        val remote = withTimeout(2_000) {
+        val remote = awaitReal {
             viewModel.uiState.first { it.remote.error != null }.remote
         }
         assertTrue(remote.error!!.contains("解析"))
@@ -270,7 +347,7 @@ class TextRuleViewModelTest {
         awaitRules(viewModel, 1)
         startRemoteDownload(viewModel, "https://example.com/r.json")
 
-        val remote = withTimeout(2_000) {
+        val remote = awaitReal {
             viewModel.uiState.first { it.remote.error != null }.remote
         }
         assertTrue(remote.error!!.contains("404"))
@@ -323,14 +400,14 @@ class TextRuleViewModelTest {
         viewModel.cancelEdit()
 
         viewModel.renameGroup("分组A", "分组C")
-        val renamed = withTimeout(2_000) {
+        val renamed = awaitReal {
             viewModel.uiState.first { it.groupFilter == RuleGroupFilter.Named("分组C") }
         }
         assertEquals(listOf("分组B", "分组C"), renamed.groups)
         assertEquals(listOf(1L), renamed.visibleRules.map { it.id })
 
         viewModel.deleteGroup("分组B")
-        val deleted = withTimeout(2_000) {
+        val deleted = awaitReal {
             viewModel.uiState.first { state ->
                 state.rules.first { it.id == 2L }.groupName == null
             }

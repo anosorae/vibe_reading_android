@@ -1,5 +1,4 @@
 package com.vibereading.app.ui.settings
-import com.vibereading.app.ui.components.AppControlShape
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,6 +9,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -32,6 +32,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vibereading.app.domain.model.ReplaceRule
+import com.vibereading.app.ui.components.AppAlertDialog
+import com.vibereading.app.ui.components.AppControlShape
+import com.vibereading.app.ui.components.appCardColor
 
 /**
  * 分组管理只做重命名与删除——分组由规则派生，没有独立存储。
@@ -51,7 +54,10 @@ internal fun TextRuleGroupManageDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("分组管理", fontWeight = FontWeight.SemiBold) },
+        shape = RoundedCornerShape(24.dp),
+        containerColor = appCardColor(),
+        tonalElevation = 0.dp,
+        title = { Text("分组管理", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 if (groups.isEmpty()) {
@@ -94,8 +100,7 @@ internal fun TextRuleGroupManageDialog(
                                     onClick = {
                                         renaming = group
                                         renameText = group
-                                    },
-                                    modifier = Modifier.size(36.dp)
+                                    }
                                 ) {
                                     Icon(
                                         Icons.Filled.Edit,
@@ -104,10 +109,7 @@ internal fun TextRuleGroupManageDialog(
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
-                                IconButton(
-                                    onClick = { deleting = group },
-                                    modifier = Modifier.size(36.dp)
-                                ) {
+                                IconButton(onClick = { deleting = group }) {
                                     Icon(
                                         Icons.Filled.Delete,
                                         contentDescription = "删除分组 $group",
@@ -130,7 +132,10 @@ internal fun TextRuleGroupManageDialog(
     renaming?.let { group ->
         AlertDialog(
             onDismissRequest = { renaming = null },
-            title = { Text("重命名分组", fontWeight = FontWeight.SemiBold) },
+            shape = RoundedCornerShape(24.dp),
+            containerColor = appCardColor(),
+            tonalElevation = 0.dp,
+            title = { Text("重命名分组", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
             text = {
                 Column {
                     OutlinedTextField(
@@ -169,23 +174,16 @@ internal fun TextRuleGroupManageDialog(
 
     deleting?.let { group ->
         val count = rules.count { it.groupName == group }
-        AlertDialog(
-            onDismissRequest = { deleting = null },
-            title = { Text("删除分组", fontWeight = FontWeight.SemiBold) },
-            text = {
-                Text("删除「$group」后，组内 $count 条规则会移到「未分组」，规则本身不会被删除。")
+        AppAlertDialog(
+            title = "删除分组",
+            message = "删除「$group」后，组内 $count 条规则会移到「未分组」，规则本身不会被删除。",
+            confirmText = "删除",
+            destructive = true,
+            onConfirm = {
+                onDelete(group)
+                deleting = null
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    onDelete(group)
-                    deleting = null
-                }) {
-                    Text("删除", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleting = null }) { Text("取消") }
-            }
+            onDismissRequest = { deleting = null }
         )
     }
 }

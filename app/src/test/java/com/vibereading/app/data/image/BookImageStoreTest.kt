@@ -133,10 +133,10 @@ class BookImageStoreTest {
         val full = BookImageStore.loadCover(embedded10, 0)
         assertNotNull("loadCover 应能读取封面", full)
         assertEquals(1600, full!!.width)
-        val small = BookImageStore.loadCover(embedded10, 200)
-        assertNotNull("按目标宽降采样应成功", small)
-        assertTrue("采样后宽度应不超过目标宽两倍，实际=${small!!.width}", small.width <= 400)
-        assertSame("同一路径/目标宽应命中内存缓存", small, BookImageStore.loadCover(embedded10, 200))
+        val sampled = BookImageStore.loadCover(embedded10, 200)
+        assertNotNull("按目标宽降采样应成功", sampled)
+        assertTrue("采样后宽度应不超过目标宽两倍，实际=${sampled!!.width}", sampled.width <= 400)
+        assertSame("同一路径/目标宽应命中内存缓存", sampled, BookImageStore.loadCover(embedded10, 200))
         BookImageStore.deleteCover(embedded10)
         assertNull(
             "deleteCover 后应逐出缓存并返回 null",

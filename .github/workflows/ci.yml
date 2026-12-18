@@ -16,6 +16,20 @@ jobs:
           # 版本号从 git tag 推导（gitVersionName 需要 tag 可见）
           fetch-depth: 0
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run static convention checks
+        run: |
+          python tools/check_ui_convention.py
+          python tools/check_log_convention.py
+          python tools/check_theme_contrast.py
+
+      - name: Run checker unit tests
+        run: python -B -m unittest discover -s tools -p 'test_check_*.py'
+
       - name: Set up JDK 17
         uses: actions/setup-java@v5
         with:

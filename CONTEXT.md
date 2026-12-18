@@ -19,7 +19,7 @@
 | **中文气泡 (Chinese Bubble)** | 正文为英文时段尾的半透明色块（18×6dp），点击后弹窗显示该段中文侧文本（中文书=中文原文，英文书=中文译文）；视觉叠加层，不参与排版测量 | 弹窗 |
 | **插图 (Illustration)** | 独立成段的正文图片内容单元；双语两侧共用同一张图，无原文气泡，不参与翻译、选词和两端对齐 | 行内图片、富文本 |
 | **插图链接 (Image Link)** | 插图在章节原文中的唯一文本表示：类 markdown 图片链接，携带包内资源键和导入期解码的像素尺寸；分页、渲染、全屏预览均由它派生，不存在独立的图片尺寸数据源 | 独立图片表、运行时探测 |
-| **书籍封面 (Book Cover)** | 书架展示的封面图：来自 EPUB 内置封面或用户上传的本地图片（用户上传优先）；TXT 或封面缺失时回退程序化渐变占位。用户上传的封面可移除，EPUB 有内置封面备份时可恢复原封面 | 格式徽标（已否决） |
+| **书籍封面 (Book Cover)** | 书架展示的封面图：来自 EPUB 内置封面或用户上传的本地图片（用户上传优先）；TXT 或封面缺失时回退程序化渐变占位。封面位图统一经 `BookImageStore.loadCover`（内存 LRU + 按目标宽降采样）解码。用户上传的封面可移除，EPUB 有内置封面备份时可恢复原封面 | 格式徽标（已否决） |
 | **统一章节内容 (Reading Content)** | 分页和滚动共同消费的章节标题、卷名、原文段落、译文和原文范围结构；由 `ReadingContent` 表示 | 分叉渲染数据 |
 | **替换净化规则 (Replace Rule)** | 用户可编辑的「替换内容→替换为」规则（正则/纯文本、书名作用范围、作用标题/正文、启用、顺序、单分组），从 Legado 移植核心字段；全局存于 DataStore JSON，在阅读展示时按序链式作用于展示文本 | 导入时永久改写原文（已否决） |
 | **规则分组 (Rule Group)** | 替换净化规则的浏览组织维度：一条规则只属于一个分组（Legado 多分组值只保留首段），分组由规则自动派生；列表可按分组或「启用 / 未启用」状态筛选，分组可重命名、删除（删除只把规则移到未分组），不参与执行顺序、作用范围或翻译 | 多分组归属、独立分组表 |
@@ -41,7 +41,7 @@
 | **边到边 (Edge-to-Edge)** | 内容延伸到系统栏区域；排版、渲染、滚动 padding 和仿真手势统一扣除状态栏/导航栏 | 系统栏 |
 | **夜间模式 (Night Mode)** | 阅读背景在当前预设与深夜背景之间的快捷切换，独立于全局主题和背景设置；不归属 `ReadingSettings`，存于 `SettingsRepository`（DataStore）并映射到 `ReaderUiState.nightMode` | 背景预设 |
 | **背景色 (Background Preset)** | 阅读器背景预设：暖白、米色、青绿、灰米、深夜；不等同于全局主题 | 夜间模式 |
-| **主题模式 (Theme Mode)** | 全局主题：跟随系统/浅色/深色 × 原木/黛蓝/苔绿/藕荷/墨白；阅读页面配色独立控制 | 阅读背景 |
+| **主题模式 (Theme Mode)** | 全局主题：跟随系统/浅色/深色 × 原木/黛蓝/苔绿/藕荷/墨白；5 套 accent 各有独立深/浅 colorScheme（浅/深 primary 互不相同），`FunctionalColors` 仅作非文字图形/图标圆底（卡片表面 ≥3:1），正文文字用主题色；阅读页面配色独立控制 | 阅读背景 |
 | **章节滑块 (Chapter Slider)** | 阅读器底部控件，显示章节位置并支持拖动跨章跳转；跳转到目标章节原文起点 | 上一章/下一章 |
 | **单手模式 (One-hand Mode)** | 分页类模式开启后左右两侧均翻下一页；滚动模式没有页概念，不生效 | 三段点按 |
 | **章节状态 (Chapter Status)** | `0=待翻译 1=翻译中 2=已翻译 -1=失败 3=过长`；章节翻译结果的耐久、粗粒度状态 | 翻译阶段 |
@@ -57,7 +57,7 @@
 | **已读章节数 (Read Chapter Count)** | 书架卡片与统计页共用的已读章节序号 `N`（「已读 N / M 章」「N/M 章」）：最后阅读章节的 1-based 序号；有阅读进度即至少 1，与 `M` 同为章节粒度（不是页数） | 已译章节数 |
 | **书架进度条 (Shelf Progress Bar)** | 网格卡片 / 列表行尾部的阅读进度（4dp 圆头可见轨道 + 主色渐变填充 + 右侧百分比）；填充带「至少看得见」的下限，未开始阅读不画填充 | 运行时页码 |
 | **App 底栏 (App Bottom Bar)** | 书架 / 统计 / 我的 三个 Tab 的液态玻璃悬浮胶囊导航条（Liquid Glass 风格）：真实背景模糊 + 半透明色调 + 边缘高光，选中态是滑动浅蓝胶囊；加号按钮为同材质蓝色玻璃（真实折射未实现，采用近似方案） | 阅读器底栏 |
-| **统计页 (Statistics Tab)** | 「统计」Tab 的书库全景：本周阅读头牌卡（大数字 + 7/30 天分段 + 柱状图 + 今日/累计/日均三列）、书库一行四格（藏书/在读/读到末章/章节总量，轻彩圆点）、最近阅读（封面缩略图 + 标题 + 进度说明 + 主色百分比）；藏书计数与时长分别由书架条目和 `reading_time_daily` 聚合，与书架同数据源、已读章节数同口径 | 双语覆盖率头牌卡、书库构成卡、底部统计口径小字（已删除） |
+| **统计页 (Statistics Tab)** | 「统计」Tab 的书库全景：本周阅读头牌卡（大数字 + 7/30 天分段 + 柱状图 + 今日/累计/日均三列；本周=周一至今天、7 天柱状图为周一至周日自然周，切到 30 天联动「近 30 天阅读」与近 30 天滚动柱状图，0 秒显示「0 分」）、书库一行四格（藏书/在读/读到末章/章节总量，轻彩圆点）、最近阅读（封面缩略图 + 标题 + 进度说明 + 主色百分比）；藏书计数与时长分别由书架条目和 `reading_time_daily` 聚合，与书架同数据源、已读章节数同口径 | 双语覆盖率头牌卡、书库构成卡、底部统计口径小字（已删除） |
 | **阅读时长 (Reading Time)** | 按天 × 按书累计的阅读秒数（Room `reading_time_daily`，主键 bookId+epochDay，增量累加）：阅读器前台且最近 2 分钟内有任意交互时计时，每满 60 秒心跳落库一次，退出/切后台落盘余量，崩溃最多丢一个心跳；只统计 App 内阅读，Web 伴读不计入；删书随外键级联清掉该书时长；2026-09 起采集，此前历史为空、不估算补造 | 虚构/估算的历史时长 |
 | **视觉基线 (Visual Baseline)** | 当前视觉规范唯一来源是 2026-12 方案 A（`AGENTS.md`「UI 设计系统」与 `ui/components/AppDesign.kt` 等共享组件）；`docs/ADR-006` 仅作历史记录（旧密排 / 背景插画已废止） | 随手调色/字号、按旧设计稿恢复插画 |
 | **思考过程 (Thinking / Reasoning)** | SSE 中的 `reasoning_content`、`reasoning` 或 `thinking` 增量；只在开启思考模式时展示，不混入正式译文 | 正式回复 |
@@ -94,7 +94,7 @@
 | 章节标题编号 | `ChapterTitleRules`；TXT 标题与页眉共用中文/阿拉伯数字、章节单位与包裹括号口径，页眉不重复前置已有章号 |
 | 统一章节标题和正文视觉 | `ReadingContentRenderer`、`PageStyle`、`ReaderMetrics` |
 | 双语段落和中文气泡 | `BilingualParagraph` |
-| 正文插图与封面文件 | 插图链接语法 + `BookImageStore`（私有目录解析、内存位图缓存、删书清理、封面命名与降采样/EXIF 旋正的唯一落点） |
+| 正文插图与封面文件 | 插图链接语法 + `BookImageStore`（私有目录解析、内存位图缓存、删书清理、封面命名与降采样/EXIF 旋正的唯一落点；封面解码统一走 `loadCover`：内存 LRU + 按目标宽降采样） |
 | 阅读器亮暗语义色 | `ReaderPalette.of(isDark)` |
 | 页面几何 | `ReaderPageGeometry.of(...)` |
 | 章节状态颜色 | `chapterStatusColor(status)` |
@@ -110,8 +110,8 @@
 | LLM 配置档案 | `LlmProfileEntity`/`LlmProfileDao`/`LlmProfileRepository`；`LlmSettings` 为运行时子集 |
 | 应用与崩溃日志 | `AppLog`（内存）/ `LogUtils`+`AsyncFileHandler`（文件）/ `CrashHandler`+`CrashMark`（崩溃） |
 | 书架版面度量 | `ui/bookshelf/ShelfMetrics.kt`（方案 A 留白/间距/圆角/封面比例，以及列数、已读章节数、百分比、进度条填充四个纯函数） |
-| App 侧设计底座 | `ui/components/AppDesign.kt`（`AppLayout` 刻度、`AppControlShape`、`AppSectionCaption`、`AppBottomSheet` 系列）+ `AppContextMenu.kt`（`AppContextMenu`/`AppContextMenuRow`/`AppContextMenuSubHeader`/`AppContextMenuOptionRow`/`AppDropdownMenu`）+ `AppAlertDialog.kt`（`AppAlertDialog`）+ `AppControls.kt`（`AppPageTitle`/`DetailPageHeader`/`GlassCircleButton`/`AppSegmentedControl`/`AppSwitch`）+ `AppCards.kt`（`SoftCard`）；约定检查 `tools/check_ui_convention.py` |
-| App 图标 | 唯一源为 `tools/build_launcher_icon.py` 生成的 `ic_launcher_background`/`ic_launcher_foreground`（adaptive icon）；设置身份卡按圆角方形裁切复用这两层，确保与桌面 App 图标一致，不再另行绘制单色/主色代替标 |
+| App 侧设计底座 | `ui/components/AppDesign.kt`（`AppLayout` 刻度、`AppControlShape`、`AppSectionCaption`、`AppBottomSheet` 系列，底部弹层固定 `contentWindowInsets` 仅保留底部安全区）+ `AppContextMenu.kt`（`AppContextMenu`/`AppContextMenuRow`/`AppContextMenuSubHeader`/`AppContextMenuOptionRow`/`AppDropdownMenu`）+ `AppAlertDialog.kt`（`AppAlertDialog`：内容可滚动、按钮最小 48dp）+ `AppControls.kt`（`AppPageTitle`/`DetailPageHeader`/`GlassCircleButton`/`AppSegmentedControl`/`AppSwitch`/`StepperValueInput`）+ `AppCards.kt`（`SoftCard`）；通用控件最小触控目标 48dp；系统栏明暗由 `applySystemBarAppearance` + `SystemBarOverride` 统一管理；约定检查 `tools/check_ui_convention.py` |
+| App 图标 | 唯一源为 `tools/build_launcher_icon.py` 生成的 `ic_launcher_background`/`ic_launcher_foreground`（adaptive icon）；设置身份卡按圆角方形裁切并取中心 72dp 视口（108dp 画布放大 108/72 倍）复用这两层，确保与桌面 App 图标一致，不再另行绘制单色/主色代替标 |
 | 书架分组 | `Book.groupId`（单分组归属）+ `ShelfGroupFilter.matches`（全部/未分组/指定分组的唯一判定）+ `BookGroupRepository`（分组 CRUD 与顺序）；筛选结果只由 `BookshelfViewModel` 从全量书架条目派生 |
 | 书架字号刻度 | `ui/bookshelf/ShelfTypography.kt`（局部刻度，刻意不并进 `AppTypography`） |
 
@@ -141,6 +141,8 @@
 - **书架分组只做浏览组织**：一本书最多一个分组（`books.groupId` 可空外键，删除分组 `ON DELETE SET NULL` 把书回落到未分组），分组不参与阅读进度、译文与导出。筛选只在 `BookshelfViewModel` 内对全量书架条目做，`getBooksWithProgress()` 保持不加分组过滤——统计页与 Web 伴读继续看到全部书籍；新书默认未分组，导入成功后书架筛选回到「全部」。
 - **视觉规范唯一来源**：2026-12 方案 A（`AGENTS.md`「UI 设计系统」）取代旧版书架视觉基线；ADR-006 仅保留为历史决策记录（旧 15dp 边距 / 密排小字 / 背景插画均不再使用），不要按旧稿恢复。
 - **配色冲突以本项目门槛为准**：稿子的强调色当正文文字只有 3.2:1，低于本项目 4.5:1 的硬约束，改色而不是改门槛（ADR-006 D2）。
+- **主题深色方案与功能色**：5 套 accent 各有独立深色 colorScheme，浅/深 primary 互不相同；`FunctionalColors` 仅作非文字图形/图标圆底（在 5 套浅/深卡片表面 ≥3:1），正文文字改用主题色。由 `tools/check_theme_contrast.py` 校验，不达标改色而不是降门槛。
+- **统计口径**：本周 = 周一至今天（7 天柱状图为周一至周日自然周）；切到 30 天时头牌卡联动「近 30 天阅读」与近 30 天滚动柱状图；0 秒显示「0 分」。
 - **伴读进度口径**：伴读端定位与回写都以段落级原文偏移表达——服务端用统一内容模型把章节切成带 `startOffset/endOffset` 的段落下发，Web 端定位到「包含 offset 的段落」，回写「视口顶部段落」的 `startOffset`；与 App 滚动模式的可见项取 offset 口径同构。
 - **翻译前台服务与伴读共存**：伴读服务活跃时，翻译不再单独启动 `TranslationForegroundService`（保活由伴读服务的 WakeLock/WifiLock 覆盖）；伴读未开启时翻译仍走原有前台服务路径。
 - **边到边一致性**：排版几何、PageRenderer、滚动 content padding、卷页覆盖层和仿真手势必须使用同一系统栏扣除公式；内容区宽高按整像素对齐。
@@ -159,7 +161,7 @@
 - **插图是独立段落**：插图以链接形式独占一个段落嵌入原文，参与 `[N]` 编号但翻译 prompt 跳过其内容（编号出现空洞），译文缺失标记由现有兜底逻辑处理；插图块排版不可拆、不参与选词，渲染失败显示占位框。
 - **插图尺寸口径**：分页模式整图适配单页内容区（超高整体缩小，不跨页拆条带）；滚动模式按内容宽等比缩放取自然高度。点击插图进入全屏预览（双指缩放/拖动），预览是视觉叠加层不参与排版。
 - **删书清理图片**：删除书籍时同步删除其私有目录下的插图和封面文件。封面按 `{bookId}_` 全名前缀匹配清理，覆盖内嵌备份 `{id}_embedded.jpg`、用户封面 `{id}_{哈希}.jpg` 与残留 `.tmp`。
-- **封面文件名承载来源与刷新**：`{id}_embedded.jpg` 是导入期内嵌封面且导入后不再改写，充当「恢复原封面」的备份；用户上传封面存为 `{id}_{内容哈希}.jpg`，靠路径变化触发书架 `BookCover`（以 path 为 key 的 `produceState`）重新解码——同名覆盖不会刷新。是否显示「恢复原封面」由 `BookImageStore.canRestoreEmbeddedCover` 判定（当前是用户封面且备份存在），UI 与 ViewModel 共用这一判据。
+- **封面文件名承载来源与刷新**：`{id}_embedded.jpg` 是导入期内嵌封面且导入后不再改写，充当「恢复原封面」的备份；用户上传封面存为 `{id}_{内容哈希}.jpg`，靠路径变化触发书架 `BookCover`（以 path 为 key 的 `produceState`）重新解码——同名覆盖不会刷新。是否显示「恢复原封面」由 `BookImageStore.canRestoreEmbeddedCover` 判定（当前是用户封面且备份存在），UI 与 ViewModel 共用这一判据。封面位图统一经 `BookImageStore.loadCover` 解码（内存 LRU + 按目标宽降采样），`BookCover` 不再直接 `decodeFile`。
 
 ## 交互规则
 

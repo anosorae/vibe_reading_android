@@ -75,3 +75,10 @@
 ## 附记（2026-09 全局设计规范取代本稿取色）
 
 书架**度量基线**（15dp 边距、3 列密排、卡片/徽标/底栏刻度、`ShelfTypography` 字号）继续有效；但本稿记录的**取色**已被全局设计规范（Modern Minimal + iOS-inspired + Soft Card UI，见 `AGENTS.md`「UI 设计系统」）取代：黛蓝档改为背景 `#F6F9FC`、卡片纯白、主文字 `#101828`、分隔线 `#E7EDF4`、主色 `#0A84FF`（按 D1 同一先例加深为 `#0A6FDE`）。书架与底栏经 colorScheme 自动继承新取色，无需单独调整。
+
+## 附记（2026-12 工程门禁与口径同步）
+
+- 当前视觉规范仍以 `AGENTS.md` 方案 A 为准；旧密排 / 背景插画不再恢复。
+- `tools/check_ui_convention.py` 改为源码清洗（注释/字符串）后匹配，并新增 `TopAppBar` 变体、`DetailPageHeader` subtitle、非 reader `OutlinedButton`、原始 `DropdownMenu` 守卫；通用控件最小触控目标 48dp，`AppAlertDialog` 内容可滚动/按钮 48dp，`AppBottomSheet` 固定 `contentWindowInsets`，二级页/表单加 `imePadding`。
+- `tools/check_theme_contrast.py` 新增 5 套 accent 浅/深 primary 互不相同、`FunctionalColors` 非文字图形在 5 套浅/深卡片表面 ≥3:1（淡色档作图标圆底另核对前景）与 `Theme.kt` accent 分支接线校验；`tools/check_log_convention.py` 补充复杂 `runCatching { ... }.getOrNull()` 守卫。
+- CI（`.github/workflows/ci.yml`）在构建与单测前运行三个检查器及 `python -B -m unittest discover -s tools -p 'test_check_*.py'`。

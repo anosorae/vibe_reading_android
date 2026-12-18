@@ -63,7 +63,7 @@ import com.vibereading.app.domain.model.LlmSettings
  * - 设置页的翻译参数不含「提前翻译下一章」（预译是阅读场景的开关）。
  */
 
-/** 区块标题：与「我的」页卡片上方分组小字共用同一组件。 */
+/** 区块标题：与「设置」页卡片上方分组小字共用同一组件。 */
 @Composable
 fun LlmSectionTitle(title: String) {
     AppSectionCaption(title)
@@ -423,7 +423,7 @@ fun LlmProfileEditor(
     }
 }
 
-/** 参数行骨架：与「我的」页设置行同一套字号（16sp 标题），说明可选。 */
+/** 参数行骨架：与「设置」页设置行同一套字号（16sp 标题），说明可选。 */
 @Composable
 private fun LlmParamRow(
     title: String,

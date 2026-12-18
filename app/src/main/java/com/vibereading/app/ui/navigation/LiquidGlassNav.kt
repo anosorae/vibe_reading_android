@@ -2,8 +2,6 @@ package com.vibereading.app.ui.navigation
 
 import android.os.Build
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -29,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -67,6 +66,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.vibereading.app.ui.bookshelf.ShelfMetrics
 import com.vibereading.app.ui.bookshelf.ShelfTypography
@@ -220,7 +220,8 @@ private data class GlassLayers(
  *
  * 与旧「悬浮实底条」的差别：容器是半透明玻璃，背后的页面内容由
  * [LiquidGlassSurface] 每帧模糊后垫在下面，滚动时透出的背景随之变化；
- * 选中态是一枚整体平滑滑动的浅色胶囊（260ms 补间），不是每格各画各的。
+ * 选中态是一枚整体滑动的浅色胶囊，位置直接绑定 [pagerState] 的实时页面偏移，
+ * 手势拖动与点击切页动画都逐帧跟随，不再另跑一段补间导致滞后。
  */
 @Composable
 internal fun GlassBottomBar(
@@ -229,7 +230,8 @@ internal fun GlassBottomBar(
     onSelect: (AppTab) -> Unit,
     captureLayer: GraphicsLayer,
     captureTick: State<Int>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    pagerState: PagerState? = null
 ) {
     val isDark = LocalIsDarkTheme.current
     Box(
@@ -253,16 +255,20 @@ internal fun GlassBottomBar(
                 val tabs = AppTab.entries
                 val cellWidth = maxWidth / tabs.size
                 val inset = ShelfMetrics.NavItemInset
-                // 选中胶囊滑动：260ms 补间（建议 200-300ms 区间的中点）；
-                // 系统关闭动画时 Compose 会随 MotionDurationScale 直接落定
-                val pillX by animateDpAsState(
-                    targetValue = cellWidth * selectedTab.ordinal,
-                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
-                    label = "glassPillX"
-                )
+                // 选中胶囊位置直接跟随 Pager 的实时页偏移（currentPage + offsetFraction）：
+                // 拖动时贴手，点击后与页面切页动画同步滑动；无 Pager 的独立预览场景退回选中序号。
+                val pillFraction: () -> Float = {
+                    pagerState?.let { state ->
+                        (state.currentPage + state.currentPageOffsetFraction)
+                            .coerceIn(0f, (tabs.size - 1).toFloat())
+                    } ?: selectedTab.ordinal.toFloat()
+                }
                 Box(
                     modifier = Modifier
-                        .offset(x = inset + pillX, y = inset)
+                        .offset {
+                            val x = inset + cellWidth * pillFraction()
+                            IntOffset(x.roundToPx(), inset.roundToPx())
+                        }
                         .width(cellWidth - inset * 2)
                         .height(maxHeight - inset * 2)
                         .clip(RoundedCornerShape(ShelfMetrics.NavItemCorner))

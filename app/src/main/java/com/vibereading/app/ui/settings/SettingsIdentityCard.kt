@@ -39,7 +39,7 @@ import com.vibereading.app.ui.components.SoftCard
  * 译读身份卡：直接复用桌面自适应图标的 background + foreground 图层（与 Launcher 图标同源），
  * 按圆角方形裁切 + 极细边界托底，不再用主色渐变 + 单色书本标另画一个假图标。
  *
- * - `我的`页底部入口（默认紧凑形态）：和设置列表同一套行结构——真实 App 图标在左，
+ * - `设置`页底部入口（默认紧凑形态）：和设置列表同一套行结构——真实 App 图标在左，
  *   标题与右侧版本号同行，行尾箭头；版本号作为右侧值而不是另起一行小字。
  * - 关于页品牌头（`showTagline = true`）：Apple 式居中品牌块——大图标、应用名、
  *   标语、版本号，克制留白。
@@ -72,7 +72,7 @@ internal fun SettingsIdentityCard(
     }
 }
 
-/** `我的`页底部入口行：真实 App 图标 + 名称 + 右侧版本值 + 箭头，与其他设置行同高。 */
+/** `设置`页底部入口行：真实 App 图标 + 名称 + 右侧版本值 + 箭头，与其他设置行同高。 */
 @Composable
 private fun IdentityEntryRow(showChevron: Boolean = true) {
     Row(

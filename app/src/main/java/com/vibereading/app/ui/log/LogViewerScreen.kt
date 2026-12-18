@@ -131,7 +131,7 @@ fun LogViewerScreen(onBack: () -> Unit) {
                 }
             )
             Spacer(Modifier.height(12.dp))
-            // 分段胶囊（与「我的 → 外观 → 主题模式」同一控件语言）
+            // 分段胶囊（与「设置 → 外观 → 主题模式」同一控件语言）
             AppSegmentedControl(
                 options = LogTab.entries.map { it.label },
                 selectedIndex = tab.ordinal,

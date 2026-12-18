@@ -16,13 +16,17 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -47,11 +51,11 @@ import kotlinx.coroutines.launch
 internal enum class AppTab(val label: String, val icon: ImageVector) {
     BOOKSHELF("书架", Icons.AutoMirrored.Filled.MenuBook),
     STATISTICS("统计", Icons.Filled.BarChart),
-    PROFILE("我的", Icons.Filled.Person)
+    SETTINGS("设置", Icons.Filled.Settings)
 }
 
 /**
- * 三栏导航外壳（书架 / 统计 / 我的）。
+ * 三栏导航外壳（书架 / 统计 / 设置）。
  *
  * 布局是**悬浮 overlay** 而非 Scaffold bottomBar：Tab 内容铺满整屏（玻璃底栏下方
  * 也有内容可透出），底部滚动余量作为参数下发到各页滚动容器；液态玻璃底栏与
@@ -78,9 +82,20 @@ internal fun AppShell(
     // PagerState 自带 saveable，旋转/进程重建后仍停在原来那一栏。
     val tabs = AppTab.entries
     val pagerState = rememberPagerState { tabs.size }
-    val selectedTab = tabs[pagerState.settledPage]
+    // 选中态：点按后立即切换（高亮与色调跟手），手势拖动仍以落定页为准，
+    // 避免拖过半页时选中态/FAB 提前闪烁；胶囊位置本身直接跟随 PagerState 的实时偏移。
+    var selectedTab by remember { mutableStateOf(tabs[pagerState.settledPage]) }
+    LaunchedEffect(pagerState) {
+        // 用「滚动是否进行中 + 落定页」同步：点按动画若被手势打断并滑回原页，
+        // 落定页数值可能没变，必须在滚动结束时按实际落定页纠正选中态。
+        snapshotFlow { pagerState.isScrollInProgress to pagerState.settledPage }
+            .collect { (scrolling, settled) ->
+                if (!scrolling) selectedTab = tabs[settled]
+            }
+    }
     val scope = rememberCoroutineScope()
     val selectTab: (AppTab) -> Unit = { tab ->
+        selectedTab = tab
         scope.launch { pagerState.animateScrollToPage(tab.ordinal) }
     }
     val isDark = LocalIsDarkTheme.current
@@ -159,7 +174,7 @@ internal fun AppShell(
                         onOpenBook = onOpenBook,
                         bottomChromePadding = bottomChromePadding
                     )
-                    AppTab.PROFILE -> SettingsScreen(
+                    AppTab.SETTINGS -> SettingsScreen(
                         vm = settingsVm,
                         onOpenLogs = onOpenLogs,
                         onOpenLlmSettings = onOpenLlmSettings,
@@ -216,6 +231,7 @@ internal fun AppShell(
         GlassBottomBar(
             stableInsets = stableInsets,
             selectedTab = selectedTab,
+            pagerState = pagerState,
             onSelect = selectTab,
             captureLayer = captureLayer,
             captureTick = captureTick,

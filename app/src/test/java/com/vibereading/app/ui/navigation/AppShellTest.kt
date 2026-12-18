@@ -50,7 +50,7 @@ class AppShellTest {
         setContentWithBar(WindowInsets(0))
         compose.onNodeWithText("书架").assertIsDisplayed()
         compose.onNodeWithText("统计").assertIsDisplayed()
-        compose.onNodeWithText("我的").assertIsDisplayed()
+        compose.onNodeWithText("设置").assertIsDisplayed()
     }
 
     @Test
@@ -58,7 +58,7 @@ class AppShellTest {
         setContentWithBar(WindowInsets(bottom = 24.dp))
         compose.onNodeWithText("书架").assertIsDisplayed()
         compose.onNodeWithText("统计").assertIsDisplayed()
-        compose.onNodeWithText("我的").assertIsDisplayed()
+        compose.onNodeWithText("设置").assertIsDisplayed()
     }
 
     @Test

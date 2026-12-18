@@ -108,35 +108,19 @@ class ShelfMetricsTest {
     }
 
     @Test
-    fun `进度为 0 时不画填充`() {
-        // 未开始阅读不该有一枚假装读过的圆点
-        assertEquals(0f, progressFillWidth(trackWidthPx = 200f, progress = 0f, minFillPx = 12f), 0f)
+    fun `网格进度小字覆盖未开始、进行中与已读完`() {
+        assertEquals("尚未开始", gridProgressLabel(0f, 0))
+        assertEquals("共 20 章", gridProgressLabel(0f, 20))
+        assertEquals("5/20 章", gridProgressLabel(0.25f, 20))
+        assertEquals("已读完", gridProgressLabel(1f, 20))
     }
 
     @Test
-    fun `极低进度至少画出最小宽度`() {
-        // 1% 在 200px 轨道上只有 2px，必须被抬到最小宽度才看得见
-        assertEquals(12f, progressFillWidth(trackWidthPx = 200f, progress = 0.01f, minFillPx = 12f), 0.001f)
-    }
-
-    @Test
-    fun `进度足够大时按比例填充`() {
-        assertEquals(100f, progressFillWidth(trackWidthPx = 200f, progress = 0.5f, minFillPx = 12f), 0.001f)
-        assertEquals(200f, progressFillWidth(trackWidthPx = 200f, progress = 1f, minFillPx = 12f), 0.001f)
-    }
-
-    @Test
-    fun `填充永不超出轨道`() {
-        // 最小宽度比轨道还宽时（极窄卡片）也要夹住，否则圆头会溢出卡片
-        val filled = progressFillWidth(trackWidthPx = 8f, progress = 0.01f, minFillPx = 12f)
-        assertEquals(8f, filled, 0.001f)
-        // 脏数据（进度 > 1）同样夹住
-        assertEquals(200f, progressFillWidth(trackWidthPx = 200f, progress = 3f, minFillPx = 12f), 0.001f)
-    }
-
-    @Test
-    fun `轨道宽度为零时不除零`() {
-        assertEquals(0f, progressFillWidth(trackWidthPx = 0f, progress = 0.5f, minFillPx = 12f), 0f)
+    fun `列表进度说明补充百分比与总章数`() {
+        assertEquals("尚未开始", listProgressLabel(0f, 0))
+        assertEquals("共 20 章", listProgressLabel(0f, 20))
+        assertEquals("已读 5/20 章 · 25%", listProgressLabel(0.25f, 20))
+        assertEquals("已读完 · 共 20 章", listProgressLabel(1f, 20))
     }
 
 }

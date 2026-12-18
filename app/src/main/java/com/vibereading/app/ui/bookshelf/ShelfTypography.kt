@@ -7,8 +7,8 @@ import androidx.compose.ui.unit.sp
 /**
  * 书架专属的字号刻度（方案 A · 晴空 iOS 极简）。
  *
- * 采用系统无衬线字体（Android 原生字形），以 12.5 / 11 / 10.5sp 的轻量层级替代
- * 旧版密排的 9.5 / 8.5sp 极小字，保证 3 列书封下书名与进度仍清晰可读。
+ * 采用系统无衬线字体（Android 原生字形），以 14.5 / 13 / 12 / 10.5sp 的清晰层级替代
+ * 旧版密排的极小字：网格书名允许两行，列表行三行文字靠字号与留白区分，不靠颜色抢眼。
  * 共享刻度（页面大标题、设置行）仍走 `AppPageTitle` / `AppTypography`，不在此重复。
  */
 internal object ShelfTypography {
@@ -25,32 +25,25 @@ internal object ShelfTypography {
     /** 搜索框输入与占位 */
     val searchText = TextStyle(fontSize = 14.sp, lineHeight = 20.sp)
 
-    /** 网格卡片书名 */
+    /** 网格卡片书名：两行，字重克制，与封面一起承担主要视觉重量 */
     val cardTitle = TextStyle(
-        fontSize = 12.5.sp,
-        lineHeight = 18.sp,
-        fontWeight = FontWeight.SemiBold
-    )
-
-    /** 卡片次要行（章节数、列表行元信息） */
-    val cardMeta = TextStyle(
-        fontSize = 11.sp,
-        lineHeight = 15.sp,
+        fontSize = 14.5.sp,
+        lineHeight = 19.sp,
         fontWeight = FontWeight.Medium
     )
 
-    /** 卡片百分比等数字 */
-    val cardNumeric = TextStyle(
-        fontSize = 11.sp,
-        lineHeight = 15.sp,
-        fontWeight = FontWeight.Bold
+    /** 网格卡片进度小字（单行次要色） */
+    val cardMeta = TextStyle(
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        fontWeight = FontWeight.Normal
     )
 
     /** 列表行书名 */
     val rowTitle = TextStyle(
-        fontSize = 16.sp,
-        lineHeight = 21.sp,
-        fontWeight = FontWeight.SemiBold,
+        fontSize = 17.sp,
+        lineHeight = 22.sp,
+        fontWeight = FontWeight.Medium,
         letterSpacing = (-0.1).sp
     )
 
@@ -61,11 +54,11 @@ internal object ShelfTypography {
         fontWeight = FontWeight.Normal
     )
 
-    /** 列表行进度百分比 */
-    val rowNumeric = TextStyle(
+    /** 列表行第二行进度说明（补充百分比与总章数） */
+    val rowMetaSecondary = TextStyle(
         fontSize = 12.sp,
         lineHeight = 16.sp,
-        fontWeight = FontWeight.SemiBold
+        fontWeight = FontWeight.Normal
     )
 
     /** 书籍操作菜单书本头：书名 */

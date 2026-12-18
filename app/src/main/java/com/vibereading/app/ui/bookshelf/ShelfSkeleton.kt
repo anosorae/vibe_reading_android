@@ -53,10 +53,18 @@ internal fun ShelfSkeleton(modifier: Modifier = Modifier) {
                                     .clip(RoundedCornerShape(ShelfMetrics.CardCorner))
                                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                             )
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(10.dp))
                             Box(
                                 Modifier
-                                    .fillMaxWidth(0.72f)
+                                    .fillMaxWidth(0.86f)
+                                    .height(26.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            )
+                            Spacer(Modifier.height(7.dp))
+                            Box(
+                                Modifier
+                                    .fillMaxWidth(0.52f)
                                     .height(10.dp)
                                     .clip(CircleShape)
                                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)

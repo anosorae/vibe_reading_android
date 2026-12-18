@@ -30,7 +30,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -352,13 +352,12 @@ private fun BooksList(
             bottom = bottomChromePadding + 12.dp
         )
     ) {
-        itemsIndexed(items, key = { _, item -> item.book.id }) { index, item ->
+        items(items, key = { it.book.id }) { item ->
             BookRow(
                 item = item,
                 onClick = { onOpenBook(item.book.id) },
                 onLongClick = { rect -> onLongClickBook(item, rect) },
                 onMoreClick = { rect -> onMoreClickBook(item, rect) },
-                showDivider = index < items.lastIndex,
                 coverModifier = coverTransition(item.book.id)
             )
         }

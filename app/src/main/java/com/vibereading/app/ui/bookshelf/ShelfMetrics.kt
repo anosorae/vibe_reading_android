@@ -7,10 +7,11 @@ import kotlin.math.roundToInt
 /**
  * 书架版面的唯一度量来源（方案 A · 晴空 iOS 极简）。
  *
- * 网格与列表共用同一条视觉语言：封面直接落在页面上、不套白色卡片容器。
- * 网格是 3 列封面流（页面左右 20dp、列间距 14dp、行间距 18dp、封面 12dp 圆角）；
- * 列表是平面 inset 列表行（44×62 小封面 + 标题/当前章/进度，细线内缩到文字起点分隔），
- * 不再给每一行套带投影的白色厚卡。卡片宽度不写死：列数按可用宽度推，
+ * 网格与列表共用同一套视觉语言：封面直接落在页面上、不套白色卡片容器。
+ * 网格是 3 列封面流（页面左右 20dp、列间距 14dp、行间距 26dp、封面 10dp 圆角），
+ * 封面下只保留两行书名与一行灰色进度小字，不再画进度条和主色百分比。
+ * 列表是 52dp 宽封面的无分隔线列表行（上下 14dp 留白、图文间距 16dp），
+ * 靠留白分组，不再给每一行套带投影的白色厚卡。卡片宽度不写死：列数按可用宽度推，
  * 392dp 屏上正好落到 3 列 × 108dp，与方案 A 效果图一致。
  */
 internal object ShelfMetrics {
@@ -20,9 +21,9 @@ internal object ShelfMetrics {
     /** 顶栏与排序行的左右留白：与网格、底栏共用同一条对齐线 */
     val HeaderPadding = 20.dp
 
-    /** 网格列间距与行间距（列更紧、行更松，给书名/进度留呼吸） */
+    /** 网格列间距与行间距（列更紧、行更松，给两行书名与进度小字留呼吸） */
     val GridSpacing = 14.dp
-    val GridRowSpacing = 18.dp
+    val GridRowSpacing = 26.dp
 
     /** 卡片宽度下限：再窄书名就只能显示一两个字 */
     val MinCardWidth = 118.dp
@@ -31,22 +32,13 @@ internal object ShelfMetrics {
     const val CoverAspect = 108f / 152f
 
     /** 封面圆角 */
-    val CardCorner = 12.dp
+    val CardCorner = 10.dp
 
-    /** 进度条：轨道高 4dp；填充最窄 4dp（刚开始读也仍有一枚圆点） */
-    val ProgressTrackHeight = 4.dp
-    val ProgressMinFill = 4.dp
-
-    /** 进度条与右侧百分比之间的间隙 */
-    val ProgressPercentGap = 10.dp
-
-    /** 列表行：44×62 封面、82dp 最小行高、文字与封面间距 14dp，分隔线内缩到文字起点 */
-    val ListCoverWidth = 44.dp
+    /** 列表行：52dp 宽封面、8dp 圆角、上下 14dp 留白、图文间距 16dp，行间无分隔线 */
+    val ListCoverWidth = 52.dp
     val ListCoverCorner = 8.dp
-    val ListRowMinHeight = 82.dp
-    val ListRowVerticalPadding = 10.dp
-    val ListContentGap = 14.dp
-    val ListDividerInset = ListCoverWidth + ListContentGap
+    val ListRowVerticalPadding = 14.dp
+    val ListContentGap = 16.dp
 
     /** 顶栏两枚玻璃圆钮的间距（圆钮尺寸由 GlassCircleButton 默认 40dp 统一） */
     val HeaderButtonGap = 10.dp
@@ -115,14 +107,24 @@ internal fun readChapters(progress: Float, totalChapters: Int): Int {
 internal fun percentLabel(progress: Float): String =
     "${(progress.coerceIn(0f, 1f) * 100f).roundToInt()}%"
 
-/**
- * 进度条填充宽度（px）：名义比例之外还有一条「至少看得见」的下限，
- * 否则 1% 在 110dp 宽的轨道上不足 1px，等于没有反馈。
- * 进度为 0 时返回 0（未开始阅读不该有一枚假装读过的圆点）。
- */
-internal fun progressFillWidth(trackWidthPx: Float, progress: Float, minFillPx: Float): Float {
-    if (trackWidthPx <= 0f) return 0f
-    val fraction = progress.coerceIn(0f, 1f)
-    if (fraction <= 0f) return 0f
-    return maxOf(trackWidthPx * fraction, minFillPx).coerceAtMost(trackWidthPx)
+/** 网格卡片下方的灰色进度小字：单行，不显示百分比与进度条。 */
+internal fun gridProgressLabel(progress: Float, totalChapters: Int): String {
+    val read = readChapters(progress, totalChapters)
+    return when {
+        totalChapters <= 0 -> "尚未开始"
+        read >= totalChapters -> "已读完"
+        read > 0 -> "$read/$totalChapters 章"
+        else -> "共 $totalChapters 章"
+    }
+}
+
+/** 列表行第二行灰色进度说明：补充百分比与总章数。 */
+internal fun listProgressLabel(progress: Float, totalChapters: Int): String {
+    val read = readChapters(progress, totalChapters)
+    return when {
+        totalChapters <= 0 -> "尚未开始"
+        read >= totalChapters -> "已读完 · 共 $totalChapters 章"
+        read > 0 -> "已读 $read/$totalChapters 章 · ${percentLabel(progress)}"
+        else -> "共 $totalChapters 章"
+    }
 }

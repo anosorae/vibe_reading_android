@@ -6,7 +6,7 @@
 
 - 颜色用 `ReaderPalette`；全局主题强调色用 `MaterialTheme.colorScheme.primary`（禁止按 `AppAccent` 手工重算——深色档会拿到浅色 token；也禁止把 accent 当参数层层穿透）；主题深浅用 `LocalIsDarkTheme`（不是 `isSystemInDarkTheme()`）。
 - 几何用 `ReaderPageGeometry`；排版常量用 `ReaderMetrics`；**页面版面几何用 `PageLayoutPlanner`**；中文两端对齐用 `CjkJustifier`。
-- 圆角与排版刻度用 `MaterialTheme.shapes`/`AppTypography`（书架 3 列密排卡片的局部字号刻度是刻意的例外，用 `ShelfTypography`）；书架版面度量用 `ShelfMetrics`（列数/列宽/已读章节数/百分比/进度条填充五个纯函数都在这里，不要在 Composable 里另算）；书架进度用 `BookShelfItem.progressOf`。
+- 圆角与排版刻度用 `MaterialTheme.shapes`/`AppTypography`（书架 3 列密排卡片的局部字号刻度是刻意的例外，用 `ShelfTypography`）；书架版面度量用 `ShelfMetrics`（列数/列宽/已读章节数/百分比/进度文案等纯函数都在这里，不要在 Composable 里另算）；书架进度用 `BookShelfItem.progressOf`。
 - 阅读背景档位用 `ReaderBgPresets.all`/`isDark`；阅读器 chrome 固定配色 `ReaderChromeColors` 与弹窗皮肤 `ReaderSheetTheme`（阅读器强调色 `ReaderPalette.accent`、跟主题的交互强调色 `themeAccent`，底栏控件过 `readerControlAccent` 提亮）；章节状态颜色/提示用 `chapterStatusColor`/`chapterStatusHint`（必须传「自己所在那层表面」的深浅：阅读器正文与目录抽屉等阅读页内表面按阅读背景深浅（`ReaderBgPresets.isDark` + nightMode 折算），仍挂在 Material 主题上的表面才用 `LocalIsDarkTheme`）。
 - 系统栏明暗用 `applySystemBarAppearance` + `SystemBarOverride`。
 

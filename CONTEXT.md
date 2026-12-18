@@ -52,10 +52,10 @@
 | **书架 (Bookshelf)** | App 首屏与书库入口：大标题「书架」+ 搜索/布局玻璃圆钮、排序与分组胶囊、封面网格 / 列表；导入书籍、设置封面、修正原文语言、删除都从这里进入 | 阅读器 |
 | **书架分组 (Shelf Group)** | 书架的浏览组织维度：一本书最多属于一个分组（单分组归属），排序行可选择「全部 / 未分组 / 某分组」筛选；分组可新建、重命名、排序、删除，删除分组把书移回「未分组」而不删书、不影响译文与进度；只作用于 App 书架浏览，统计页与 Web 伴读仍展示全部书籍 | 多分组归属、分组封面/显隐（不做） |
 | **外部打开导入 (External Open Import)** | 从其它应用「用其他应用打开」或「分享到译读」把 TXT/EPUB 交给 App：回到书架执行与「＋」选择文件相同的解析/入库流程，成功后自动打开新书，失败留在书架显示横幅；同一 intent 不重复导入 | 另建一套外部导入解析、多文件批量导入（不做） |
-| **书架卡片 (Shelf Card)** | 书架上一本书的展示单元：封面直接落在页面底色上（无白卡容器）、书名、进度信息与细进度条；网格与列表共用同一套「无白卡」视觉语言（封面圆角、进度条、主色百分比），列表行收敛为书名 / 当前章 / 进度条三层并用内缩细线分隔，不再每行套白色厚卡；网格封面右上角不加徽标或 ⋯ 浮层 | 列表套白色厚卡（已否决） |
-| **书架布局模式 (Shelf Layout Mode)** | 书架的两种排布：`grid` 三列封面网格（主形态）与 `list` 平面 inset 列表行（44×62 小封面 + 内缩分隔线，无卡片容器）；默认 `grid`，按用户选择持久化 | 翻页类型 |
+| **书架卡片 (Shelf Card)** | 书架上一本书的展示单元：封面直接落在页面底色上（无白卡容器），靠留白与字号层级组织信息，不画进度条、不用主色百分比；网格卡片为两行书名 + 一行次要色进度小字，列表行为 52dp 宽封面 + 书名 / 当前章 / 进度说明三行文字、行间无分隔线，不再每行套白色厚卡；网格封面右上角不加徽标或 ⋯ 浮层 | 列表套白色厚卡（已否决）、书架进度条 |
+| **书架布局模式 (Shelf Layout Mode)** | 书架的两种排布：`grid` 三列封面网格（主形态）与 `list` 平面 inset 列表行（52dp 宽封面 + 上下 14dp 留白，无卡片容器、无分隔线）；默认 `grid`，按用户选择持久化 | 翻页类型 |
 | **已读章节数 (Read Chapter Count)** | 书架卡片与统计页共用的已读章节序号 `N`（「已读 N / M 章」「N/M 章」）：最后阅读章节的 1-based 序号；有阅读进度即至少 1，与 `M` 同为章节粒度（不是页数） | 已译章节数 |
-| **书架进度条 (Shelf Progress Bar)** | 网格卡片 / 列表行尾部的阅读进度（4dp 圆头可见轨道 + 主色渐变填充 + 右侧百分比）；填充带「至少看得见」的下限，未开始阅读不画填充 | 运行时页码 |
+| **书架进度摘要 (Shelf Progress Summary)** | 书架卡片上的次要色进度小字（`gridProgressLabel` / `listProgressLabel`）：网格单行显示 `N/M 章` / `共 M 章` / `已读完` / `尚未开始`，列表补上百分比与总章数；与统计页共用 `readChapters` 口径 | 运行时页码、书架进度条（已移除） |
 | **App 底栏 (App Bottom Bar)** | 书架 / 统计 / 设置 三个 Tab 的液态玻璃悬浮胶囊导航条（Liquid Glass 风格）：真实背景模糊 + 半透明色调 + 边缘高光，选中态是滑动浅蓝胶囊；加号按钮为同材质蓝色玻璃（真实折射未实现，采用近似方案） | 阅读器底栏 |
 | **统计页 (Statistics Tab)** | 「统计」Tab 的书库全景：本周阅读头牌卡（大数字 + 7/30 天分段 + 柱状图 + 今日/累计/日均三列；本周=周一至今天、7 天柱状图为周一至周日自然周，切到 30 天联动「近 30 天阅读」与近 30 天滚动柱状图，0 秒显示「0 分」）、书库一行四格（藏书/在读/读到末章/章节总量，轻彩圆点）、最近阅读（封面缩略图 + 标题 + 进度说明 + 主色百分比）；藏书计数与时长分别由书架条目和 `reading_time_daily` 聚合，与书架同数据源、已读章节数同口径 | 双语覆盖率头牌卡、书库构成卡、底部统计口径小字（已删除） |
 | **阅读时长 (Reading Time)** | 按天 × 按书累计的阅读秒数（Room `reading_time_daily`，主键 bookId+epochDay，增量累加）：阅读器前台且最近 2 分钟内有任意交互时计时，每满 60 秒心跳落库一次，退出/切后台落盘余量，崩溃最多丢一个心跳；只统计 App 内阅读，Web 伴读不计入；删书随外键级联清掉该书时长；2026-09 起采集，此前历史为空、不估算补造 | 虚构/估算的历史时长 |
@@ -109,7 +109,7 @@
 | 单词解释 | `LlmApiService.explainWord()` → `WordExplanation`（`ReaderViewModel.explainWord` 入口） |
 | LLM 配置档案 | `LlmProfileEntity`/`LlmProfileDao`/`LlmProfileRepository`；`LlmSettings` 为运行时子集 |
 | 应用与崩溃日志 | `AppLog`（内存）/ `LogUtils`+`AsyncFileHandler`（文件）/ `CrashHandler`+`CrashMark`（崩溃） |
-| 书架版面度量 | `ui/bookshelf/ShelfMetrics.kt`（方案 A 留白/间距/圆角/封面比例，以及列数、已读章节数、百分比、进度条填充四个纯函数） |
+| 书架版面度量 | `ui/bookshelf/ShelfMetrics.kt`（方案 A 留白/间距/圆角/封面比例，以及列数、已读章节数、百分比、进度文案等纯函数） |
 | App 侧设计底座 | `ui/components/AppDesign.kt`（`AppLayout` 刻度、`AppControlShape`、`AppSectionCaption`、`AppBottomSheet` 系列，底部弹层固定 `contentWindowInsets` 仅保留底部安全区）+ `AppContextMenu.kt`（`AppContextMenu`/`AppContextMenuRow`/`AppContextMenuSubHeader`/`AppContextMenuOptionRow`/`AppDropdownMenu`）+ `AppAlertDialog.kt`（`AppAlertDialog`：内容可滚动、按钮最小 48dp）+ `AppControls.kt`（`AppPageTitle`/`DetailPageHeader`/`GlassCircleButton`/`AppSegmentedControl`/`AppSwitch`/`StepperValueInput`）+ `AppCards.kt`（`SoftCard`）；通用控件最小触控目标 48dp；系统栏明暗由 `applySystemBarAppearance` + `SystemBarOverride` 统一管理；约定检查 `tools/check_ui_convention.py` |
 | App 图标 | 唯一源为 `tools/build_launcher_icon.py` 生成的 `ic_launcher_background`/`ic_launcher_foreground`（adaptive icon）；设置身份卡按圆角方形裁切并取中心 72dp 视口（108dp 画布放大 108/72 倍）复用这两层，确保与桌面 App 图标一致，不再另行绘制单色/主色代替标 |
 | 书架分组 | `Book.groupId`（单分组归属）+ `ShelfGroupFilter.matches`（全部/未分组/指定分组的唯一判定）+ `BookGroupRepository`（分组 CRUD 与顺序）；筛选结果只由 `BookshelfViewModel` 从全量书架条目派生 |
@@ -135,9 +135,9 @@
 - **视觉叠加不参与排版**：中文气泡、Popup、状态提示等不能进入文本测量或改变分页；末段不渲染段距，排版器和真实页面/卷页位图必须保持同一高度口径。
 - **设置入口**：字体、字号、行距、段距、翻页类型、背景和高级排版参数的唯一入口是阅读器设置面板。高级选项包括页边距、字间距、首行缩进、两端对齐、页眉/页脚间距。全局设置页（`SettingsScreen`）只放主题、翻译配置、翻译参数、Web 伴读服务、调试（日志）和关于，不重复阅读排版项。
 - **Web 伴读定位**：伴读端只读书籍与共享进度，不提供导入、删书和 LLM 配置管理；翻译联动仅「开始/重试」单章，取消与流式译文显示只在 App 内。伴读端是滚动阅读，不移植分页引擎与 `CjkJustifier`（两端对齐用 CSS justify 表达）；双语交互用段落展开原文，不用气泡。所有伴读 HTTP 接口必须带 Token 校验。
-- **书架版面只有一个度量来源**：页面留白、列/行间距、封面圆角与比例、进度条高度全取 `ShelfMetrics`。列数由可用宽度推（手机保底 3 列），封面高度按列宽 × 书封比例推出，**不按屏高反推**（那会让平板上的封面变成方块）。
+- **书架版面只有一个度量来源**：页面留白、列/行间距、封面圆角与比例全取 `ShelfMetrics`。列数由可用宽度推（手机保底 3 列），封面高度按列宽 × 书封比例推出，**不按屏高反推**（那会让平板上的封面变成方块）。
 - **书架字号是局部刻度**：改书架字号动 `ShelfTypography`，不要动 `AppTypography` —— 后者是全局共享刻度，压小会连带缩小设置页分区标题、阅读器章节标签和各类对话框。
-- **「已读章节数」只有一个算法**：书架网格卡片「N/M 章」与统计页共用同一个派生函数（`readChapters`），不要在卡片内各算一遍；列表行只显示当前章名与进度百分比（信息收敛为三层）。
+- **「已读章节数」只有一个算法**：书架网格卡片「N/M 章」与统计页共用同一个派生函数（`readChapters`），不要在卡片内各算一遍；网格与列表的进度文案分别走 `gridProgressLabel` / `listProgressLabel`，不要在 Composable 里另拼字符串。
 - **书架分组只做浏览组织**：一本书最多一个分组（`books.groupId` 可空外键，删除分组 `ON DELETE SET NULL` 把书回落到未分组），分组不参与阅读进度、译文与导出。筛选只在 `BookshelfViewModel` 内对全量书架条目做，`getBooksWithProgress()` 保持不加分组过滤——统计页与 Web 伴读继续看到全部书籍；新书默认未分组，导入成功后书架筛选回到「全部」。
 - **视觉规范唯一来源**：2026-12 方案 A（`app/src/main/java/com/vibereading/app/ui/AGENTS.md`「UI 设计系统」）取代旧版书架视觉基线；ADR-006 仅保留为历史决策记录（旧 15dp 边距 / 密排小字 / 背景插画均不再使用），不要按旧稿恢复。
 - **配色冲突以本项目门槛为准**：稿子的强调色当正文文字只有 3.2:1，低于本项目 4.5:1 的硬约束，改色而不是改门槛（ADR-006 D2）。

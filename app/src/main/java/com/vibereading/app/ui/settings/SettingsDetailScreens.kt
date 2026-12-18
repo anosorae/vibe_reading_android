@@ -1,5 +1,6 @@
 package com.vibereading.app.ui.settings
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -115,6 +116,9 @@ internal fun LlmSettingsDetailScreen(
     val editApiBase by vm.editApiBase.collectAsState()
     val editModel by vm.editModel.collectAsState()
     val editName by vm.editName.collectAsState()
+
+    // 编辑配置时系统返回先回到配置列表，不直接退出页面丢失草稿。
+    BackHandler(enabled = state.editingProfile != null && !state.isSaving) { vm.cancelEdit() }
 
     SettingsDetailScaffold(title = "LLM 配置", onBack = onBack) {
         LlmProfilesSection(

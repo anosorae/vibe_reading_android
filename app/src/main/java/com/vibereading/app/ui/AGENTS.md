@@ -35,7 +35,7 @@ App 侧统一 `AppBottomSheet`（白底 + 24dp 顶部圆角，固定 `contentWin
 
 ## 三栏导航与玻璃底栏
 
-（`ui/navigation/LiquidGlassNav.kt` + `ui/navigation/AppShell.kt`）Tab 内容铺满整屏，API 31+ 每帧 record 进 `rememberGraphicsLayer`（26–30 不创建离屏录制，直接降级为加深色调、不透出背景），玻璃容器用 `RenderEffect` 把这份离屏内容模糊后垫在自身下面，再叠乳白渐变色调、顶部镜面高光与 1dp 边缘高光；玻璃色调不透明度以「不透出半截书名/进度」为准，投影保持低对比。选中态 = 整体滑动（260ms）的浅蓝半透明胶囊 + 主题蓝图标文字；「＋」上传入口收在 AppShell，是与底栏同材质的蓝色玻璃圆形按钮（54dp，`ShelfMetrics.NavFabSize/NavFabCorner`，图标色用 `onPrimary` 保对比度）。**底部渐隐**：AppShell 在捕获层内部（`AppTabPager` 之上、玻璃栏之下）画一层从透明到 `colorScheme.background` 的底部渐隐，内容在到达玻璃栏前先淡成页面底色，避免书名/进度从玻璃栏后透出半截；该渐隐必须画在捕获层内部，否则玻璃栏取到的离屏内容不含渐隐；渐隐高度与各页 `bottomChromePadding` 对齐（底部系统栏 inset + 12 + 64 + 16）。各页滚动容器以 `bottomChromePadding`（12dp 手势区距 + 64dp 条高 + 16dp 呼吸）预留滚动余量；书架页由 AppShell 额外叠加 `NavFabSize + 16dp` 避开悬浮 ＋ 按钮。三栏内容由 `AppTabPager`（`HorizontalPager`）承载：左右滑动与底栏点按共用同一个 `PagerState`，不要再加第二套 Tab 状态或 `when(selectedTab)` 页面切换。
+（`ui/navigation/LiquidGlassNav.kt` + `ui/navigation/AppShell.kt`）Tab 内容铺满整屏，API 31+ 每帧 record 进 `rememberGraphicsLayer`（26–30 不创建离屏录制，直接降级为加深色调、不透出背景），玻璃容器用 `RenderEffect` 把这份离屏内容模糊后垫在自身下面，再叠乳白渐变色调、顶部镜面高光与 1dp 边缘高光；玻璃色调不透明度以「不透出半截书名/进度」为准，投影保持低对比。选中态 = 位置直接跟随 `PagerState` 实时页偏移滑动的浅蓝半透明胶囊 + 主题蓝图标文字；「＋」上传入口收在 AppShell，是与底栏同材质的蓝色玻璃圆形按钮（54dp，`ShelfMetrics.NavFabSize/NavFabCorner`，图标色用 `onPrimary` 保对比度）。**底部渐隐**：AppShell 在捕获层内部（`AppTabPager` 之上、玻璃栏之下）画一层从透明到 `colorScheme.background` 的底部渐隐，内容在到达玻璃栏前先淡成页面底色，避免书名/进度从玻璃栏后透出半截；该渐隐必须画在捕获层内部，否则玻璃栏取到的离屏内容不含渐隐；渐隐高度与各页 `bottomChromePadding` 对齐（底部系统栏 inset + 12 + 52 + 16）。各页滚动容器以 `bottomChromePadding`（12dp 手势区距 + 52dp 条高 + 16dp 呼吸）预留滚动余量；书架页由 AppShell 额外叠加 `NavFabSize + 16dp` 避开悬浮 ＋ 按钮。三栏内容由 `AppTabPager`（`HorizontalPager`）承载：左右滑动与底栏点按共用同一个 `PagerState`，不要再加第二套 Tab 状态或 `when(selectedTab)` 页面切换。
 
 ## 系统栏图标明暗
 

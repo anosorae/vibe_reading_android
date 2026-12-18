@@ -188,7 +188,7 @@ internal fun AppShell(
             // 底部渐隐：内容滚到玻璃底栏后先淡出成页面底色，再由玻璃底栏盖在上面；
             // 画在捕获层内部，玻璃底栏拿到的捕获画面也已带这层渐隐，不会透出半截书名/进度。
             // 渐隐顶与各页滚动容器底部预留对齐（bottomInset + bottomChromePadding，
-            // 其中 bottomChromePadding = 12 + 64 + 16 = 92dp），不再额外多出一段渐隐空白。
+            // 其中 bottomChromePadding = 12 + 52 + 16 = 80dp），不再额外多出一段渐隐空白。
             val bottomInsetDp = with(LocalDensity.current) { stableInsets.getBottom(this).toDp() }
             Box(
                 modifier = Modifier

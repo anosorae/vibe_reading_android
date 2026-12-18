@@ -55,13 +55,13 @@ internal object ShelfMetrics {
     val SortRowTopPadding = 12.dp
     val SortRowBottomPadding = 12.dp
 
-    /** 液态玻璃悬浮底栏：条高 64dp、全胶囊圆角 32dp、距手势区 12dp、选中胶囊内缩 5dp */
-    val NavBarHeight = 64.dp
-    val NavBarCorner = 32.dp
+    /** 液态玻璃悬浮底栏：条高 52dp（紧凑 iOS 风格，单项触控仍 ≥48dp）、全胶囊圆角 26dp、距手势区 12dp、选中胶囊内缩 4dp */
+    val NavBarHeight = 52.dp
+    val NavBarCorner = 26.dp
     val NavBarBottomGap = 12.dp
-    val NavItemInset = 5.dp
+    val NavItemInset = 4.dp
     /** 选中胶囊圆角 =（条高 - 内缩×2）÷ 2，维持全胶囊 */
-    val NavItemCorner = 27.dp
+    val NavItemCorner = 22.dp
 
     /** 滚动呼吸：列表最后一项完整滚出玻璃底栏所需的额外余量（玻璃栏下方有内容透出） */
     val NavBarScrollBreath = 16.dp

@@ -175,6 +175,10 @@ internal class ReaderScreenActions(private val vm: ReaderViewModel) :
     override fun editProfile(id: Long) = vm.editProfileInSheet(id)
     override fun cancelEdit() = vm.cancelProfileEditInSheet()
     override fun dismiss() = vm.dismissLlmSettings()
+    override fun reloadActiveModels() = vm.reloadActiveModels()
+    override fun fetchActiveModels() = vm.fetchActiveModels()
+    override fun selectActiveModel(info: com.vibereading.app.domain.model.LlmModelInfo) =
+        vm.selectActiveModel(info)
     override fun updateActiveReasoningEffort(effort: ReasoningEffort) = vm.updateLlmReasoningEffort(effort)
     override fun updateActiveExplainReasoningEffort(effort: ReasoningEffort) = vm.updateLlmExplainReasoningEffort(effort)
     override fun updateActiveAutoTranslateNext(enabled: Boolean) = vm.updateLlmAutoTranslateNext(enabled)

@@ -1,10 +1,13 @@
 package com.vibereading.app.data.repository
 
 import com.vibereading.app.data.local.dao.LlmCredentialDao
+import com.vibereading.app.data.local.dao.LlmModelDao
 import com.vibereading.app.data.local.dao.LlmProfileDao
 import com.vibereading.app.data.local.entity.LlmCredentialEntity
 import com.vibereading.app.data.local.entity.LlmProfileEntity
+import com.vibereading.app.data.local.entity.LlmProviderModelEntity
 import com.vibereading.app.domain.model.LlmDefaults
+import com.vibereading.app.domain.model.LlmModelInfo
 import com.vibereading.app.domain.model.LlmProfile
 import com.vibereading.app.domain.model.LlmProfileDraft
 import com.vibereading.app.domain.model.LlmProviderCatalog
@@ -17,7 +20,8 @@ import kotlinx.coroutines.flow.map
 
 class LlmProfileRepository(
     private val dao: LlmProfileDao,
-    private val credentialDao: LlmCredentialDao
+    private val credentialDao: LlmCredentialDao,
+    private val modelDao: LlmModelDao
 ) {
 
     /** 全部配置档案列表 */
@@ -118,6 +122,70 @@ class LlmProfileRepository(
         }
     }
 
+    /** 某服务商 + Base 已缓存的远程模型列表（按拉取顺序）；无缓存返回空。 */
+    suspend fun cachedModels(providerId: String, apiBase: String): List<LlmModelInfo> {
+        val provider = normalizedProviderId(providerId)
+        val base = normalizedCredentialBase(apiBase)
+        if (provider.isEmpty() || base.isEmpty()) return emptyList()
+        return modelDao.getModels(provider, base).map { it.toDomain() }
+    }
+
+    /** 用最新一次 `/models` 结果整体替换该服务商 + Base 的模型缓存（保留拉取顺序）。 */
+    suspend fun saveCachedModels(providerId: String, apiBase: String, models: List<LlmModelInfo>) {
+        val provider = normalizedProviderId(providerId)
+        val base = normalizedCredentialBase(apiBase)
+        if (provider.isEmpty() || base.isEmpty()) return
+        val entities = models
+            .map { it.copy(id = it.id.trim(), name = it.name.trim().ifEmpty { it.id.trim() }) }
+            .filter { it.id.isNotEmpty() }
+            .distinctBy { it.id }
+            .mapIndexed { index, model ->
+                LlmProviderModelEntity(
+                    providerId = provider,
+                    apiBase = base,
+                    modelId = model.id,
+                    name = model.name,
+                    contextWindow = model.contextWindow,
+                    maxOutputTokens = model.maxOutputTokens,
+                    reasoningSupported = model.reasoningSupported,
+                    reasoningToggle = model.reasoningToggle,
+                    efforts = encodeEfforts(model.efforts),
+                    supportsTemperature = model.supportsTemperature,
+                    supportsTopP = model.supportsTopP,
+                    sortIndex = index
+                )
+            }
+        modelDao.replaceModels(provider, base, entities)
+    }
+
+    /** 服务商下可直接使用的全部模型：优先本地缓存（已拉取），否则回退内置目录。 */
+    suspend fun availableModels(providerId: String, apiBase: String): List<LlmModelInfo> {
+        val cached = cachedModels(providerId, apiBase)
+        if (cached.isNotEmpty()) return cached
+        return LlmProviderCatalog.provider(providerId).models
+    }
+
+    /**
+     * 直接切换当前活跃配置的模型（不新建配置、不改变服务商/Key/采样等其它参数）：
+     * 按模型元数据回填上下文窗口、夹取最大输出并校准推理档位，立即持久化。
+     */
+    suspend fun switchActiveModel(info: LlmModelInfo): LlmProfile? {
+        val profile = dao.getActiveOnce()?.toDomain() ?: return null
+        val updated = LlmProfileDraft.fromProfile(profile)
+            .selectModel(info)
+            .toProfile(id = profile.id, fallbackName = profile.name)
+        dao.update(updated.toEntity(isActive = true))
+        return updated
+    }
+
+    /** 运行时设置：档案 Key 为空时回退该 `providerId + apiBase` 已记忆的 Key。 */
+    suspend fun effectiveSettings(profile: LlmProfile): LlmSettings {
+        val settings = profile.toLlmSettings()
+        if (settings.apiKey.isNotBlank()) return settings
+        val key = savedApiKey(settings.providerId, settings.apiBase)
+        return if (key.isBlank()) settings else settings.copy(apiKey = key)
+    }
+
 }
 
 /** 凭据记录与查询共用的 API Base 归一化口径：去首尾空白与末尾 `/`。 */
@@ -130,6 +198,30 @@ internal fun normalizedProviderId(providerId: String): String {
     if (trimmed.isEmpty()) return ""
     return LlmProviderCatalog.providerOrNull(trimmed)?.id ?: trimmed
 }
+
+private fun encodeEfforts(efforts: List<ReasoningEffort>): String =
+    efforts.distinct().joinToString(",") { it.value }
+
+private fun decodeEfforts(raw: String): List<ReasoningEffort> =
+    raw.split(',')
+        .mapNotNull { token ->
+            val value = token.trim()
+            if (value.isEmpty()) null
+            else ReasoningEffort.entries.firstOrNull { it.value == value }
+        }
+        .distinct()
+
+internal fun LlmProviderModelEntity.toDomain(): LlmModelInfo = LlmModelInfo(
+    id = modelId,
+    name = name.ifBlank { modelId },
+    contextWindow = contextWindow,
+    maxOutputTokens = maxOutputTokens,
+    reasoningSupported = reasoningSupported,
+    reasoningToggle = reasoningToggle,
+    efforts = decodeEfforts(efforts),
+    supportsTemperature = supportsTemperature,
+    supportsTopP = supportsTopP
+)
 
 // ── 实体 ↔ 领域模型映射 ──
 // 放在文件顶层且为 internal：单测直接复用同一份映射，不再手抄 13 个字段

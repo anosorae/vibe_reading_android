@@ -1,13 +1,15 @@
 package com.vibereading.app.ui.reader.components
 
 import androidx.compose.material3.Text
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.performScrollTo
+import com.vibereading.app.domain.model.LlmModelInfo
 import com.vibereading.app.domain.model.LlmProfile
 import com.vibereading.app.domain.model.LlmProfileDraft
 import com.vibereading.app.domain.model.LlmSettings
@@ -15,6 +17,7 @@ import com.vibereading.app.domain.model.ReasoningEffort
 import com.vibereading.app.domain.model.toLlmSettings
 import com.vibereading.app.ui.components.LlmEditorActions
 import com.vibereading.app.ui.reader.LlmEditState
+import com.vibereading.app.ui.reader.LlmProviderModelsState
 import com.vibereading.app.ui.theme.LocalIsDarkTheme
 import com.vibereading.app.ui.theme.ReaderSheetTheme
 import org.junit.Assert.assertEquals
@@ -80,25 +83,78 @@ class LlmSettingsSheetTest {
         compose.onNodeWithText("配置档案").assertIsDisplayed()
         compose.onNodeWithText("DeepSeek 默认").assertIsDisplayed()
         compose.onNodeWithText("DeepSeek · deepseek-v4-flash").assertIsDisplayed()
+        compose.onNodeWithText("翻译模型").assertIsDisplayed()
+        compose.onNodeWithText("当前模型").assertIsDisplayed()
         compose.onNodeWithText("翻译行为").assertIsDisplayed()
         compose.onNodeWithText("翻译推理强度").assertIsDisplayed()
         compose.onNodeWithText("解释推理强度").assertIsDisplayed()
         compose.onNodeWithText("提前翻译下一章").assertIsDisplayed()
-        compose.onNodeWithText("翻译参数").assertIsDisplayed()
+        compose.onNodeWithText("翻译参数").performScrollTo().assertIsDisplayed()
 
         compose.onNodeWithText("添加").performClick()
         assertEquals(1, actions.addCount)
 
-        compose.onNodeWithText("提前翻译下一章").performClick()
+        compose.onNodeWithText("提前翻译下一章").performScrollTo().performClick()
         assertEquals(listOf(true), actions.autoTranslateNextValues)
 
-        compose.onNodeWithText("翻译参数").performClick()
+        compose.onNodeWithText("翻译参数").performScrollTo().performClick()
         compose.waitForIdle()
         compose.onNodeWithText("上下文窗口").assertExists()
         compose.onNodeWithText("采样温度").assertExists()
 
-        compose.onNodeWithContentDescription("编辑").performClick()
+        compose.onNodeWithContentDescription("编辑").performScrollTo().performClick()
         assertEquals(listOf(1L), actions.editedIds)
+    }
+
+    @Test
+    fun `active model row opens all provider models and switches directly without adding config`() {
+        val actions = RecordingSheetActions()
+        val models = listOf(
+            LlmModelInfo(
+                id = "deepseek-v4-flash",
+                name = "DeepSeek V4 Flash",
+                contextWindow = 1_048_576,
+                maxOutputTokens = 393_216,
+                reasoningSupported = true,
+                reasoningToggle = true
+            ),
+            LlmModelInfo(
+                id = "deepseek-v4-pro",
+                name = "DeepSeek V4 Pro",
+                contextWindow = 1_048_576,
+                maxOutputTokens = 393_216,
+                reasoningSupported = true,
+                reasoningToggle = true
+            )
+        )
+        val state = sheetState().copy(
+            models = LlmProviderModelsState(
+                providerId = "deepseek",
+                apiBase = "https://api.deepseek.com",
+                models = models,
+                hasRemoteModels = true
+            )
+        )
+        compose.setContent {
+            ReaderSheetTheme(isDark = false) {
+                LlmSettingsSheet(state = state, actions = actions, isDark = false)
+            }
+        }
+
+        compose.onNodeWithText("共 2 个模型可直接切换", substring = true).assertExists()
+        compose.onNodeWithContentDescription("翻译模型：deepseek-v4-flash")
+            .performScrollTo()
+            .performClick()
+        assertEquals(1, actions.reloadActiveModelsCount)
+        compose.onNodeWithText("选择模型").assertIsDisplayed()
+        compose.onNodeWithText("模型（2）").assertExists()
+
+        compose.onNodeWithText("重新获取模型").performScrollTo().performClick()
+        assertEquals(1, actions.fetchActiveModelsCount)
+
+        compose.onNodeWithText("DeepSeek V4 Pro").performScrollTo().performClick()
+        assertEquals(listOf("deepseek-v4-pro"), actions.selectedActiveModels)
+        compose.onNodeWithText("翻译设置").assertIsDisplayed()
     }
 
     @Test
@@ -184,6 +240,7 @@ class LlmSettingsSheetTest {
             sessionId = 11L,
             editingProfileId = null,
             isNewProfile = true,
+            startedAsNew = true,
             draft = LlmProfileDraft.forNewProfile()
         )
         compose.setContent {
@@ -199,10 +256,18 @@ class LlmSettingsSheetTest {
         compose.onNodeWithText("保存").assertIsDisplayed()
         compose.onNodeWithText("配置名称").assertIsDisplayed()
         compose.onNodeWithText("服务商").assertIsDisplayed()
+        // 新建配置页不出现翻译行为与高级参数
+        compose.onAllNodesWithText("翻译行为").assertCountEquals(0)
+        compose.onAllNodesWithText("翻译推理强度").assertCountEquals(0)
+        compose.onAllNodesWithText("提前翻译下一章").assertCountEquals(0)
+        compose.onAllNodesWithText("高级参数").assertCountEquals(0)
     }
 
     private class RecordingSheetActions : LlmSettingsSheetActions {
         var addCount = 0
+        var reloadActiveModelsCount = 0
+        var fetchActiveModelsCount = 0
+        val selectedActiveModels = mutableListOf<String>()
         val editedIds = mutableListOf<Long>()
         val autoTranslateNextValues = mutableListOf<Boolean>()
         val reasoningEfforts = mutableListOf<ReasoningEffort>()
@@ -215,6 +280,9 @@ class LlmSettingsSheetTest {
         override fun editProfile(id: Long) { editedIds += id }
         override fun cancelEdit() { cancelCount++ }
         override fun dismiss() = Unit
+        override fun reloadActiveModels() { reloadActiveModelsCount++ }
+        override fun fetchActiveModels() { fetchActiveModelsCount++ }
+        override fun selectActiveModel(info: LlmModelInfo) { selectedActiveModels += info.id }
         override fun updateActiveReasoningEffort(effort: ReasoningEffort) { reasoningEfforts += effort }
         override fun updateActiveExplainReasoningEffort(effort: ReasoningEffort) {
             explainReasoningEfforts += effort

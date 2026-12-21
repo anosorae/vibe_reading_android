@@ -10,6 +10,7 @@ import com.vibereading.app.data.local.dao.BookDao
 import com.vibereading.app.data.local.dao.BookGroupDao
 import com.vibereading.app.data.local.dao.ChapterDao
 import com.vibereading.app.data.local.dao.LlmCredentialDao
+import com.vibereading.app.data.local.dao.LlmModelDao
 import com.vibereading.app.data.local.dao.LlmProfileDao
 import com.vibereading.app.data.local.dao.ReadingTimeDao
 import com.vibereading.app.data.local.entity.BookEntity
@@ -17,13 +18,16 @@ import com.vibereading.app.data.local.entity.BookGroupEntity
 import com.vibereading.app.data.local.entity.ChapterEntity
 import com.vibereading.app.data.local.entity.LlmCredentialEntity
 import com.vibereading.app.data.local.entity.LlmProfileEntity
+import com.vibereading.app.data.local.entity.LlmProviderModelEntity
 import com.vibereading.app.data.local.entity.ReadingTimeEntity
 
 /**
- * 本地库（Room v19：LLM 配置支持服务商、推理强度与上下文窗口，并新增按服务商记忆的 API Key 凭据表）。
+ * 本地库（Room v20：LLM 配置支持服务商、推理强度与上下文窗口；按服务商记忆 API Key，
+ * 并缓存各服务商拉取到的模型列表）。
  *
  * 不再兼容旧版本 App：v2→v17 的迁移链已删除，后续 schema 变更从 v17 起
- * 重新累积 `MIGRATION_17_18` / `MIGRATION_18_19`…。旧版本数据库将被 Room 按版本不匹配拒绝打开。
+ * 重新累积 `MIGRATION_17_18` / `MIGRATION_18_19` / `MIGRATION_19_20`…。
+ * 旧版本数据库将被 Room 按版本不匹配拒绝打开。
  */
 @Database(
     entities = [
@@ -32,9 +36,10 @@ import com.vibereading.app.data.local.entity.ReadingTimeEntity
         LlmProfileEntity::class,
         ReadingTimeEntity::class,
         BookGroupEntity::class,
-        LlmCredentialEntity::class
+        LlmCredentialEntity::class,
+        LlmProviderModelEntity::class
     ],
-    version = 19,
+    version = 20,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -42,6 +47,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun chapterDao(): ChapterDao
     abstract fun llmProfileDao(): LlmProfileDao
     abstract fun llmCredentialDao(): LlmCredentialDao
+    abstract fun llmModelDao(): LlmModelDao
     abstract fun readingTimeDao(): ReadingTimeDao
     abstract fun bookGroupDao(): BookGroupDao
 
@@ -162,6 +168,36 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v19 → v20：新增 `llm_provider_models`，按 `(providerId, apiBase, modelId)` 缓存
+         * 远程 `/models` 返回的模型与元数据；不迁移旧数据（旧库没有缓存，回退内置目录）。
+         *
+         * SQL 字面量是 v20 结构快照，不要引用领域常量。
+         */
+        val MIGRATION_19_20: Migration = object : Migration(19, 20) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `llm_provider_models` (
+                        `providerId` TEXT NOT NULL,
+                        `apiBase` TEXT NOT NULL,
+                        `modelId` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `contextWindow` INTEGER,
+                        `maxOutputTokens` INTEGER,
+                        `reasoningSupported` INTEGER,
+                        `reasoningToggle` INTEGER NOT NULL,
+                        `efforts` TEXT NOT NULL,
+                        `supportsTemperature` INTEGER,
+                        `supportsTopP` INTEGER,
+                        `sortIndex` INTEGER NOT NULL,
+                        PRIMARY KEY(`providerId`, `apiBase`, `modelId`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -169,7 +205,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "vibe_reading"
                 )
-                    .addMigrations(MIGRATION_17_18, MIGRATION_18_19)
+                    .addMigrations(MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20)
                     .build()
                 INSTANCE = instance
                 instance

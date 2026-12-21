@@ -70,7 +70,7 @@ class CompanionApiTranslationTest {
         val api = CompanionApi(
             bookRepo = BookRepository(db.bookDao()),
             chapterRepo = chapterRepo,
-            llmProfileRepo = LlmProfileRepository(db.llmProfileDao(), db.llmCredentialDao()),
+            llmProfileRepo = LlmProfileRepository(db.llmProfileDao(), db.llmCredentialDao(), db.llmModelDao()),
             coordinatorProvider = { coordinator }
         )
 
@@ -105,7 +105,7 @@ class CompanionApiTranslationTest {
         val api = CompanionApi(
             BookRepository(db.bookDao()),
             chapterRepo,
-            LlmProfileRepository(db.llmProfileDao(), db.llmCredentialDao()),
+            LlmProfileRepository(db.llmProfileDao(), db.llmCredentialDao(), db.llmModelDao()),
             { coordinator }
         )
 

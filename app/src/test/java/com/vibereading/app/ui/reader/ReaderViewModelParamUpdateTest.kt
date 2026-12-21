@@ -44,7 +44,7 @@ class ReaderViewModelParamUpdateTest {
         val app = ApplicationProvider.getApplicationContext<VibeReadingApp>()
         val db = newInMemoryDb()
         val settingsRepo = SettingsRepository(app, inMemoryPreferenceStore())
-        val profileRepo = LlmProfileRepository(db.llmProfileDao(), db.llmCredentialDao())
+        val profileRepo = LlmProfileRepository(db.llmProfileDao(), db.llmCredentialDao(), db.llmModelDao())
         val aId = profileRepo.addProfile(
             LlmProfile(
                 name = "A",

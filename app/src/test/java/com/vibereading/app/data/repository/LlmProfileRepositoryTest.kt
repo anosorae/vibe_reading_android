@@ -1,7 +1,10 @@
 package com.vibereading.app.data.repository
 
 import com.vibereading.app.data.local.AppDatabase
+import com.vibereading.app.domain.model.LlmModelInfo
 import com.vibereading.app.domain.model.LlmProfile
+import com.vibereading.app.domain.model.LlmProviderCatalog
+import com.vibereading.app.domain.model.ReasoningEffort
 import com.vibereading.app.newInMemoryDb
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -28,7 +31,7 @@ class LlmProfileRepositoryTest {
     @Before
     fun setUp() {
         db = newInMemoryDb()
-        repo = LlmProfileRepository(db.llmProfileDao(), db.llmCredentialDao())
+        repo = LlmProfileRepository(db.llmProfileDao(), db.llmCredentialDao(), db.llmModelDao())
     }
 
     @After
@@ -202,5 +205,148 @@ class LlmProfileRepositoryTest {
         assertEquals("默认配置", created.name)
         assertEquals("sk-default", created.apiKey)
         assertEquals("sk-default", repo.savedApiKey("deepseek", "https://api.deepseek.com"))
+    }
+
+    @Test
+    fun `cachedModels round trips metadata trims normalizes replaces and isolates provider base`() = runBlocking {
+        assertTrue(repo.cachedModels("openai", "https://api.openai.com/v1").isEmpty())
+        val models = listOf(
+            LlmModelInfo(
+                id = " m1 ",
+                name = "Model One",
+                contextWindow = 128_000,
+                maxOutputTokens = 32_000,
+                reasoningSupported = true,
+                reasoningToggle = true,
+                efforts = listOf(ReasoningEffort.LOW, ReasoningEffort.HIGH),
+                supportsTemperature = true,
+                supportsTopP = false
+            ),
+            LlmModelInfo(
+                id = "m2",
+                name = "",
+                contextWindow = null,
+                maxOutputTokens = null,
+                reasoningSupported = false,
+                reasoningToggle = false,
+                efforts = emptyList(),
+                supportsTemperature = false,
+                supportsTopP = null
+            )
+        )
+        repo.saveCachedModels(" openai ", "https://api.openai.com/v1/", models)
+
+        val cached = repo.cachedModels("openai", "https://api.openai.com/v1")
+        assertEquals(listOf("m1", "m2"), cached.map { it.id })
+        val first = cached[0]
+        assertEquals("Model One", first.name)
+        assertEquals(128_000, first.contextWindow)
+        assertEquals(32_000, first.maxOutputTokens)
+        assertEquals(true, first.reasoningSupported)
+        assertEquals(true, first.reasoningToggle)
+        assertEquals(listOf(ReasoningEffort.LOW, ReasoningEffort.HIGH), first.efforts)
+        assertEquals(true, first.supportsTemperature)
+        assertEquals(false, first.supportsTopP)
+        val second = cached[1]
+        assertEquals("空名称回退模型 ID", "m2", second.name)
+        assertNull(second.contextWindow)
+        assertNull(second.maxOutputTokens)
+        assertEquals(false, second.reasoningSupported)
+        assertFalse(second.reasoningToggle)
+        assertTrue(second.efforts.isEmpty())
+        assertEquals(false, second.supportsTemperature)
+        assertNull(second.supportsTopP)
+
+        // 再次拉取整体替换并保留新顺序；其它服务商 / Base 不受影响
+        repo.saveCachedModels(
+            "openai",
+            "https://api.openai.com/v1",
+            listOf(LlmModelInfo(id = "m2", name = "Two"), LlmModelInfo(id = "m1", name = "One"))
+        )
+        assertEquals(listOf("m2", "m1"), repo.cachedModels("openai", "https://api.openai.com/v1").map { it.id })
+        assertEquals(2, repo.availableModels("openai", "https://api.openai.com/v1").size)
+        assertTrue(repo.cachedModels("openai", "https://proxy.example.com/v1").isEmpty())
+        assertTrue(repo.cachedModels("deepseek", "https://api.openai.com/v1").isEmpty())
+        // 无缓存时 availableModels 回退内置目录
+        assertEquals(
+            LlmProviderCatalog.provider("deepseek").models.size,
+            repo.availableModels("deepseek", "https://api.deepseek.com").size
+        )
+    }
+
+    @Test
+    fun `switchActiveModel persists model metadata and preserves identity key and other params`() = runBlocking {
+        assertNull("无活跃档案时返回 null", repo.switchActiveModel(LlmModelInfo(id = "x")))
+        val id = repo.addProfile(
+            LlmProfile(
+                name = "DeepSeek 主配置",
+                providerId = "deepseek",
+                apiKey = "sk-keep",
+                apiBase = "https://api.deepseek.com",
+                model = "deepseek-v4-flash",
+                contextWindow = 128_000,
+                chapterMaxChars = 12_345,
+                maxOutputTokens = 1_000_000,
+                reasoningEffort = ReasoningEffort.MEDIUM,
+                explainReasoningEffort = ReasoningEffort.LOW,
+                autoTranslateNext = true,
+                temperature = 0.3f,
+                topP = 0.8f
+            )
+        )
+        repo.setActive(id)
+        repo.rememberApiKey("deepseek", "https://api.deepseek.com", "sk-keep")
+        val info = LlmModelInfo(
+            id = "deepseek-v4-pro",
+            name = "DeepSeek V4 Pro",
+            contextWindow = 1_048_576,
+            maxOutputTokens = 65_536,
+            reasoningSupported = true,
+            reasoningToggle = true,
+            efforts = listOf(ReasoningEffort.LOW, ReasoningEffort.HIGH, ReasoningEffort.MAX)
+        )
+
+        val updated = repo.switchActiveModel(info)!!
+
+        assertEquals("deepseek-v4-pro", updated.model)
+        assertEquals("sk-keep", updated.apiKey)
+        assertEquals("deepseek", updated.providerId)
+        assertEquals("https://api.deepseek.com", updated.apiBase)
+        assertEquals("DeepSeek 主配置", updated.name)
+        assertEquals("模型上下文回填", 1_048_576, updated.contextWindow)
+        assertEquals("最大输出按新模型上限夹取", 65_536, updated.maxOutputTokens)
+        assertEquals("不支持的 MEDIUM 回退默认", ReasoningEffort.DEFAULT, updated.reasoningEffort)
+        assertEquals("受支持的 LOW 保留", ReasoningEffort.LOW, updated.explainReasoningEffort)
+        assertEquals(12_345, updated.chapterMaxChars)
+        assertTrue(updated.autoTranslateNext)
+        assertEquals(0.3f, updated.temperature, 0.0001f)
+        assertEquals(0.8f, updated.topP, 0.0001f)
+
+        val stored = repo.getProfile(id)!!
+        assertEquals("deepseek-v4-pro", stored.model)
+        assertEquals("sk-keep", stored.apiKey)
+        assertEquals(1_048_576, stored.contextWindow)
+        assertTrue("切换模型保持 isActive", db.llmProfileDao().getById(id)!!.isActive)
+        assertEquals("deepseek-v4-pro", repo.activeProfile.first()!!.model)
+        // 模型切换不影响该服务商凭据记忆
+        assertEquals("sk-keep", repo.savedApiKey("deepseek", "https://api.deepseek.com"))
+    }
+
+    @Test
+    fun `effectiveSettings fills remembered key when profile key blank`() = runBlocking {
+        val profile = LlmProfile(
+            name = "A",
+            providerId = "deepseek",
+            apiKey = "",
+            apiBase = "https://api.deepseek.com",
+            model = "deepseek-v4-flash"
+        )
+        assertEquals("", repo.effectiveSettings(profile).apiKey)
+        repo.rememberApiKey("deepseek", "https://api.deepseek.com", "sk-effective")
+        assertEquals("sk-effective", repo.effectiveSettings(profile).apiKey)
+        assertEquals(
+            "profile-key",
+            repo.effectiveSettings(profile.copy(apiKey = "profile-key")).apiKey
+        )
     }
 }

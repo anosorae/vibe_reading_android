@@ -26,12 +26,14 @@ import com.vibereading.app.domain.model.LlmProfileDraft
 import com.vibereading.app.domain.model.LlmSettings
 import com.vibereading.app.domain.model.ReasoningEffort
 import com.vibereading.app.domain.model.ThemeSettings
+import com.vibereading.app.ui.components.LlmActiveModelPickerPanel
 import com.vibereading.app.ui.components.LlmEditorActions
 import com.vibereading.app.ui.components.LlmModelPickerPanel
 import com.vibereading.app.ui.components.LlmProfileEditor
 import com.vibereading.app.ui.components.LlmProfileList
 import com.vibereading.app.ui.components.LlmProviderPickerPanel
 import com.vibereading.app.ui.reader.LlmEditState
+import com.vibereading.app.ui.reader.LlmProviderModelsState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -122,7 +124,11 @@ class SettingsSectionsTest {
                         .verticalScroll(rememberScrollState())
                 ) {
                     LlmProfileEditor(
-                        state = LlmEditState(draft = LlmProfileDraft.forNewProfile()),
+                        state = LlmEditState(
+                            isNewProfile = true,
+                            startedAsNew = true,
+                            draft = LlmProfileDraft.forNewProfile()
+                        ),
                         actions = actions,
                         onOpenProviderPicker = { openProvider++ },
                         onOpenModelPicker = { openModel++ }
@@ -137,28 +143,28 @@ class SettingsSectionsTest {
         compose.onNodeWithText("DeepSeek").assertIsDisplayed()
         compose.onNodeWithText("模型").assertIsDisplayed()
         compose.onNodeWithText("deepseek-v4-flash").assertIsDisplayed()
+        compose.onNodeWithText("个模型可选", substring = true).assertExists()
         compose.onNodeWithText("API Key").assertIsDisplayed()
         compose.onNodeWithText("API Base URL").assertIsDisplayed()
-        compose.onNodeWithText("翻译行为").assertExists()
-        compose.onNodeWithText("翻译推理强度").assertExists()
-        compose.onNodeWithText("解释推理强度").assertExists()
-        compose.onNodeWithText("提前翻译下一章").assertExists()
         compose.onNodeWithText("上下文窗口").assertExists()
         compose.onNodeWithText("最大输出 Token").assertExists()
+        // 新建配置页只做服务商连接与初始模型选择：不出现翻译行为与高级参数
+        compose.onAllNodesWithText("翻译行为").assertCountEquals(0)
+        compose.onAllNodesWithText("翻译推理强度").assertCountEquals(0)
+        compose.onAllNodesWithText("解释推理强度").assertCountEquals(0)
+        compose.onAllNodesWithText("提前翻译下一章").assertCountEquals(0)
+        compose.onAllNodesWithText("高级参数").assertCountEquals(0)
+        compose.onAllNodesWithText("单章字符上限").assertCountEquals(0)
+        compose.onAllNodesWithText("采样温度").assertCountEquals(0)
+        compose.onAllNodesWithText("Top P").assertCountEquals(0)
 
         compose.onNodeWithContentDescription("服务商：DeepSeek").performClick()
         assertEquals(1, openProvider)
         compose.onNodeWithContentDescription("模型：deepseek-v4-flash").performScrollTo().performClick()
         assertEquals(1, openModel)
 
-        compose.onNodeWithContentDescription("显示 API Key").performClick()
+        compose.onNodeWithContentDescription("显示 API Key").performScrollTo().performClick()
         compose.onNodeWithContentDescription("隐藏 API Key").assertExists()
-
-        compose.onNodeWithText("高级参数").performScrollTo().performClick()
-        compose.waitForIdle()
-        compose.onNodeWithText("单章字符上限").assertExists()
-        compose.onNodeWithText("采样温度").assertExists()
-        compose.onNodeWithText("Top P").assertExists()
 
         compose.onNodeWithText("测试连接").performScrollTo().performClick()
         assertEquals(1, tests)
@@ -200,7 +206,10 @@ class SettingsSectionsTest {
                         .verticalScroll(rememberScrollState())
                 ) {
                     LlmProfileEditor(
-                        state = LlmEditState(draft = LlmProfileDraft.forNewProfile()),
+                        state = LlmEditState(
+                            editingProfileId = 1L,
+                            draft = LlmProfileDraft.forNewProfile()
+                        ),
                         actions = actions,
                         onOpenProviderPicker = {},
                         onOpenModelPicker = {}
@@ -233,6 +242,12 @@ class SettingsSectionsTest {
 
         compose.onNodeWithText("提前翻译下一章").performScrollTo().performClick()
         assertEquals(listOf(true), autoNext)
+
+        compose.onNodeWithText("高级参数").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("单章字符上限").assertExists()
+        compose.onNodeWithText("采样温度").assertExists()
+        compose.onNodeWithText("Top P").assertExists()
 
         compose.onNodeWithContentDescription("增加上下文窗口").performScrollTo().performClick()
         assertEquals(listOf(1_048_576 + 4096), contextValues)
@@ -329,6 +344,67 @@ class SettingsSectionsTest {
         assertEquals("opencode-go", selected)
         // 已选条目带勾选语义
         compose.onAllNodesWithContentDescription("已选择").fetchSemanticsNodes().isNotEmpty()
+    }
+
+    @Test
+    fun `active model picker panel lists all provider models and supports direct switch and refresh`() {
+        var fetchCount = 0
+        var picked = 0
+        val selected = mutableListOf<LlmModelInfo>()
+        val models = listOf(
+            LlmModelInfo(
+                id = "deepseek-v4-flash",
+                name = "DeepSeek V4 Flash",
+                contextWindow = 1_048_576,
+                maxOutputTokens = 393_216,
+                reasoningSupported = true
+            ),
+            LlmModelInfo(
+                id = "deepseek-v4-pro",
+                name = "DeepSeek V4 Pro",
+                contextWindow = 1_048_576,
+                maxOutputTokens = 393_216,
+                reasoningSupported = true,
+                efforts = listOf(ReasoningEffort.LOW, ReasoningEffort.HIGH, ReasoningEffort.MAX)
+            )
+        )
+        val state = LlmProviderModelsState(
+            providerId = "deepseek",
+            apiBase = "https://api.deepseek.com",
+            models = models,
+            hasRemoteModels = true
+        )
+        compose.setContent {
+            MaterialTheme {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    LlmActiveModelPickerPanel(
+                        providerId = "deepseek",
+                        selectedModelId = "deepseek-v4-flash",
+                        modelsState = state,
+                        onFetchModels = { fetchCount++ },
+                        onSelectModel = { selected += it },
+                        onPicked = { picked++ }
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithText("重新获取模型").assertIsDisplayed()
+        compose.onNodeWithText("已获取 2 个").assertIsDisplayed()
+        compose.onNodeWithText("模型（2）").assertExists()
+        compose.onNodeWithText("DeepSeek V4 Pro").assertExists()
+        compose.onNodeWithText("deepseek-v4-pro · 上下文 1.0M · 输出 393.2K", substring = true).assertExists()
+
+        compose.onNodeWithText("重新获取模型").performClick()
+        assertEquals(1, fetchCount)
+        compose.onNodeWithText("DeepSeek V4 Pro").performScrollTo().performClick()
+        assertEquals(listOf("deepseek-v4-pro"), selected.map { it.id })
+        assertEquals(1, picked)
+        assertEquals("DeepSeek V4 Pro", selected.single().name)
     }
 
     @Test

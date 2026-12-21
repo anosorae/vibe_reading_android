@@ -36,7 +36,10 @@ import com.vibereading.app.domain.model.ReasoningEffort
 import com.vibereading.app.ui.components.AppLayout
 import com.vibereading.app.ui.components.DetailPageHeader
 import com.vibereading.app.ui.components.GlassCircleButton
+import com.vibereading.app.ui.components.LlmActiveModelPickerPanel
+import com.vibereading.app.ui.components.LlmActiveModelRow
 import com.vibereading.app.ui.components.LlmEditorActions
+import com.vibereading.app.ui.components.LlmGroupSection
 import com.vibereading.app.ui.components.LlmHeaderTextAction
 import com.vibereading.app.ui.components.LlmModelPickerPanel
 import com.vibereading.app.ui.components.LlmProfileEditor
@@ -132,7 +135,7 @@ internal fun SettingsDetailLazyScaffold(
     }
 }
 
-private enum class LlmDetailPicker { PROVIDER, MODEL }
+private enum class LlmDetailPicker { PROVIDER, MODEL, ACTIVE_MODEL }
 
 @Composable
 internal fun LlmSettingsDetailScreen(
@@ -171,7 +174,7 @@ internal fun LlmSettingsDetailScreen(
 
     val title = when {
         picker == LlmDetailPicker.PROVIDER -> "选择服务商"
-        picker == LlmDetailPicker.MODEL -> "选择模型"
+        picker == LlmDetailPicker.MODEL || picker == LlmDetailPicker.ACTIVE_MODEL -> "选择模型"
         edit.isEditing && edit.isNewProfile -> "新建配置"
         edit.isEditing -> "编辑配置"
         else -> "LLM 配置"
@@ -253,6 +256,21 @@ internal fun LlmSettingsDetailScreen(
                 )
                 Spacer(Modifier.height(28.dp))
             }
+            picker == LlmDetailPicker.ACTIVE_MODEL -> {
+                LlmActiveModelPickerPanel(
+                    providerId = state.llmSettings.providerId,
+                    selectedModelId = state.llmSettings.model,
+                    modelsState = state.llmModels,
+                    onFetchModels = vm::fetchActiveModels,
+                    onSelectModel = vm::selectActiveModel,
+                    onPicked = { picker = null },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = AppLayout.PagePadding)
+                        .padding(top = 8.dp)
+                )
+                Spacer(Modifier.height(28.dp))
+            }
             edit.isEditing -> {
                 LlmProfileEditor(
                     state = edit,
@@ -269,6 +287,22 @@ internal fun LlmSettingsDetailScreen(
                 Spacer(Modifier.height(28.dp))
             }
             else -> {
+                // 当前服务商下的模型全部直接可切换，不需要为每个模型添加一份配置
+                LlmGroupSection(
+                    title = "翻译模型",
+                    modifier = Modifier.padding(horizontal = AppLayout.PagePadding).padding(top = 8.dp)
+                ) {
+                    LlmActiveModelRow(
+                        providerId = state.llmSettings.providerId,
+                        selectedModelId = state.llmSettings.model,
+                        modelsState = state.llmModels,
+                        onClick = {
+                            vm.reloadActiveModels()
+                            picker = LlmDetailPicker.ACTIVE_MODEL
+                        }
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
                 SettingsSection(title = "配置档案") {
                     LlmProfileList(
                         profiles = state.profiles,

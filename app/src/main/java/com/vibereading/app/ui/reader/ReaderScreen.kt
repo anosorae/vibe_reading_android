@@ -63,6 +63,7 @@ private fun ReaderScreenContent(
 ) {
     val state by vm.uiState.collectAsState()
     val llmEdit by vm.llmEditState.collectAsState()
+    val llmModels by vm.llmModelsState.collectAsState()
     val bookSearch by vm.bookSearchState.collectAsState()
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -281,7 +282,7 @@ private fun ReaderScreenContent(
     val catalogGroups = remember(state.chapters) { buildCatalogGroups(state.chapters) }
     val overlayModel = ReaderOverlayModel(
         state, layout, window, pagerState, catalogGroups, opening, isPagerMode, isDark,
-        background, accent, themeAccent, llmEdit, purifier, bookSearch
+        background, accent, themeAccent, llmEdit, llmModels, purifier, bookSearch
     )
     val gestureKey = ReaderGestureLayoutKey(
         settings.paddingH, settings.paddingV, layout.geometry.statusBarPx, layout.geometry.navBarPx,

@@ -7,6 +7,7 @@ import com.vibereading.app.VibeReadingApp
 import com.vibereading.app.data.local.AppDatabase
 import com.vibereading.app.data.repository.LlmProfileRepository
 import com.vibereading.app.data.repository.SettingsRepository
+import com.vibereading.app.domain.model.LlmModelInfo
 import com.vibereading.app.domain.model.LlmProfile
 import com.vibereading.app.domain.model.ReasoningEffort
 import com.vibereading.app.inMemoryPreferenceStore
@@ -47,7 +48,7 @@ class SettingsViewModelTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         val app = ApplicationProvider.getApplicationContext<VibeReadingApp>()
         db = newInMemoryDb()
-        repo = LlmProfileRepository(db.llmProfileDao(), db.llmCredentialDao())
+        repo = LlmProfileRepository(db.llmProfileDao(), db.llmCredentialDao(), db.llmModelDao())
         settings = SettingsRepository(app, inMemoryPreferenceStore())
     }
 
@@ -231,5 +232,64 @@ class SettingsViewModelTest {
         assertEquals("qwen-remembered", viewModel.uiState.value.llmEdit.draft.apiKey)
         viewModel.updateEditModel("qwen3.7-plus")
         assertEquals("qwen-remembered", viewModel.uiState.value.llmEdit.draft.apiKey)
+    }
+
+    @Test
+    fun `active model quick switch uses cached provider models and persists without editing profile`() = runTest {
+        val id = repo.addProfile(
+            LlmProfile(
+                name = "A",
+                providerId = "deepseek",
+                apiKey = "sk-keep",
+                apiBase = "https://api.deepseek.com",
+                model = "deepseek-v4-flash",
+                contextWindow = 128_000,
+                maxOutputTokens = 32_768
+            )
+        )
+        repo.setActive(id)
+        repo.saveCachedModels(
+            "deepseek",
+            "https://api.deepseek.com",
+            listOf(
+                LlmModelInfo(id = "deepseek-v4-flash", name = "DeepSeek V4 Flash"),
+                LlmModelInfo(
+                    id = "deepseek-v4-pro",
+                    name = "DeepSeek V4 Pro",
+                    contextWindow = 1_048_576,
+                    maxOutputTokens = 65_536,
+                    reasoningSupported = true,
+                    reasoningToggle = true,
+                    efforts = listOf(ReasoningEffort.LOW, ReasoningEffort.HIGH, ReasoningEffort.MAX)
+                )
+            )
+        )
+        val viewModel = newVm()
+        val loaded = awaitReal {
+            viewModel.uiState.first {
+                it.activeProfileId == id && it.llmModels.hasRemoteModels &&
+                    it.llmModels.models.size == 2
+            }
+        }
+        assertFalse("读取缓存模型不应进入配置编辑态", loaded.llmEdit.isEditing)
+
+        val target = loaded.llmModels.models.first { it.id == "deepseek-v4-pro" }
+        viewModel.selectActiveModel(target)
+        val switched = awaitReal {
+            viewModel.uiState.first {
+                it.llmSettings.model == "deepseek-v4-pro" &&
+                    it.profiles.any { p -> p.id == id && p.model == "deepseek-v4-pro" }
+            }
+        }
+        assertEquals("deepseek-v4-pro", switched.llmSettings.model)
+        assertEquals("sk-keep", switched.llmSettings.apiKey)
+        assertEquals(1_048_576, switched.llmSettings.contextWindow)
+        assertFalse("快捷切换模型不需要打开编辑页", switched.llmEdit.isEditing)
+
+        val stored = repo.getProfile(id)!!
+        assertEquals("deepseek-v4-pro", stored.model)
+        assertEquals("sk-keep", stored.apiKey)
+        assertEquals("deepseek", stored.providerId)
+        assertEquals(1_048_576, stored.contextWindow)
     }
 }

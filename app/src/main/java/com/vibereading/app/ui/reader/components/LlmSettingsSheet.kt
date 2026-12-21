@@ -40,10 +40,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.SecureFlagPolicy
+import com.vibereading.app.domain.model.LlmModelInfo
 import com.vibereading.app.domain.model.LlmProfile
 import com.vibereading.app.domain.model.LlmProviderCatalog
 import com.vibereading.app.domain.model.LlmSettings
 import com.vibereading.app.domain.model.ReasoningEffort
+import com.vibereading.app.ui.components.LlmActiveModelPickerPanel
+import com.vibereading.app.ui.components.LlmActiveModelRow
 import com.vibereading.app.ui.components.LlmCardPalette
 import com.vibereading.app.ui.components.LlmChoiceRow
 import com.vibereading.app.ui.components.LlmDisclosureRow
@@ -61,6 +64,7 @@ import com.vibereading.app.ui.components.LlmTranslationParams
 import com.vibereading.app.ui.components.LlmValueRow
 import com.vibereading.app.ui.components.LocalLlmCardStyle
 import com.vibereading.app.ui.reader.LlmEditState
+import com.vibereading.app.ui.reader.LlmProviderModelsState
 
 /**
  * 阅读器内翻译设置面板（暖纸皮肤，由外层 ReaderSheetTheme 提供）：
@@ -73,7 +77,9 @@ data class LlmSettingsSheetUiState(
     val llmSettings: LlmSettings,
     val profiles: List<LlmProfile>,
     val activeProfileId: Long?,
-    val edit: LlmEditState
+    val edit: LlmEditState,
+    /** 当前活跃服务商的全部可用模型（缓存 + 目录兜底）。 */
+    val models: LlmProviderModelsState = LlmProviderModelsState()
 )
 
 interface LlmSettingsSheetActions {
@@ -83,6 +89,9 @@ interface LlmSettingsSheetActions {
     fun editProfile(id: Long)
     fun cancelEdit()
     fun dismiss()
+    fun reloadActiveModels()
+    fun fetchActiveModels()
+    fun selectActiveModel(info: LlmModelInfo)
     fun updateActiveReasoningEffort(effort: ReasoningEffort)
     fun updateActiveExplainReasoningEffort(effort: ReasoningEffort)
     fun updateActiveAutoTranslateNext(enabled: Boolean)
@@ -93,7 +102,7 @@ interface LlmSettingsSheetActions {
     fun updateActiveTopP(value: Float)
 }
 
-private enum class LlmSheetPage { PROVIDER_PICKER, MODEL_PICKER }
+private enum class LlmSheetPage { PROVIDER_PICKER, MODEL_PICKER, ACTIVE_MODEL_PICKER }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -179,6 +188,11 @@ fun LlmSettingsSheet(
                         onBack = { pickerPage = null }
                     )
 
+                    pickerPage == LlmSheetPage.ACTIVE_MODEL_PICKER -> SheetPickerHeader(
+                        title = "选择模型",
+                        onBack = { pickerPage = null }
+                    )
+
                     edit.isEditing -> SheetEditHeader(
                         title = if (edit.isNewProfile) "新建配置" else "编辑配置",
                         busy = busy,
@@ -240,6 +254,18 @@ fun LlmSettingsSheet(
                             )
                         }
 
+                        pickerPage == LlmSheetPage.ACTIVE_MODEL_PICKER -> {
+                            Spacer(Modifier.height(10.dp))
+                            LlmActiveModelPickerPanel(
+                                providerId = state.llmSettings.providerId,
+                                selectedModelId = state.llmSettings.model,
+                                modelsState = state.models,
+                                onFetchModels = actions::fetchActiveModels,
+                                onSelectModel = actions::selectActiveModel,
+                                onPicked = { pickerPage = null }
+                            )
+                        }
+
                         edit.isEditing -> {
                             Spacer(Modifier.height(10.dp))
                             LlmProfileEditor(
@@ -261,6 +287,20 @@ fun LlmSettingsSheet(
                                     onSelect = actions::switchProfile,
                                     onEdit = actions::editProfile,
                                     onDelete = null
+                                )
+                            }
+                            Spacer(Modifier.height(16.dp))
+
+                            // 同一服务商 + Key 下的全部模型直接切换，不再需要新建/添加配置
+                            LlmGroupSection(title = "翻译模型") {
+                                LlmActiveModelRow(
+                                    providerId = state.llmSettings.providerId,
+                                    selectedModelId = state.llmSettings.model,
+                                    modelsState = state.models,
+                                    onClick = {
+                                        actions.reloadActiveModels()
+                                        pickerPage = LlmSheetPage.ACTIVE_MODEL_PICKER
+                                    }
                                 )
                             }
                             Spacer(Modifier.height(16.dp))

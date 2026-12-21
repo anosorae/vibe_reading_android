@@ -30,6 +30,8 @@ data class LlmEditState(
     val sessionId: Long = 0,
     val editingProfileId: Long? = null,
     val isNewProfile: Boolean = false,
+    /** 本次编辑会话是否由「新建配置」进入（测试连接落库后 isNewProfile 会变 false，但新建页仍不展示翻译行为/高级参数）。 */
+    val startedAsNew: Boolean = false,
     val draft: LlmProfileDraft = LlmProfileDraft(),
     val remoteModels: List<LlmModelInfo> = emptyList(),
     val isFetchingModels: Boolean = false,
@@ -49,6 +51,20 @@ data class LlmEditState(
         remoteModels.firstOrNull { it.id == modelId }
             ?: LlmProviderCatalog.findModel(draft.providerId, modelId)
 }
+
+/**
+ * 当前活跃服务商可直接使用的模型列表（本地缓存优先、内置目录兜底）与快捷拉取状态。
+ * 阅读器翻译弹层与设置页用它在不新建/编辑配置的情况下直接切换任意模型。
+ */
+data class LlmProviderModelsState(
+    val providerId: String = "",
+    val apiBase: String = "",
+    val models: List<LlmModelInfo> = emptyList(),
+    /** 当前列表是否来自远程拉取/本地缓存（false 时仅内置目录兜底）。 */
+    val hasRemoteModels: Boolean = false,
+    val isFetching: Boolean = false,
+    val error: String? = null
+)
 
 /** 编辑控制器的宿主钩子：读取宿主（ViewModel）UiState 的 LLM 上下文并接收运行时配置更新。 */
 interface LlmEditHost {
@@ -78,6 +94,9 @@ class LlmEditController(
     private val _state = MutableStateFlow(LlmEditState())
     val state: StateFlow<LlmEditState> = _state.asStateFlow()
 
+    private val _activeModels = MutableStateFlow(LlmProviderModelsState())
+    val activeModels: StateFlow<LlmProviderModelsState> = _activeModels.asStateFlow()
+
     private var dirty = false
     private val operationLock = Any()
     private var sessionCounter = 0L
@@ -85,6 +104,10 @@ class LlmEditController(
     private var fetchJob: Job? = null
     private var autoFetchJob: Job? = null
     private var lastAutoFetchSignature: String? = null
+    private var editModelsLoadJob: Job? = null
+    private var activeModelsGeneration = 0
+    private var activeModelsLoadJob: Job? = null
+    private var activeModelsFetchJob: Job? = null
 
     // ── 按服务商 + API Base 记忆的 API Key（与档案解耦，BYOK 只填一次） ──
     // 不缓存空结果/不做长期读缓存：设置页与阅读器各有一个控制器实例，
@@ -109,6 +132,227 @@ class LlmEditController(
 
     private fun isCurrentFetch(generation: Int): Boolean = synchronized(operationLock) {
         generation == fetchGeneration
+    }
+
+    private fun isCurrentActiveModels(generation: Int): Boolean = synchronized(operationLock) {
+        generation == activeModelsGeneration
+    }
+
+    private fun canonicalBase(apiBase: String): String = normalizedCredentialBase(apiBase)
+
+    private fun canonicalProvider(providerId: String): String =
+        LlmProviderCatalog.provider(providerId).id
+
+    // ── 活跃服务商的可用模型（不新建配置直接切模型） ──
+
+    /** 按活跃设置刷新可选模型：先用内置目录立即可用，再用本地缓存/拉取结果补充。 */
+    private fun refreshActiveModels(providerId: String, apiBase: String, force: Boolean = false) {
+        val provider = canonicalProvider(providerId)
+        val base = canonicalBase(apiBase)
+        if (base.isEmpty()) return
+        val preset = LlmProviderCatalog.provider(provider)
+        val current = _activeModels.value
+        val sameTarget = current.providerId == preset.id && current.apiBase == base
+        // 正在进行的拉取不要被刷新打断；同目标沿用当前列表避免闪烁/丢失刚拉到的模型
+        if (sameTarget && current.isFetching) return
+        if (!force && sameTarget && current.models.isNotEmpty()) return
+        val generation = synchronized(operationLock) {
+            activeModelsLoadJob?.cancel()
+            activeModelsFetchJob?.cancel()
+            activeModelsFetchJob = null
+            activeModelsGeneration += 1
+            activeModelsGeneration
+        }
+        _activeModels.value = LlmProviderModelsState(
+            providerId = preset.id,
+            apiBase = base,
+            models = if (sameTarget) current.models else preset.models,
+            hasRemoteModels = sameTarget && current.hasRemoteModels,
+            isFetching = false,
+            error = null
+        )
+        activeModelsLoadJob = scope.launch {
+            val cached = try {
+                llmProfileRepo.cachedModels(preset.id, base)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLog.put("读取缓存模型列表失败", e)
+                return@launch
+            }
+            if (cached.isEmpty() || !isCurrentActiveModels(generation)) return@launch
+            _activeModels.update { state ->
+                if (state.providerId == preset.id && state.apiBase == base) {
+                    state.copy(models = cached, hasRemoteModels = true)
+                } else state
+            }
+        }
+    }
+
+    /** 强制重新读取当前服务商的本地模型缓存（打开模型选择页前调用，吸收另一页面的新拉取结果）。 */
+    fun reloadActiveModels() {
+        val settings = host.currentLlmSettings
+        refreshActiveModels(settings.providerId, settings.apiBase, force = true)
+    }
+
+    /** 用当前活跃配置的 Key/Base 拉取模型列表并缓存，成功后全部模型可直接切换。 */
+    fun fetchActiveModels() {
+        val settings = host.currentLlmSettings
+        val provider = canonicalProvider(settings.providerId)
+        val base = canonicalBase(settings.apiBase)
+        val error = when {
+            settings.apiKey.trim().isEmpty() -> "请先填写 API Key"
+            apiBaseError(settings.apiBase) != null -> "API Base 需为 http(s) 地址"
+            base.isEmpty() -> "请先填写 API Base"
+            else -> null
+        }
+        val generation = synchronized(operationLock) {
+            activeModelsLoadJob?.cancel()
+            activeModelsFetchJob?.cancel()
+            activeModelsFetchJob = null
+            activeModelsGeneration += 1
+            activeModelsGeneration
+        }
+        if (error != null) {
+            _activeModels.update { state ->
+                val models = if (state.providerId == provider && state.apiBase == base) state.models
+                else LlmProviderCatalog.provider(provider).models
+                LlmProviderModelsState(
+                    providerId = provider,
+                    apiBase = base,
+                    models = models,
+                    isFetching = false,
+                    error = error
+                )
+            }
+            return
+        }
+        _activeModels.update { state ->
+            val models = if (state.providerId == provider && state.apiBase == base) state.models
+            else LlmProviderCatalog.provider(provider).models
+            LlmProviderModelsState(
+                providerId = provider,
+                apiBase = base,
+                models = models,
+                isFetching = true,
+                error = null
+            )
+        }
+        activeModelsFetchJob = scope.launch {
+            try {
+                val result = translationService.fetchModels(settings)
+                result.exceptionOrNull()?.let { AppLog.put("获取模型失败", it) }
+                if (!isCurrentActiveModels(generation)) return@launch
+                if (result.isSuccess) {
+                    val models = result.getOrThrow()
+                    try {
+                        llmProfileRepo.saveCachedModels(provider, base, models)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        AppLog.put("缓存模型列表失败", e)
+                    }
+                    if (!isCurrentActiveModels(generation)) return@launch
+                    _activeModels.update { state ->
+                        if (state.providerId == provider && state.apiBase == base) {
+                            state.copy(
+                                models = models,
+                                hasRemoteModels = true,
+                                isFetching = false,
+                                error = null
+                            )
+                        } else {
+                            state.copy(isFetching = false)
+                        }
+                    }
+                    _state.update { state ->
+                        if (state.isEditing &&
+                            canonicalProvider(state.draft.providerId) == provider &&
+                            canonicalBase(state.draft.apiBase) == base
+                        ) {
+                            state.copy(remoteModels = models)
+                        } else state
+                    }
+                } else {
+                    val message = result.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
+                        ?: "获取模型列表失败"
+                    _activeModels.update { state ->
+                        if (state.providerId == provider && state.apiBase == base) {
+                            state.copy(isFetching = false, error = message)
+                        } else state.copy(isFetching = false)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLog.put("获取模型列表失败", e)
+                if (isCurrentActiveModels(generation)) {
+                    _activeModels.update { state ->
+                        state.copy(
+                            isFetching = false,
+                            error = e.message?.takeIf { it.isNotBlank() } ?: "获取模型列表失败"
+                        )
+                    }
+                }
+            } finally {
+                if (isCurrentActiveModels(generation)) {
+                    _activeModels.update {
+                        if (it.isFetching) it.copy(isFetching = false) else it
+                    }
+                }
+            }
+        }
+    }
+
+    /** 直接切换当前活跃配置的模型（保留服务商/Key/其它参数），立即持久化并更新运行时。 */
+    fun selectActiveModel(info: LlmModelInfo) {
+        scope.launch {
+            try {
+                val updated = llmProfileRepo.switchActiveModel(info) ?: return@launch
+                val settings = llmProfileRepo.effectiveSettings(updated)
+                host.onActiveLlmSettingsUpdated(settings)
+                onActiveSettingsChanged(settings)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLog.put("切换模型失败", e)
+            }
+        }
+    }
+
+    /** 编辑态按服务商 + Base 预载本地缓存的模型列表（远程优先、目录兜底在 UI 合并）。 */
+    private fun loadEditModels(sessionId: Long, providerId: String, apiBase: String) {
+        val provider = canonicalProvider(providerId)
+        val base = canonicalBase(apiBase)
+        editModelsLoadJob?.cancel()
+        editModelsLoadJob = null
+        if (base.isEmpty() || apiBaseError(apiBase) != null) return
+        editModelsLoadJob = scope.launch {
+            val cached = try {
+                llmProfileRepo.cachedModels(provider, base)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLog.put("读取缓存模型列表失败", e)
+                return@launch
+            }
+            if (cached.isEmpty()) return@launch
+            val current = _state.value
+            if (current.sessionId != sessionId || !current.isEditing) return@launch
+            if (canonicalProvider(current.draft.providerId) != provider) return@launch
+            if (canonicalBase(current.draft.apiBase) != base) return@launch
+            if (current.remoteModels.isNotEmpty()) return@launch
+            _state.update { state ->
+                if (state.sessionId == sessionId &&
+                    state.isEditing &&
+                    canonicalProvider(state.draft.providerId) == provider &&
+                    canonicalBase(state.draft.apiBase) == base &&
+                    state.remoteModels.isEmpty()
+                ) {
+                    state.copy(remoteModels = cached)
+                } else state
+            }
+        }
     }
 
     private fun activeProfileName(): String =
@@ -272,6 +516,7 @@ class LlmEditController(
 
     /** 活跃配置流回填草稿；编辑期间不覆盖。 */
     fun onActiveSettingsChanged(ls: LlmSettings) {
+        refreshActiveModels(ls.providerId, ls.apiBase)
         if (dirty || _state.value.isEditing) return
         val draft = LlmProfileDraft.fromSettings(ls, activeProfileName())
         _state.update { it.copy(draft = draft) }
@@ -288,6 +533,8 @@ class LlmEditController(
         cancelCredentialLoad()
         dirty = true
         cancelFetch()
+        editModelsLoadJob?.cancel()
+        editModelsLoadJob = null
         lastAutoFetchSignature = null
         keyEdited = false
         val session = nextSessionId()
@@ -298,8 +545,10 @@ class LlmEditController(
             sessionId = session,
             editingProfileId = null,
             isNewProfile = true,
+            startedAsNew = true,
             draft = draft
         )
+        loadEditModels(session, draft.providerId, draft.apiBase)
         loadSavedCredential(
             sessionId = session,
             providerId = draft.providerId,
@@ -316,6 +565,8 @@ class LlmEditController(
         cancelCredentialLoad()
         dirty = true
         cancelFetch()
+        editModelsLoadJob?.cancel()
+        editModelsLoadJob = null
         lastAutoFetchSignature = null
         keyEdited = false
         val session = nextSessionId()
@@ -328,6 +579,7 @@ class LlmEditController(
             isNewProfile = false,
             draft = draft
         )
+        loadEditModels(session, draft.providerId, draft.apiBase)
         loadSavedCredential(
             sessionId = session,
             providerId = draft.providerId,
@@ -341,6 +593,8 @@ class LlmEditController(
     fun cancelEdit() {
         flushCredentialIfKeyEdited()
         cancelCredentialLoad()
+        editModelsLoadJob?.cancel()
+        editModelsLoadJob = null
         dirty = false
         cancelFetch()
         lastAutoFetchSignature = null
@@ -361,6 +615,8 @@ class LlmEditController(
     fun onSheetDismissed() {
         flushCredentialIfKeyEdited()
         cancelCredentialLoad()
+        editModelsLoadJob?.cancel()
+        editModelsLoadJob = null
         dirty = false
         cancelFetch()
         lastAutoFetchSignature = null
@@ -408,10 +664,15 @@ class LlmEditController(
         cancelCredentialLoad()
         cancelCredentialDebounce()
         cancelFetch()
+        editModelsLoadJob?.cancel()
+        editModelsLoadJob = null
         lastAutoFetchSignature = null
         updateDraft(clearRemoteModels = true) { it.copy(apiBase = value) }
         _state.update { it.copy(isFetchingModels = false) }
         val draft = _state.value.draft
+        if (apiBaseError(draft.apiBase) == null) {
+            loadEditModels(_state.value.sessionId, draft.providerId, draft.apiBase)
+        }
         // 改 API Base 不自动把当前 Key 写往新主机；未保存的 Key 修改仅在后续显式保存时绑定新 Base
         if (keyEdited && normalizedCredentialBase(draft.apiBase) != normalizedCredentialBase(keyEditApiBase)) {
             keyEdited = false
@@ -454,6 +715,7 @@ class LlmEditController(
         updateDraft(clearRemoteModels = true) { it.selectProvider(preset) }
         _state.update { it.copy(isFetchingModels = false) }
         keyEdited = false
+        loadEditModels(sessionId, preset.id, preset.defaultApiBase)
         loadSavedCredential(
             sessionId = sessionId,
             providerId = preset.id,
@@ -547,6 +809,22 @@ class LlmEditController(
                 lastAutoFetchSignature = signature
                 if (result.isSuccess) {
                     val models = result.getOrThrow()
+                    val provider = canonicalProvider(settings.providerId)
+                    val base = canonicalBase(settings.apiBase)
+                    // 持久化服务商模型列表：后续/其它页面切换模型时全部直接可用
+                    try {
+                        llmProfileRepo.saveCachedModels(provider, base, models)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        AppLog.put("缓存模型列表失败", e)
+                    }
+                    if (!isCurrentFetch(generation)) return@launch
+                    _activeModels.update { active ->
+                        if (active.providerId == provider && active.apiBase == base) {
+                            active.copy(models = models, error = null)
+                        } else active
+                    }
                     _state.update { s ->
                         if (!isCurrentFetch(generation)) {
                             s
@@ -563,6 +841,11 @@ class LlmEditController(
                                 modelsError = null
                             )
                         }
+                    }
+                    _activeModels.update { active ->
+                        if (active.providerId == provider && active.apiBase == base) {
+                            active.copy(models = models, hasRemoteModels = true, error = null)
+                        } else active
                     }
                 } else {
                     val message = result.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }

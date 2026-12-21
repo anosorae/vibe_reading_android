@@ -18,6 +18,7 @@ import com.vibereading.app.log.AppLog
 import com.vibereading.app.ui.reader.LlmEditController
 import com.vibereading.app.ui.reader.LlmEditHost
 import com.vibereading.app.ui.reader.LlmEditState
+import com.vibereading.app.ui.reader.LlmProviderModelsState
 import com.vibereading.app.web.WebCompanionService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,6 +37,8 @@ data class SettingsUiState(
     val llmSettings: LlmSettings = LlmSettings(),
     /** 与阅读器共用的 LLM 编辑会话（新建/编辑草稿、远程模型、保存/测试状态）。 */
     val llmEdit: LlmEditState = LlmEditState(),
+    /** 当前活跃服务商可用模型（本地缓存 + 目录兜底），用于不新建配置直接切换模型。 */
+    val llmModels: LlmProviderModelsState = LlmProviderModelsState(),
     val theme: ThemeSettings = ThemeSettings(),
     val webCompanionRunning: Boolean = false,
     val webCompanionUrl: String? = null
@@ -82,6 +85,11 @@ class SettingsViewModel(
         viewModelScope.launch {
             llmEdit.state.collect { edit ->
                 _uiState.update { it.copy(llmEdit = edit) }
+            }
+        }
+        viewModelScope.launch {
+            llmEdit.activeModels.collect { models ->
+                _uiState.update { it.copy(llmModels = models) }
             }
         }
         viewModelScope.launch {
@@ -183,6 +191,14 @@ class SettingsViewModel(
     fun testConnection() = llmEdit.testConnection()
 
     fun fetchEditModels() = llmEdit.fetchModels()
+
+    // ── 当前服务商模型快捷切换（不新建/编辑配置） ──
+
+    fun reloadActiveModels() = llmEdit.reloadActiveModels()
+
+    fun fetchActiveModels() = llmEdit.fetchActiveModels()
+
+    fun selectActiveModel(info: LlmModelInfo) = llmEdit.selectActiveModel(info)
 
     // ── 编辑草稿字段更新 ──
 

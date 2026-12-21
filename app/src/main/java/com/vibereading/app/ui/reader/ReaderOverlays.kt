@@ -81,6 +81,8 @@ data class ReaderOverlayModel(
     val themeAccent: Color,
     /** LLM 配置编辑会话状态（编辑草稿/测试结果），来自 LlmEditController */
     val llmEdit: LlmEditState,
+    /** 活跃服务商的全部可用模型（缓存 + 目录兜底） */
+    val llmModels: LlmProviderModelsState = LlmProviderModelsState(),
     /** 替换净化规则：标题在页眉/目录也要与正文展示一致 */
     val purifier: TextPurifier? = null,
     /** 书内搜索会话状态（结果页/搜索条/恢复弹窗共用） */
@@ -292,13 +294,14 @@ fun ReaderModalOverlays(model: ReaderOverlayModel, actions: ReaderOverlayActions
         }
         if (state.llmSettingsVisible) {
             val sheetState = remember(
-                state.llmSettings, state.profiles, state.activeProfileId, model.llmEdit
+                state.llmSettings, state.profiles, state.activeProfileId, model.llmEdit, model.llmModels
             ) {
                 LlmSettingsSheetUiState(
                     llmSettings = state.llmSettings,
                     profiles = state.profiles,
                     activeProfileId = state.activeProfileId,
-                    edit = model.llmEdit
+                    edit = model.llmEdit,
+                    models = model.llmModels
                 )
             }
             LlmSettingsSheet(sheetState, actions, model.isDark)

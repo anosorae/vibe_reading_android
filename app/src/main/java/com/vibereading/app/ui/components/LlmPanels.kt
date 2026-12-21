@@ -82,6 +82,7 @@ import com.vibereading.app.domain.model.LlmProviderCategory
 import com.vibereading.app.domain.model.LlmProviderPreset
 import com.vibereading.app.domain.model.ReasoningEffort
 import com.vibereading.app.ui.reader.LlmEditState
+import com.vibereading.app.ui.reader.LlmProviderModelsState
 import com.vibereading.app.ui.theme.LocalIsDarkTheme
 import java.util.Locale
 
@@ -435,18 +436,23 @@ fun LlmProfileEditor(
     val modelError = modelFieldError ?: state.modelsError?.takeIf { it.isNotBlank() }
     val modelName = draft.model.trim()
     val displayModelName = modelInfo?.name?.takeIf { it.isNotBlank() && it != modelName }
+    val availableModels = remember(state.remoteModels, preset.id) {
+        state.remoteModels.ifEmpty { preset.models }
+    }
     val modelSupporting = when {
         modelName.isEmpty() -> "点按选择模型，或获取服务商模型列表"
         else -> buildList {
             displayModelName?.let { add(it) }
-            modelInfo?.contextWindow?.let { add("上下文 ${formatTokenCount(it)}") }
-            modelInfo?.maxOutputTokens?.let { add("输出 ${formatTokenCount(it)}") }
+            if (availableModels.isNotEmpty()) add("共 ${availableModels.size} 个模型可选")
         }.joinToString(" · ").ifEmpty { "点按选择或搜索模型" }
     }
     val providerSupporting = buildList {
         add(preset.category.label)
         preset.description.takeIf { it.isNotBlank() }?.let { add(it) }
     }.joinToString(" · ")
+    // 新建配置页只负责连接服务商并选择初始模型；翻译行为与高级参数属于运行时翻译设置，
+    // 不在首次添加服务商时打扰用户（编辑已有配置时才展示；测试连接落库后仍保持隐藏）。
+    val showTranslationBehavior = !state.isNewProfile && !state.startedAsNew
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -527,54 +533,56 @@ fun LlmProfileEditor(
             )
         }
 
-        // ── 翻译行为 ──
-        LlmGroupSection(title = "翻译行为") {
-            if (reasoningChoices.size > 1) {
-                LlmChoiceRow(
-                    title = "翻译推理强度",
-                    choices = reasoningChoices,
-                    selected = normalizedChoice(reasoningChoices, draft.reasoningEffort),
-                    expanded = expandedReasoning == ReasoningKind.TRANSLATE,
-                    onExpandedChange = { open ->
-                        expandedReasoning = if (open) ReasoningKind.TRANSLATE else null
-                    },
-                    onSelect = { effort ->
-                        actions.updateReasoningEffort(effort)
-                        expandedReasoning = null
-                    }
-                )
-                LlmRowDivider()
-                LlmChoiceRow(
-                    title = "解释推理强度",
-                    choices = reasoningChoices,
-                    selected = normalizedChoice(reasoningChoices, draft.explainReasoningEffort),
-                    expanded = expandedReasoning == ReasoningKind.EXPLAIN,
-                    onExpandedChange = { open ->
-                        expandedReasoning = if (open) ReasoningKind.EXPLAIN else null
-                    },
-                    onSelect = { effort ->
-                        actions.updateExplainReasoningEffort(effort)
-                        expandedReasoning = null
-                    }
-                )
-                if (showAutoTranslateNext) {
+        // ── 翻译行为（仅编辑已有配置时展示；新建配置页不出现） ──
+        if (showTranslationBehavior) {
+            LlmGroupSection(title = "翻译行为") {
+                if (reasoningChoices.size > 1) {
+                    LlmChoiceRow(
+                        title = "翻译推理强度",
+                        choices = reasoningChoices,
+                        selected = normalizedChoice(reasoningChoices, draft.reasoningEffort),
+                        expanded = expandedReasoning == ReasoningKind.TRANSLATE,
+                        onExpandedChange = { open ->
+                            expandedReasoning = if (open) ReasoningKind.TRANSLATE else null
+                        },
+                        onSelect = { effort ->
+                            actions.updateReasoningEffort(effort)
+                            expandedReasoning = null
+                        }
+                    )
                     LlmRowDivider()
+                    LlmChoiceRow(
+                        title = "解释推理强度",
+                        choices = reasoningChoices,
+                        selected = normalizedChoice(reasoningChoices, draft.explainReasoningEffort),
+                        expanded = expandedReasoning == ReasoningKind.EXPLAIN,
+                        onExpandedChange = { open ->
+                            expandedReasoning = if (open) ReasoningKind.EXPLAIN else null
+                        },
+                        onSelect = { effort ->
+                            actions.updateExplainReasoningEffort(effort)
+                            expandedReasoning = null
+                        }
+                    )
+                    if (showAutoTranslateNext) {
+                        LlmRowDivider()
+                    }
+                } else {
+                    LlmValueRow(
+                        title = "推理强度",
+                        value = if (modelInfo?.reasoningSupported == false) "当前模型不支持" else "当前模型固定"
+                    )
+                    if (showAutoTranslateNext) {
+                        LlmRowDivider()
+                    }
                 }
-            } else {
-                LlmValueRow(
-                    title = "推理强度",
-                    value = if (modelInfo?.reasoningSupported == false) "当前模型不支持" else "当前模型固定"
-                )
                 if (showAutoTranslateNext) {
-                    LlmRowDivider()
+                    LlmSwitchRow(
+                        title = "提前翻译下一章",
+                        checked = draft.autoTranslateNext,
+                        onCheckedChange = actions::updateAutoTranslateNext
+                    )
                 }
-            }
-            if (showAutoTranslateNext) {
-                LlmSwitchRow(
-                    title = "提前翻译下一章",
-                    checked = draft.autoTranslateNext,
-                    onCheckedChange = actions::updateAutoTranslateNext
-                )
             }
         }
 
@@ -599,42 +607,44 @@ fun LlmProfileEditor(
             )
         }
 
-        // ── 高级参数（折叠卡）──
-        LlmGroupCard {
-            LlmDisclosureRow(
-                title = "高级参数",
-                expanded = advancedExpanded,
-                onToggle = { advancedExpanded = !advancedExpanded }
-            )
-            AnimatedVisibility(visible = advancedExpanded) {
-                Column {
-                    LlmRowDivider()
-                    LlmIntStepperRow(
-                        title = "单章字符上限",
-                        value = draft.chapterMaxChars,
-                        range = CHAPTER_MAX_CHARS_RANGE,
-                        step = 1000,
-                        fieldWidth = 72.dp,
-                        onValueChange = actions::updateChapterMaxChars
-                    )
-                    LlmRowDivider()
-                    LlmFloatStepperRow(
-                        title = "采样温度",
-                        value = draft.temperature,
-                        range = TEMPERATURE_RANGE,
-                        step = DECIMAL_PARAM_STEP,
-                        fieldWidth = 52.dp,
-                        onValueChange = actions::updateTemperature
-                    )
-                    LlmRowDivider()
-                    LlmFloatStepperRow(
-                        title = "Top P",
-                        value = draft.topP,
-                        range = TOP_P_RANGE,
-                        step = DECIMAL_PARAM_STEP,
-                        fieldWidth = 52.dp,
-                        onValueChange = actions::updateTopP
-                    )
+        // ── 高级参数（折叠卡；仅编辑已有配置时展示，新建配置页不出现） ──
+        if (showTranslationBehavior) {
+            LlmGroupCard {
+                LlmDisclosureRow(
+                    title = "高级参数",
+                    expanded = advancedExpanded,
+                    onToggle = { advancedExpanded = !advancedExpanded }
+                )
+                AnimatedVisibility(visible = advancedExpanded) {
+                    Column {
+                        LlmRowDivider()
+                        LlmIntStepperRow(
+                            title = "单章字符上限",
+                            value = draft.chapterMaxChars,
+                            range = CHAPTER_MAX_CHARS_RANGE,
+                            step = 1000,
+                            fieldWidth = 72.dp,
+                            onValueChange = actions::updateChapterMaxChars
+                        )
+                        LlmRowDivider()
+                        LlmFloatStepperRow(
+                            title = "采样温度",
+                            value = draft.temperature,
+                            range = TEMPERATURE_RANGE,
+                            step = DECIMAL_PARAM_STEP,
+                            fieldWidth = 52.dp,
+                            onValueChange = actions::updateTemperature
+                        )
+                        LlmRowDivider()
+                        LlmFloatStepperRow(
+                            title = "Top P",
+                            value = draft.topP,
+                            range = TOP_P_RANGE,
+                            step = DECIMAL_PARAM_STEP,
+                            fieldWidth = 52.dp,
+                            onValueChange = actions::updateTopP
+                        )
+                    }
                 }
             }
         }
@@ -1410,6 +1420,87 @@ private fun LlmSearchField(
     }
 }
 
+/**
+ * 当前服务商模型快捷入口：一个服务商 + Key 后，其下全部模型都可直接切换，
+ * 不再需要新建/添加配置。点击由宿主打开 [LlmActiveModelPickerPanel]。
+ */
+@Composable
+fun LlmActiveModelRow(
+    providerId: String,
+    selectedModelId: String,
+    modelsState: LlmProviderModelsState,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val preset = LlmProviderCatalog.provider(providerId)
+    val models = remember(modelsState.models, preset.id) {
+        modelsState.models.ifEmpty { preset.models }
+    }
+    val info = models.firstOrNull { it.id == selectedModelId }
+        ?: LlmProviderCatalog.findModel(providerId, selectedModelId)
+    val displayName = info?.name?.takeIf { it.isNotBlank() }
+        ?: selectedModelId.ifBlank { "未选择模型" }
+    val supporting = buildList {
+        add(preset.name)
+        if (models.isNotEmpty()) add("共 ${models.size} 个模型可直接切换")
+        else add("点按获取模型")
+    }.joinToString(" · ")
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 68.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = "翻译模型：$selectedModelId" }
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        LlmProviderBadge(preset)
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                "当前模型",
+                fontSize = 12.5.sp,
+                lineHeight = 17.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                displayName,
+                fontSize = 16.sp,
+                lineHeight = 21.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                supporting,
+                fontSize = 12.5.sp,
+                lineHeight = 17.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (modelsState.isFetching) {
+            Spacer(Modifier.width(8.dp))
+            CircularProgressIndicator(
+                modifier = Modifier.size(16.dp),
+                strokeWidth = 2.dp,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+        Spacer(Modifier.width(4.dp))
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
 /** 模型选择页内容：搜索、获取模型、自定义模型 ID 与模型列表（分组卡片，无嵌套滚动）。 */
 @Composable
 fun LlmModelPickerPanel(
@@ -1420,20 +1511,84 @@ fun LlmModelPickerPanel(
 ) {
     val draft = state.draft
     val preset = LlmProviderCatalog.provider(draft.providerId)
-    var query by remember(state.sessionId, draft.providerId) { mutableStateOf("") }
     val availableModels = remember(state.remoteModels, preset.id) {
         state.remoteModels.ifEmpty { preset.models }
     }
+    LlmModelPickerContent(
+        selectedModelId = draft.model,
+        models = availableModels,
+        hasRemoteModels = state.remoteModels.isNotEmpty(),
+        remoteCount = state.remoteModels.size,
+        isFetchingModels = state.isFetchingModels,
+        modelsError = state.modelsError,
+        onFetchModels = actions::fetchModels,
+        onSelectModelId = actions::selectModel,
+        onPicked = onPicked,
+        resetKey = state.sessionId,
+        modifier = modifier
+    )
+}
+
+/** 活跃服务商模型选择页：列出该服务商全部可用模型（缓存/目录 + 远程刷新），选中即直接切换。 */
+@Composable
+fun LlmActiveModelPickerPanel(
+    providerId: String,
+    selectedModelId: String,
+    modelsState: LlmProviderModelsState,
+    onFetchModels: () -> Unit,
+    onSelectModel: (LlmModelInfo) -> Unit,
+    onPicked: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val preset = LlmProviderCatalog.provider(providerId)
+    val availableModels = remember(modelsState.models, preset.id) {
+        modelsState.models.ifEmpty { preset.models }
+    }
+    LlmModelPickerContent(
+        selectedModelId = selectedModelId,
+        models = availableModels,
+        hasRemoteModels = modelsState.hasRemoteModels,
+        remoteCount = modelsState.models.size,
+        isFetchingModels = modelsState.isFetching,
+        modelsError = modelsState.error,
+        onFetchModels = onFetchModels,
+        onSelectModelId = { id ->
+            val info = availableModels.firstOrNull { it.id == id }
+                ?: LlmProviderCatalog.findModel(providerId, id)
+                ?: LlmModelInfo(id = id, name = id)
+            onSelectModel(info)
+        },
+        onPicked = onPicked,
+        resetKey = "${modelsState.providerId}|${modelsState.apiBase}",
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun LlmModelPickerContent(
+    selectedModelId: String,
+    models: List<LlmModelInfo>,
+    hasRemoteModels: Boolean,
+    remoteCount: Int,
+    isFetchingModels: Boolean,
+    modelsError: String?,
+    onFetchModels: () -> Unit,
+    onSelectModelId: (String) -> Unit,
+    onPicked: () -> Unit,
+    resetKey: Any?,
+    modifier: Modifier = Modifier
+) {
+    var query by remember(resetKey) { mutableStateOf("") }
     val trimmedQuery = query.trim()
-    val filtered = remember(availableModels, trimmedQuery) {
-        if (trimmedQuery.isEmpty()) availableModels
-        else availableModels.filter {
+    val filtered = remember(models, trimmedQuery) {
+        if (trimmedQuery.isEmpty()) models
+        else models.filter {
             it.id.contains(trimmedQuery, ignoreCase = true) ||
                 it.name.contains(trimmedQuery, ignoreCase = true)
         }
     }
     val showCustom = trimmedQuery.isNotEmpty() &&
-        availableModels.none { it.id.equals(trimmedQuery, ignoreCase = true) }
+        models.none { it.id.equals(trimmedQuery, ignoreCase = true) }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -1450,9 +1605,9 @@ fun LlmModelPickerPanel(
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .clickable(
-                        enabled = !state.isFetchingModels,
+                        enabled = !isFetchingModels,
                         role = Role.Button,
-                        onClick = actions::fetchModels
+                        onClick = onFetchModels
                     )
                     .padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -1465,14 +1620,14 @@ fun LlmModelPickerPanel(
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    if (state.remoteModels.isEmpty()) "获取模型" else "重新获取模型",
+                    if (hasRemoteModels) "重新获取模型" else "获取模型",
                     fontSize = 16.sp,
                     lineHeight = 21.sp,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f)
                 )
-                if (state.isFetchingModels) {
+                if (isFetchingModels) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(15.dp),
                         strokeWidth = 2.dp,
@@ -1485,16 +1640,16 @@ fun LlmModelPickerPanel(
                         lineHeight = 18.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                } else if (state.remoteModels.isNotEmpty()) {
+                } else if (hasRemoteModels) {
                     Text(
-                        "已获取 ${state.remoteModels.size} 个",
+                        "已获取 $remoteCount 个",
                         fontSize = 13.5.sp,
                         lineHeight = 18.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
-            state.modelsError?.takeIf { it.isNotBlank() }?.let { error ->
+            modelsError?.takeIf { it.isNotBlank() }?.let { error ->
                 LlmRowDivider()
                 LlmStatusRow(success = false, title = "获取模型失败", message = error)
             }
@@ -1507,7 +1662,7 @@ fun LlmModelPickerPanel(
                         .fillMaxWidth()
                         .heightIn(min = 52.dp)
                         .clickable(role = Role.Button) {
-                            actions.selectModel(trimmedQuery)
+                            onSelectModelId(trimmedQuery)
                             onPicked()
                         }
                         .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -1547,7 +1702,7 @@ fun LlmModelPickerPanel(
                     if (index > 0) {
                         LlmRowDivider()
                     }
-                    val selected = model.id == draft.model
+                    val selected = model.id == selectedModelId
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1556,7 +1711,7 @@ fun LlmModelPickerPanel(
                                 selected = selected,
                                 role = Role.RadioButton,
                                 onClick = {
-                                    actions.selectModel(model.id)
+                                    onSelectModelId(model.id)
                                     onPicked()
                                 }
                             )

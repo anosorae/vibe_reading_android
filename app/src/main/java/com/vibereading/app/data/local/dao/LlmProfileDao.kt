@@ -13,6 +13,10 @@ interface LlmProfileDao {
     @Query("SELECT * FROM llm_profiles WHERE isActive = 1 LIMIT 1")
     fun getActive(): Flow<LlmProfileEntity?>
 
+    /** 当前活跃配置的一次性读取（用于快速切换模型等即时写操作）。 */
+    @Query("SELECT * FROM llm_profiles WHERE isActive = 1 LIMIT 1")
+    suspend fun getActiveOnce(): LlmProfileEntity?
+
     @Query("SELECT COUNT(*) FROM llm_profiles")
     suspend fun count(): Int
 

@@ -20,8 +20,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * v17 → v18 → v19 迁移测试：用真实 SQLite 文件库构造上版本 schema（含历史行），
- * 校验新列、服务商/推理档位转换与按服务商 + API Base 记忆 API Key 的凭据回填。
+ * v17 → v18 → v19 → v20 迁移测试：用真实 SQLite 文件库构造上版本 schema（含历史行），
+ * 校验新列、服务商/推理档位转换、凭据回填与模型缓存表创建。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -43,14 +43,18 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
-    fun `migrate 17 to 19 preserves rows converts legacy thinking flags and seeds credentials`() = runBlocking {
+    fun `migrate 17 to 20 preserves rows converts legacy thinking flags and seeds credentials`() = runBlocking {
         createV17Database()
 
         val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
-            .addMigrations(AppDatabase.MIGRATION_17_18, AppDatabase.MIGRATION_18_19)
+            .addMigrations(
+                AppDatabase.MIGRATION_17_18,
+                AppDatabase.MIGRATION_18_19,
+                AppDatabase.MIGRATION_19_20
+            )
             .build()
         try {
-            val profiles = LlmProfileRepository(db.llmProfileDao(), db.llmCredentialDao()).profiles.first()
+            val profiles = LlmProfileRepository(db.llmProfileDao(), db.llmCredentialDao(), db.llmModelDao()).profiles.first()
             assertEquals(4, profiles.size)
 
             val deepseek = profiles.first { it.id == 1L }
@@ -91,7 +95,7 @@ class AppDatabaseMigrationTest {
             assertEquals("key-4", credentials["openai|https://api.openai.com/v1"])
             assertEquals(4, credentials.size)
 
-            // 旧列已随表重建移除，数据库版本推进到 19
+            // 旧列已随表重建移除，v19→v20 建好模型缓存表，数据库版本推进到 20
             val sqlite = db.openHelper.writableDatabase
             val columns = columns(sqlite, "llm_profiles")
             assertTrue("providerId" in columns)
@@ -99,18 +103,26 @@ class AppDatabaseMigrationTest {
             assertTrue("contextWindow" in columns)
             assertFalse("enableThinking" in columns)
             assertFalse("enableExplainThinking" in columns)
-            assertEquals(19, sqlite.version)
+            assertEquals(
+                setOf(
+                    "providerId", "apiBase", "modelId", "name", "contextWindow",
+                    "maxOutputTokens", "reasoningSupported", "reasoningToggle",
+                    "efforts", "supportsTemperature", "supportsTopP", "sortIndex"
+                ),
+                columns(sqlite, "llm_provider_models")
+            )
+            assertEquals(20, sqlite.version)
         } finally {
             db.close()
         }
     }
 
     @Test
-    fun `migrate 18 to 19 seeds credentials with active profile priority and normalized base`() = runBlocking {
+    fun `migrate 18 to 20 seeds credentials with active profile priority and normalized base`() = runBlocking {
         createV18Database()
 
         val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
-            .addMigrations(AppDatabase.MIGRATION_18_19)
+            .addMigrations(AppDatabase.MIGRATION_18_19, AppDatabase.MIGRATION_19_20)
             .build()
         try {
             // 同 providerId + 归一化 apiBase 冲突时活跃档案优先；Key/Base/providerId 去空白，Base 去尾斜杠；
@@ -125,11 +137,43 @@ class AppDatabaseMigrationTest {
                 ),
                 credentials
             )
-            assertEquals(19, db.openHelper.writableDatabase.version)
+            assertEquals(20, db.openHelper.writableDatabase.version)
             // 档案行保持完整
-            val profiles = LlmProfileRepository(db.llmProfileDao(), db.llmCredentialDao()).profiles.first()
+            val profiles = LlmProfileRepository(db.llmProfileDao(), db.llmCredentialDao(), db.llmModelDao()).profiles.first()
             assertEquals(8, profiles.size)
             assertEquals("https://api.deepseek.com/", profiles.first { it.id == 2L }.apiBase)
+            assertTrue(db.llmModelDao().getAll().isEmpty())
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `migrate 19 to 20 creates model cache table and preserves profiles and credentials`() = runBlocking {
+        createV19Database()
+
+        val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            .addMigrations(AppDatabase.MIGRATION_19_20)
+            .build()
+        try {
+            val sqlite = db.openHelper.writableDatabase
+            assertEquals(20, sqlite.version)
+            assertEquals(
+                setOf(
+                    "providerId", "apiBase", "modelId", "name", "contextWindow",
+                    "maxOutputTokens", "reasoningSupported", "reasoningToggle",
+                    "efforts", "supportsTemperature", "supportsTopP", "sortIndex"
+                ),
+                columns(sqlite, "llm_provider_models")
+            )
+            assertTrue("新表初始为空，等待首次拉取", db.llmModelDao().getAll().isEmpty())
+            assertEquals("stored-key", credentialMap(db)["deepseek|https://api.deepseek.com"])
+            val profiles = LlmProfileRepository(db.llmProfileDao(), db.llmCredentialDao(), db.llmModelDao()).profiles.first()
+            assertEquals(1, profiles.size)
+            assertEquals("deepseek-v4-flash", profiles.single().model)
+            sqlite.query("PRAGMA foreign_key_check").use { c ->
+                assertTrue("外键约束不得违规", c.count == 0)
+            }
         } finally {
             db.close()
         }
@@ -196,6 +240,50 @@ class AppDatabaseMigrationTest {
                 autoTranslate = 0, temperature = 0.5f, topP = 1f, isActive = 0
             )
             db.version = 17
+        } finally {
+            db.close()
+        }
+    }
+
+    /** 构造 v19 真实 SQLite 文件库（含一条档案与凭据），隔离验证 v19 → v20 模型缓存表迁移。 */
+    private fun createV19Database() {
+        val file = context.getDatabasePath(dbName)
+        file.parentFile?.let { if (!it.exists()) it.mkdirs() }
+        val db = SQLiteDatabase.openOrCreateDatabase(file, null)
+        try {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `book_groups` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `orderIndex` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL)"
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `books` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, `filePath` TEXT NOT NULL, `totalChapters` INTEGER NOT NULL, `lastReadChapterId` INTEGER, `lastReadOffset` INTEGER NOT NULL, `lastReadAt` INTEGER NOT NULL, `languageMode` TEXT NOT NULL, `sourceLanguage` TEXT NOT NULL, `format` TEXT NOT NULL, `coverPath` TEXT, `groupId` INTEGER, `createdAt` INTEGER NOT NULL, FOREIGN KEY(`groupId`) REFERENCES `book_groups`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )"
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_books_lastReadChapterId` ON `books` (`lastReadChapterId`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_books_groupId` ON `books` (`groupId`)")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `chapters` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `bookId` INTEGER NOT NULL, `title` TEXT NOT NULL, `section` TEXT, `chapterIndex` INTEGER NOT NULL, `content` TEXT NOT NULL, `translatedContent` TEXT, `status` INTEGER NOT NULL, `errorMessage` TEXT, `translationRunId` INTEGER NOT NULL, FOREIGN KEY(`bookId`) REFERENCES `books`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_chapters_bookId` ON `chapters` (`bookId`)")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `llm_profiles` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `providerId` TEXT NOT NULL, `apiKey` TEXT NOT NULL, `apiBase` TEXT NOT NULL, `model` TEXT NOT NULL, `contextWindow` INTEGER NOT NULL, `chapterMaxChars` INTEGER NOT NULL, `maxOutputTokens` INTEGER NOT NULL, `reasoningEffort` TEXT NOT NULL, `explainReasoningEffort` TEXT NOT NULL, `autoTranslateNext` INTEGER NOT NULL, `temperature` REAL NOT NULL, `topP` REAL NOT NULL, `isActive` INTEGER NOT NULL)"
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `reading_time_daily` (`bookId` INTEGER NOT NULL, `epochDay` INTEGER NOT NULL, `seconds` INTEGER NOT NULL, PRIMARY KEY(`bookId`, `epochDay`), FOREIGN KEY(`bookId`) REFERENCES `books`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_reading_time_daily_bookId` ON `reading_time_daily` (`bookId`)")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `llm_credentials` (`providerId` TEXT NOT NULL, `apiBase` TEXT NOT NULL, `apiKey` TEXT NOT NULL, PRIMARY KEY(`providerId`, `apiBase`))"
+            )
+            db.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)")
+            db.execSQL(
+                "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '1a56fb7daee5eb612a1d2bf909b482bd')"
+            )
+            db.execSQL(
+                "INSERT INTO `llm_profiles` (`id`,`name`,`providerId`,`apiKey`,`apiBase`,`model`,`contextWindow`,`chapterMaxChars`,`maxOutputTokens`,`reasoningEffort`,`explainReasoningEffort`,`autoTranslateNext`,`temperature`,`topP`,`isActive`) VALUES (1,'默认','deepseek','stored-key','https://api.deepseek.com','deepseek-v4-flash',128000,60000,32768,'none','none',0,0.6,1.0,1)"
+            )
+            db.execSQL(
+                "INSERT INTO `llm_credentials` (`providerId`,`apiBase`,`apiKey`) VALUES ('deepseek','https://api.deepseek.com','stored-key')"
+            )
+            db.version = 19
         } finally {
             db.close()
         }

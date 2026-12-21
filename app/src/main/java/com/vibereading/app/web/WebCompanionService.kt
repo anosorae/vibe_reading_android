@@ -145,7 +145,7 @@ class WebCompanionService : Service() {
         val api = CompanionApi(
             bookRepo = BookRepository(app.database.bookDao()),
             chapterRepo = ChapterRepository(app.database.chapterDao()),
-            llmProfileRepo = LlmProfileRepository(app.database.llmProfileDao(), app.database.llmCredentialDao()),
+            llmProfileRepo = LlmProfileRepository(app.database.llmProfileDao(), app.database.llmCredentialDao(), app.database.llmModelDao()),
             coordinatorProvider = { TranslationCoordinatorProvider.get(app) },
             settingsRepo = settings
         )

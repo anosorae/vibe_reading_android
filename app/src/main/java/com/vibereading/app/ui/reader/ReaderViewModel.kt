@@ -125,6 +125,7 @@ class ReaderViewModel(
         host = this
     )
     val llmEditState: StateFlow<LlmEditState> = llmEdit.state
+    val llmModelsState: StateFlow<LlmProviderModelsState> = llmEdit.activeModels
 
     // ── 书内搜索控制器（同 LlmEditController 先例：独立状态流，宿主通过 BookSearchHost 读本 VM 上下文） ──
     /** 阅读器屏幕层注册的搜索跳转通道（分页走 pagerSession.jumpTo / 滚动走 scrollSession.jumpTo）；
@@ -564,6 +565,15 @@ class ReaderViewModel(
     fun selectEditModel(modelId: String) = llmEdit.selectModel(modelId)
 
     fun fetchEditModels() = llmEdit.fetchModels()
+
+    // ── 当前服务商模型快捷切换（不新建/编辑配置） ──
+
+    fun reloadActiveModels() = llmEdit.reloadActiveModels()
+
+    fun fetchActiveModels() = llmEdit.fetchActiveModels()
+
+    fun selectActiveModel(info: com.vibereading.app.domain.model.LlmModelInfo) =
+        llmEdit.selectActiveModel(info)
 
     fun updateEditContextWindow(value: Int) = llmEdit.updateContextWindow(value)
 

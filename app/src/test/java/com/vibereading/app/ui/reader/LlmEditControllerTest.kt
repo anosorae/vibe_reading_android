@@ -30,6 +30,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -55,7 +56,7 @@ class LlmEditControllerTest {
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         db = newInMemoryDb()
-        repo = LlmProfileRepository(db.llmProfileDao(), db.llmCredentialDao())
+        repo = LlmProfileRepository(db.llmProfileDao(), db.llmCredentialDao(), db.llmModelDao())
         scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
         host = TestHost()
         service = TestTranslationService()
@@ -76,6 +77,13 @@ class LlmEditControllerTest {
         predicate: (LlmEditState) -> Boolean
     ): LlmEditState = withContext(Dispatchers.Default) {
         withTimeout(5_000) { controller.state.first(predicate) }
+    }
+
+    private suspend fun awaitActiveModels(
+        controller: LlmEditController,
+        predicate: (LlmProviderModelsState) -> Boolean
+    ): LlmProviderModelsState = withContext(Dispatchers.Default) {
+        withTimeout(5_000) { controller.activeModels.first(predicate) }
     }
 
     private suspend fun awaitCredential(
@@ -660,7 +668,7 @@ class LlmEditControllerTest {
         )
         repo.rememberApiKey("deepseek", "https://api.deepseek.com", "sk-old-saved")
         val gatedDao = GatedCredentialDao(db.llmCredentialDao())
-        val gatedRepo = LlmProfileRepository(db.llmProfileDao(), gatedDao)
+        val gatedRepo = LlmProfileRepository(db.llmProfileDao(), gatedDao, db.llmModelDao())
         val gated = LlmEditController(scope, gatedRepo, service, host, 700L, 20L)
 
         gated.editProfile(id)
@@ -686,7 +694,7 @@ class LlmEditControllerTest {
         )
         repo.rememberApiKey("deepseek", "https://api.deepseek.com", "sk-old-saved")
         val gatedDao = GatedCredentialDao(db.llmCredentialDao())
-        val gatedRepo = LlmProfileRepository(db.llmProfileDao(), gatedDao)
+        val gatedRepo = LlmProfileRepository(db.llmProfileDao(), gatedDao, db.llmModelDao())
         val gated = LlmEditController(scope, gatedRepo, service, host, 700L, 20L)
 
         gated.editProfile(id)
@@ -698,6 +706,183 @@ class LlmEditControllerTest {
         delay(80)
         assertFalse(gated.state.value.isEditing)
         assertEquals("", gated.state.value.draft.apiKey)
+    }
+
+    @Test
+    fun `active provider models load cached list and fallback to preset`() = runBlocking {
+        val settings = LlmSettings(
+            providerId = "deepseek",
+            apiBase = "https://api.deepseek.com",
+            apiKey = "sk-active",
+            model = "deepseek-v4-flash"
+        )
+        host.currentLlmSettings = settings
+        val controller = controller()
+        controller.onActiveSettingsChanged(settings)
+        assertEquals(
+            "先立即展示内置目录模型",
+            com.vibereading.app.domain.model.LlmProviderCatalog.provider("deepseek").models.size,
+            controller.activeModels.value.models.size
+        )
+        assertFalse(controller.activeModels.value.hasRemoteModels)
+
+        val cached = listOf(
+            LlmModelInfo(id = "deepseek-custom-cached", name = "Cached", contextWindow = 256_000)
+        )
+        repo.saveCachedModels("deepseek", "https://api.deepseek.com", cached)
+        controller.reloadActiveModels()
+        val loaded = awaitActiveModels(controller) { it.hasRemoteModels && it.models == cached }
+        assertEquals("deepseek", loaded.providerId)
+        assertEquals("cachedModels 归一化 base 后可直接切换", cached, loaded.models)
+    }
+
+    @Test
+    fun `fetchActiveModels persists cache and updates active list`() = runBlocking {
+        val settings = LlmSettings(
+            providerId = "openai",
+            apiBase = "https://api.openai.com/v1",
+            apiKey = "sk-openai",
+            model = "gpt-5.4-mini"
+        )
+        host.currentLlmSettings = settings
+        val remote = listOf(
+            LlmModelInfo(id = "gpt-remote-1", name = "Remote One", contextWindow = 999_000),
+            LlmModelInfo(id = "gpt-remote-2", name = "Remote Two", contextWindow = 128_000)
+        )
+        service.modelsResult = Result.success(remote)
+        val controller = controller()
+        controller.onActiveSettingsChanged(settings)
+        controller.fetchActiveModels()
+        val state = awaitActiveModels(controller) { !it.isFetching && it.models == remote }
+        assertTrue(state.hasRemoteModels)
+        assertEquals("sk-openai", service.fetchedSettings.single().apiKey)
+        assertEquals("https://api.openai.com/v1", service.fetchedSettings.single().apiBase)
+        assertEquals(remote, repo.cachedModels("openai", "https://api.openai.com/v1"))
+    }
+
+    @Test
+    fun `fetchActiveModels reports missing key and failure without dropping current models`() = runBlocking {
+        val noKey = LlmSettings(
+            providerId = "deepseek",
+            apiBase = "https://api.deepseek.com",
+            apiKey = "",
+            model = "deepseek-v4-flash"
+        )
+        host.currentLlmSettings = noKey
+        val controller = controller()
+        controller.onActiveSettingsChanged(noKey)
+        controller.fetchActiveModels()
+        val missingKey = awaitActiveModels(controller) { it.error == "请先填写 API Key" }
+        assertTrue(missingKey.models.isNotEmpty())
+        assertTrue(service.fetchedSettings.isEmpty())
+
+        val withKey = noKey.copy(apiKey = "sk-bad")
+        service.modelsResult = Result.failure(IllegalStateException("API 错误 401: bad key"))
+        host.currentLlmSettings = withKey
+        controller.onActiveSettingsChanged(withKey)
+        controller.fetchActiveModels()
+        val failed = awaitActiveModels(controller) { !it.isFetching && it.error != null }
+        assertTrue(failed.error!!.contains("401"))
+        assertTrue("失败后继续保留目录模型", failed.models.isNotEmpty())
+        assertFalse(failed.hasRemoteModels)
+    }
+
+    @Test
+    fun `edit session preloads cached models and edit fetch refreshes cache and active list`() = runBlocking {
+        val cached = listOf(LlmModelInfo(id = "deepseek-cached", name = "Cached"))
+        repo.saveCachedModels("deepseek", "https://api.deepseek.com", cached)
+        val id = seedSingleProfile(
+            LlmProfile(
+                name = "A",
+                providerId = "deepseek",
+                apiKey = "sk-edit",
+                apiBase = "https://api.deepseek.com",
+                model = "deepseek-v4-flash"
+            )
+        )
+        val controller = controller()
+        controller.onActiveSettingsChanged(host.currentLlmSettings)
+        controller.reloadActiveModels()
+        awaitActiveModels(controller) { it.hasRemoteModels && it.models == cached }
+
+        controller.editProfile(id)
+        val editing = awaitState(controller) {
+            it.editingProfileId == id && it.remoteModels == cached
+        }
+        assertEquals(cached, editing.remoteModels)
+
+        val remote = listOf(LlmModelInfo(id = "deepseek-remote-new", name = "Remote New"))
+        service.modelsResult = Result.success(remote)
+        controller.fetchModels()
+        val fetched = awaitState(controller) { !it.isFetchingModels && it.remoteModels == remote }
+        assertEquals(remote, fetched.remoteModels)
+        assertEquals(remote, repo.cachedModels("deepseek", "https://api.deepseek.com"))
+        val active = awaitActiveModels(controller) { it.hasRemoteModels && it.models == remote }
+        assertEquals(remote, active.models)
+    }
+
+    @Test
+    fun `selectActiveModel persists model and metadata and updates runtime without touching key`() = runBlocking {
+        val id = seedSingleProfile(
+            LlmProfile(
+                name = "A",
+                providerId = "deepseek",
+                apiKey = "sk-active-key",
+                apiBase = "https://api.deepseek.com",
+                model = "deepseek-v4-flash"
+            )
+        )
+        val controller = controller()
+        controller.onActiveSettingsChanged(host.currentLlmSettings)
+        val target = LlmModelInfo(
+            id = "deepseek-v4-pro",
+            name = "DeepSeek V4 Pro",
+            contextWindow = 1_048_576,
+            maxOutputTokens = 65_536,
+            reasoningSupported = true,
+            reasoningToggle = true,
+            efforts = listOf(ReasoningEffort.LOW, ReasoningEffort.HIGH, ReasoningEffort.MAX)
+        )
+        controller.selectActiveModel(target)
+
+        val stored = withContext(Dispatchers.Default) {
+            withTimeout(5_000) {
+                var profile = repo.getProfile(id)
+                while (profile?.model != "deepseek-v4-pro" || host.currentLlmSettings.model != "deepseek-v4-pro") {
+                    delay(10)
+                    profile = repo.getProfile(id)
+                }
+                profile!!
+            }
+        }
+        assertEquals("deepseek-v4-pro", stored.model)
+        assertEquals("sk-active-key", stored.apiKey)
+        assertEquals("deepseek", stored.providerId)
+        assertEquals("https://api.deepseek.com", stored.apiBase)
+        assertEquals(1_048_576, stored.contextWindow)
+        assertEquals(32_768, stored.maxOutputTokens)
+        assertTrue(db.llmProfileDao().getById(id)!!.isActive)
+        val runtime = host.updates.last()
+        assertEquals("deepseek-v4-pro", runtime.model)
+        assertEquals("sk-active-key", runtime.apiKey)
+        assertEquals("deepseek-v4-pro", controller.state.value.draft.model)
+    }
+
+    @Test
+    fun `new profile test connection keeps new-config session flag after converting to edit`() = runBlocking {
+        val controller = controller(debounceMs = 5_000L, credentialDebounceMs = 20L)
+        controller.startNewProfile()
+        assertTrue(controller.state.value.startedAsNew)
+        controller.selectProvider("zhipu-coding-plan")
+        awaitState(controller) { it.draft.providerId == "zhipu-coding-plan" }
+        controller.updateApiKey("zhipu-test-key")
+        controller.testConnection()
+        val tested = awaitState(controller) { !it.isTesting && it.testResult != null }
+        assertEquals("ok", tested.testResult)
+        assertTrue("新建配置测试连接后仍保持新建页展示口径", tested.startedAsNew)
+        assertFalse(tested.isNewProfile)
+        assertNotNull(tested.editingProfileId)
+        assertEquals(1, repo.profileCount())
     }
 
     @Test

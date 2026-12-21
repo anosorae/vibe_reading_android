@@ -34,6 +34,12 @@
 - 字体解析单一数据源是 `ReaderFonts`：内置开源字体目录（多镜像下载）、系统字体映射、SAF 导入 URI 解析；中英槽位按字形过滤。
 - 书籍标题 / 正文 / 双语 / 排版常量的共享定义索引见 `docs/AGENTS-reuse.md`。
 
+## 目录抽屉
+
+- `CatalogBottomSheet` 按 `expandedSections` 把卷与章节展开为扁平 `CatalogEntry` 列表（`buildCatalogEntries`）：卷头占一项、展开卷追加章节行，折叠卷仍累计全书章序号。打开定位当前章与滚动条共用这一索引空间，不要再维护第二套索引计算。
+- 列表可滚动时右侧覆盖显示 `CatalogScrollbar`：滑块高度按可见项/总项比例并钳制最小 36dp，常驻可见（拖动时加宽、出现轨道与气泡）；拖动滑块保留抓取偏移，点按轨道让滑块中心跳到手指位置；`computeScrollbarMetrics` / `scrollIndexForFraction` / `fractionForThumbTop` 是纯函数（有单测），映射到 LazyColumn 首项索引后 `scrollToItem`。手势热区只占右侧 24dp，不挡章节行主体点击。
+- 气泡文案 `catalogEntryLabel` 用全书章序（`chapterLabel`，与底栏「第N章 / 共M章」同口径）。目录 `ModalBottomSheet` 必须 `rememberModalBottomSheetState(skipPartiallyExpanded = true)`，否则半展开会把列表底部与停在底部的滚动条滑块裁掉；滚动条颜色只用 `ReaderChromeColors`（thumb=mutedText、track=divider、气泡=pillBg/text/divider），不取全局主题 accent。
+
 ## 章节状态
 
 - 章节状态只能使用 `Chapter.STATUS_*` 常量：`PENDING=0`、`IN_PROGRESS=1`、`DONE=2`、`FAILED=-1`、`TOO_LONG=3`，禁止魔法数字。

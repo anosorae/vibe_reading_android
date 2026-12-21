@@ -13,6 +13,7 @@
 ## 内容、阅读器与选词
 
 - 内容样式用 `PageStyle`；标题/卷名呈现样式用 `PageStyle.resolvedSectionStyle()`/`resolvedTitleStyle()`（`ReadingChapterTitle`、`ChapterPaginator` 标题块测量与卷页位图共用，标题块不做两端对齐）；内容结构用 `ReadingContent`；位置用 `ReadingPosition`（offset 归一化走 `ReadingPosition.clampOffset`）。
+- 目录扁平条目与滚动条映射用 `buildCatalogEntries` / `catalogEntryLabel` / `computeScrollbarMetrics` / `scrollIndexForFraction`（`CatalogBottomSheet.kt` + `CatalogScrollbar.kt`，纯函数有 `CatalogScrollbarTest`）；气泡章号复用底栏 `chapterLabel`，不要另算全局章号。
 - 翻译前置判定用 `TranslationPreflight`；翻译状态机用 `TranslationCoordinator`；翻译网络服务用 `TranslationService`。
 - 选词状态与分词用 `TextSelectionState`/`findWordBoundary`；选词弹窗定位用 `SelectionPopupPositionProvider`；书内搜索匹配用 `BookTextSearcher`（命中模型/会话用 `BookSearchHit`/`BookSearchController`，禁止在渲染层另算命中区间）。
 - 插图链接语法用 `IllustrationLink`；插图/封面文件用 `BookImageStore`（封面解码走 `loadCover`）；词典访问用 `DictDatabase`。

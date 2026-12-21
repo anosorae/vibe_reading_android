@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.vibereading.app.domain.model.Chapter
 import com.vibereading.app.domain.parser.TextPurifier
 import com.vibereading.app.ui.reader.ReaderChromeColors
+import com.vibereading.app.ui.reader.chapterLabel
 import com.vibereading.app.ui.reader.chapterStatusColor
 import com.vibereading.app.ui.reader.readerChromeColors
 
@@ -53,19 +54,28 @@ fun CatalogBottomSheet(
         mutableStateOf(setOf<String>() + (activeSection?.let { setOf(it) } ?: emptySet()))
     }
     val listState = rememberLazyListState()
+    val allChapters = remember(groups) { groups.flatMap { it.chapters } }
+    val entries = remember(groups, expandedSections.value) {
+        buildCatalogEntries(groups, expandedSections.value)
+    }
 
     // 打开目录后自动滚动到当前章节
     LaunchedEffect(activeChapterId) {
         if (activeChapterId != null) {
-            val index = computeActiveChapterIndex(groups, activeChapterId, expandedSections.value)
+            val index = entries.indexOfFirst {
+                it is CatalogEntry.ChapterRow && it.chapter.id == activeChapterId
+            }
             if (index >= 0) {
                 listState.scrollToItem(index)
             }
         }
     }
 
+    // 目录随章节列表高度（上限 400dp）展开：半展开会裁掉列表底部与滚动条滑块
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = sheetState,
         containerColor = chrome.sheetBg,
         shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
     ) {
@@ -93,67 +103,53 @@ fun CatalogBottomSheet(
 
             Divider(thickness = 0.5.dp, color = chrome.divider)
 
-            // Chapter list
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 400.dp)
-            ) {
-                groups.forEach { group ->
-                    if (group.section != null) {
-                        val isExpanded = group.section in expandedSections.value
-                        item(key = "section_${group.section}") {
-                            SectionHeader(
-                                section = group.section,
-                                chapterCount = group.chapters.size,
-                                expanded = isExpanded,
+            // Chapter list + 常驻滚动条（可拖动/点按轨道快速跳转，气泡显示目标章号）
+            Box(modifier = Modifier.fillMaxWidth()) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 400.dp)
+                ) {
+                    items(entries, key = { it.key }) { entry ->
+                        when (entry) {
+                            is CatalogEntry.Section -> SectionHeader(
+                                section = entry.section,
+                                chapterCount = entry.chapterCount,
+                                expanded = entry.section in expandedSections.value,
                                 accentColor = accentColor,
                                 chrome = chrome,
                                 onToggle = {
-                                    expandedSections.value = if (isExpanded) {
-                                        expandedSections.value - group.section
+                                    expandedSections.value = if (entry.section in expandedSections.value) {
+                                        expandedSections.value - entry.section
                                     } else {
-                                        expandedSections.value + group.section
+                                        expandedSections.value + entry.section
                                     }
                                 }
                             )
-                        }
-                        // Only show chapters when section is expanded
-                        if (isExpanded) {
-                            items(group.chapters, key = { it.id }) { chapter ->
-                                ChapterItem(
-                                    chapter = chapter,
-                                    isActive = chapter.id == activeChapterId,
-                                    accentColor = accentColor,
-                                    chrome = chrome,
-                                    isDark = isDark,
-                                    purifier = purifier,
-                                    onClick = {
-                                        onChapterClick(chapter.id)
-                                        onDismiss()
-                                    }
-                                )
-                            }
-                        }
-                    } else {
-                        // No section header — always show chapters
-                        items(group.chapters, key = { it.id }) { chapter ->
-                            ChapterItem(
-                                chapter = chapter,
-                                isActive = chapter.id == activeChapterId,
+                            is CatalogEntry.ChapterRow -> ChapterItem(
+                                chapter = entry.chapter,
+                                isActive = entry.chapter.id == activeChapterId,
                                 accentColor = accentColor,
                                 chrome = chrome,
                                 isDark = isDark,
                                 purifier = purifier,
                                 onClick = {
-                                    onChapterClick(chapter.id)
+                                    onChapterClick(entry.chapter.id)
                                     onDismiss()
                                 }
                             )
                         }
                     }
                 }
+                CatalogScrollbar(
+                    listState = listState,
+                    chrome = chrome,
+                    labelForIndex = { index ->
+                        catalogEntryLabel(entries.getOrNull(index), allChapters)
+                    },
+                    modifier = Modifier.matchParentSize()
+                )
             }
         }
     }
@@ -249,28 +245,64 @@ private fun ChapterItem(
     }
 }
 
-/** 计算 activeChapterId 在 LazyColumn 中的扁平索引（含 section header 占位）。 */
-private fun computeActiveChapterIndex(
+/** 目录列表的扁平条目：卷头与章节行共用同一索引空间（供滚动条定位）。 */
+internal sealed interface CatalogEntry {
+    val key: Any
+
+    data class Section(
+        val section: String,
+        val chapterCount: Int,
+        /** 本卷第一章在全书的 1-based 章序号（折叠时气泡也显示卷起始章）。 */
+        val firstChapterOrdinal: Int
+    ) : CatalogEntry {
+        override val key: Any get() = "section_$section"
+    }
+
+    data class ChapterRow(val chapter: Chapter, val ordinal: Int) : CatalogEntry {
+        override val key: Any get() = chapter.id
+    }
+}
+
+/**
+ * 按当前展开状态展开目录：卷头占一项，展开的卷追加章节行；折叠的卷仍累计章序号，
+ * 保证气泡里的「第 N 章」始终是全书的全局章号。
+ */
+internal fun buildCatalogEntries(
     groups: List<CatalogGroup>,
-    activeChapterId: Long,
     expandedSections: Set<String>
-): Int {
-    var index = 0
+): List<CatalogEntry> {
+    val entries = ArrayList<CatalogEntry>()
+    var ordinal = 0
     for (group in groups) {
-        if (group.section != null) {
-            index++ // section header 占一项
-            if (group.section in expandedSections) {
-                for (chapter in group.chapters) {
-                    if (chapter.id == activeChapterId) return index
-                    index++
-                }
+        val section = group.section
+        if (section != null) {
+            entries += CatalogEntry.Section(
+                section = section,
+                chapterCount = group.chapters.size,
+                firstChapterOrdinal = ordinal + 1
+            )
+            val expanded = section in expandedSections
+            for (chapter in group.chapters) {
+                ordinal++
+                if (expanded) entries += CatalogEntry.ChapterRow(chapter, ordinal)
             }
         } else {
             for (chapter in group.chapters) {
-                if (chapter.id == activeChapterId) return index
-                index++
+                ordinal++
+                entries += CatalogEntry.ChapterRow(chapter, ordinal)
             }
         }
     }
-    return -1
+    return entries
+}
+
+/** 滚动条气泡文案：拖动到卷头时显示该卷起始章，与底部栏「第N章 / 共M章」同口径。 */
+internal fun catalogEntryLabel(entry: CatalogEntry?, allChapters: List<Chapter>): String? {
+    if (allChapters.isEmpty()) return null
+    val ordinal = when (entry) {
+        is CatalogEntry.ChapterRow -> entry.ordinal
+        is CatalogEntry.Section -> entry.firstChapterOrdinal
+        null -> return null
+    }.coerceIn(1, allChapters.size)
+    return "${chapterLabel(allChapters, ordinal - 1)} / 共${allChapters.size}章"
 }

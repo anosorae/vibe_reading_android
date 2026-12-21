@@ -13,6 +13,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.vibereading.app.domain.model.Chapter
 import com.vibereading.app.domain.model.ReadingSettings
+import com.vibereading.app.domain.model.ReasoningEffort
+import com.vibereading.app.ui.components.LlmEditorActions
 import com.vibereading.app.ui.reader.components.CatalogGroup
 import com.vibereading.app.ui.reader.pagination.PageStyle
 
@@ -149,20 +151,35 @@ internal class ReaderScreenActions(private val vm: ReaderViewModel) :
     override fun exitBookSearch() = vm.exitBookSearch()
     override fun confirmBookSearchRestore() = vm.confirmBookSearchRestore()
     override fun declineBookSearchRestore() = vm.declineBookSearchRestore()
-    override fun updateApiKey(value: String) = vm.updateEditApiKey(value)
-    override fun updateApiBase(value: String) = vm.updateEditApiBase(value)
-    override fun updateModel(value: String) = vm.updateEditModel(value)
-    override fun updateChapterMaxChars(value: Int) = vm.updateLlmChapterMaxChars(value)
-    override fun updateMaxOutputTokens(value: Int) = vm.updateLlmMaxOutputTokens(value)
-    override fun toggleThinking(enabled: Boolean) = vm.updateLlmThinking(enabled)
-    override fun toggleExplainThinking(enabled: Boolean) = vm.updateLlmExplainThinking(enabled)
-    override fun toggleAutoTranslateNext(enabled: Boolean) = vm.updateLlmAutoTranslateNext(enabled)
-    override fun updateTemperature(value: Float) = vm.updateLlmTemperature(value)
-    override fun updateTopP(value: Float) = vm.updateLlmTopP(value)
+    override val editor: LlmEditorActions = object : LlmEditorActions {
+        override fun updateName(value: String) = vm.updateEditName(value)
+        override fun updateApiKey(value: String) = vm.updateEditApiKey(value)
+        override fun updateApiBase(value: String) = vm.updateEditApiBase(value)
+        override fun updateModel(value: String) = vm.updateEditModel(value)
+        override fun selectProvider(providerId: String) = vm.selectEditProvider(providerId)
+        override fun selectModel(modelId: String) = vm.selectEditModel(modelId)
+        override fun fetchModels() = vm.fetchEditModels()
+        override fun updateContextWindow(value: Int) = vm.updateEditContextWindow(value)
+        override fun updateChapterMaxChars(value: Int) = vm.updateEditChapterMaxChars(value)
+        override fun updateMaxOutputTokens(value: Int) = vm.updateEditMaxOutputTokens(value)
+        override fun updateReasoningEffort(effort: ReasoningEffort) = vm.updateEditReasoningEffort(effort)
+        override fun updateExplainReasoningEffort(effort: ReasoningEffort) = vm.updateEditExplainReasoningEffort(effort)
+        override fun updateAutoTranslateNext(enabled: Boolean) = vm.updateEditAutoTranslateNext(enabled)
+        override fun updateTemperature(value: Float) = vm.updateEditTemperature(value)
+        override fun updateTopP(value: Float) = vm.updateEditTopP(value)
+        override fun save() = vm.saveLlmSettings()
+        override fun test() = vm.testLlmConnection()
+    }
     override fun switchProfile(id: Long) = vm.switchProfile(id)
     override fun editProfile(id: Long) = vm.editProfileInSheet(id)
     override fun cancelEdit() = vm.cancelProfileEditInSheet()
-    override fun save() = vm.saveLlmSettings()
-    override fun test() = vm.testLlmConnection()
     override fun dismiss() = vm.dismissLlmSettings()
+    override fun updateActiveReasoningEffort(effort: ReasoningEffort) = vm.updateLlmReasoningEffort(effort)
+    override fun updateActiveExplainReasoningEffort(effort: ReasoningEffort) = vm.updateLlmExplainReasoningEffort(effort)
+    override fun updateActiveAutoTranslateNext(enabled: Boolean) = vm.updateLlmAutoTranslateNext(enabled)
+    override fun updateActiveContextWindow(value: Int) = vm.updateLlmContextWindow(value)
+    override fun updateActiveChapterMaxChars(value: Int) = vm.updateLlmChapterMaxChars(value)
+    override fun updateActiveMaxOutputTokens(value: Int) = vm.updateLlmMaxOutputTokens(value)
+    override fun updateActiveTemperature(value: Float) = vm.updateLlmTemperature(value)
+    override fun updateActiveTopP(value: Float) = vm.updateLlmTopP(value)
 }

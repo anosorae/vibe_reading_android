@@ -18,6 +18,7 @@ import com.vibereading.app.domain.model.DictEntry
 import com.vibereading.app.domain.model.WordExplanation
 import com.vibereading.app.domain.model.LlmProfile
 import com.vibereading.app.domain.model.LlmSettings
+import com.vibereading.app.domain.model.ReasoningEffort
 import com.vibereading.app.domain.model.ReadingSettings
 import com.vibereading.app.domain.model.ReadingPosition
 import com.vibereading.app.domain.model.ReplaceRule
@@ -538,11 +539,36 @@ class ReaderViewModel(
     /** 打开面板时从最新持久化值填充；已有草稿则保持不变。 */
     fun initLlmEditFields() = llmEdit.initEditFields()
 
+    fun updateEditName(name: String) = llmEdit.updateName(name)
+
     fun updateEditApiKey(key: String) = llmEdit.updateApiKey(key)
 
     fun updateEditApiBase(base: String) = llmEdit.updateApiBase(base)
 
     fun updateEditModel(model: String) = llmEdit.updateModel(model)
+
+    fun selectEditProvider(providerId: String) = llmEdit.selectProvider(providerId)
+
+    fun selectEditModel(modelId: String) = llmEdit.selectModel(modelId)
+
+    fun fetchEditModels() = llmEdit.fetchModels()
+
+    fun updateEditContextWindow(value: Int) = llmEdit.updateContextWindow(value)
+
+    fun updateEditChapterMaxChars(value: Int) = llmEdit.updateChapterMaxChars(value)
+
+    fun updateEditMaxOutputTokens(value: Int) = llmEdit.updateMaxOutputTokens(value)
+
+    fun updateEditReasoningEffort(effort: ReasoningEffort) = llmEdit.updateReasoningEffort(effort)
+
+    fun updateEditExplainReasoningEffort(effort: ReasoningEffort) =
+        llmEdit.updateExplainReasoningEffort(effort)
+
+    fun updateEditAutoTranslateNext(enabled: Boolean) = llmEdit.updateAutoTranslateNext(enabled)
+
+    fun updateEditTemperature(value: Float) = llmEdit.updateTemperature(value)
+
+    fun updateEditTopP(value: Float) = llmEdit.updateTopP(value)
 
     // ── 翻译参数（解绑自 LLM 配置，即时持久化到活跃 profile） ──
 
@@ -553,6 +579,7 @@ class ReaderViewModel(
     private fun updateActiveProfile(transform: (LlmSettings) -> LlmSettings) {
         val updated = transform(_uiState.value.llmSettings)
         _uiState.update { it.copy(llmSettings = updated) }
+        llmEdit.onActiveSettingsChanged(updated)
         viewModelScope.launch {
             val id = _uiState.value.activeProfileId ?: return@launch
             val profile = _uiState.value.profiles.find { it.id == id } ?: return@launch
@@ -563,10 +590,12 @@ class ReaderViewModel(
         }
     }
 
+    fun updateLlmContextWindow(value: Int) = updateActiveProfile { it.copy(contextWindow = value.coerceAtLeast(1024)) }
     fun updateLlmChapterMaxChars(value: Int) = updateActiveProfile { it.copy(chapterMaxChars = value) }
     fun updateLlmMaxOutputTokens(value: Int) = updateActiveProfile { it.copy(maxOutputTokens = value) }
-    fun updateLlmThinking(enabled: Boolean) = updateActiveProfile { it.copy(enableThinking = enabled) }
-    fun updateLlmExplainThinking(enabled: Boolean) = updateActiveProfile { it.copy(enableExplainThinking = enabled) }
+    fun updateLlmReasoningEffort(effort: ReasoningEffort) = updateActiveProfile { it.copy(reasoningEffort = effort) }
+    fun updateLlmExplainReasoningEffort(effort: ReasoningEffort) =
+        updateActiveProfile { it.copy(explainReasoningEffort = effort) }
 
     fun updateLlmAutoTranslateNext(enabled: Boolean) {
         updateActiveProfile { it.copy(autoTranslateNext = enabled) }

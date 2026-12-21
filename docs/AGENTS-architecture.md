@@ -10,7 +10,7 @@
 - `SettingsRepository` 是偏好组合根，按域拆为 `reading`/`theme`/`bookshelf`/`companion`/`textRules` 五个 facet，各自一个 Store 类。
 - 进程级控制器 / 接缝：
   - `TranslationCoordinator` 经 `TranslationCoordinatorProvider` 以进程级单例提供；`ReaderViewModel`、书架破坏性操作与 Web 伴读服务共用同一实例。
-  - `LlmEditController`：LLM 配置编辑与连通测试控制器（编辑草稿/测试结果独立状态流，宿主 `ReaderViewModel` 提供 LLM 上下文，`LlmEditHost` 是接缝）。
+  - `LlmEditController`：LLM 配置编辑、模型拉取与连通测试控制器（完整草稿/远程模型/测试结果独立状态流，`LlmEditHost` 是接缝）；设置页 `SettingsViewModel` 与阅读器 `ReaderViewModel` 共用同一实例逻辑，避免保存与校验分叉。
   - `BookSearchController`：书内全文搜索会话控制器（独立状态流，`BookSearchHost` 是接缝；纯匹配在 `domain/parser/BookTextSearcher.kt`，结果页 `components/BookSearchSheet.kt`、搜索条 `ReaderSearchBar`）。
 
 ## 日志架构
@@ -24,7 +24,7 @@
 
 ## 数据层与 Room 基线
 
-- Room schema 通过 KSP 输出到 `app/schemas`；当前数据库版本为 17（基线 schema，**不再兼容旧版本 App**：v2→v17 迁移链与历史 schema JSON 已删除，后续变更从 v17 起写 `MIGRATION_17_18`…）。
+- Room schema 通过 KSP 输出到 `app/schemas`；当前数据库版本为 18（基线 schema 为 17，**不再兼容旧版本 App**：v2→v17 迁移链与历史 schema JSON 已删除；v17→v18 `MIGRATION_17_18` 重建 `llm_profiles` 表并转换旧思考开关，后续变更从 v18 起写 `MIGRATION_18_19`…）。
 - 五个实体：`BookEntity`/`ChapterEntity`/`LlmProfileEntity`/`ReadingTimeEntity`/`BookGroupEntity`；实体模型使用 `lastReadOffset`；DAO 定义在 `data/local/AppDatabase.kt`。
 - `chapters.translationRunId` 提供翻译任务的数据库级 stale 防护；`ChapterDao.*TranslationRun` 按 runId 匹配写入。
 - 书架「已译章节数」只能从 `chapters` 表 DONE 状态实时派生（`BookDao.getBooksWithProgress()` 子查询），`books.translatedChapters` 缓存列已移除，禁止恢复。
@@ -43,8 +43,10 @@
 
 ## 翻译链路
 
-- 翻译走 `TranslationService` 接口（`LlmApiService` 实现，方法：`translateStream`/`testConnection`）的 `translateStream(settings, chapterTitle, chapterContent, sourceLanguage)`，返回 `Flow<TranslationEvent>`：`Started`/`Thinking`/`Chunk`/`Progress`/`Done`/`Error`。`Thinking` 只接收 reasoning 字段，`Chunk` 只接收正式 content，`Done` 只持久化完整正式译文；`sourceLanguage`（书原文语言，ADR-003）决定 prompt 方向。
-- LLM 配置存于 `llm_profiles` 表（多档案，`LlmProfileRepository` 管理，`isActive` 标记当前生效档案）；`LlmSettings` 是翻译/连接测试使用的运行时子集；默认 API base 为 DeepSeek（`https://api.deepseek.com`）、模型 `deepseek-v4-flash`，API key 与配置档案存于 `llm_profiles` 表，思考模式文案使用通用模型措辞。
+- 翻译走 `TranslationService`（继承 `LlmModelsService`；`LlmApiService` 实现，方法：`translateStream`/`testConnection`/`fetchModels`）的 `translateStream(settings, chapterTitle, chapterContent, sourceLanguage)`，返回 `Flow<TranslationEvent>`：`Started`/`Thinking`/`Chunk`/`Progress`/`Done`/`Error`。`Thinking` 只接收 reasoning 字段（`reasoning_content`/`reasoning`/`thinking`/`reasoning_text`/`reasoning_details`），`Chunk` 只接收正式 content，`Done` 只持久化完整正式译文；`sourceLanguage`（书原文语言，ADR-003）决定 prompt 方向。
+- LLM 配置存于 `llm_profiles` 表（多档案，`LlmProfileRepository` 管理，`isActive` 标记当前生效档案）；`LlmSettings` 是翻译/连接测试使用的运行时子集。档案字段含 `providerId`、`apiBase`、`model`、`contextWindow`、`chapterMaxChars`、`maxOutputTokens`、`reasoningEffort`、`explainReasoningEffort`、`autoTranslateNext`、采样参数；默认服务商为 DeepSeek（`https://api.deepseek.com`）、默认模型 `deepseek-v4-flash`。服务商预设/模型目录唯一来源为 `domain/model/LlmProviderCatalog.kt` + `LlmProviderData.kt`（OpenCode Go、国产订阅套餐、国内厂商、海外聚合、自定义；切换服务商回填端点与默认模型并清空旧 Key）。
+- `LlmApiService` 按预设协议分流：OpenAI 兼容 Chat Completions（多数服务商）与 Anthropic 原生 Messages API（`x-api-key` + `anthropic-version`）；请求体最大输出字段由预设 `maxTokensField` 决定（OpenAI 用 `max_completion_tokens`），推理强度字段由 `domain/llm/LlmReasoningParams.kt` 统一映射（OpenAI `reasoning_effort` / OpenRouter `reasoning` / DeepSeek·GLM·Kimi·火山 `thinking`+`reasoning_effort` / Qwen `enable_thinking` / Anthropic `thinking`+`output_config.effort`），模型元数据标记不支持的 temperature/top_p 省略；OpenCode Go 附带 `User-Agent` 与按 Key 稳定的 `x-opencode-session`。发请求前经 `domain/llm/LlmTokenBudget.kt` 估算输入 token：超出 `contextWindow` 直接失败并落日志，不截断章节，可用时输出 Token 裁剪到剩余预算。
+- 模型列表拉取：`LlmModelsParser.kt` 解析 OpenAI/Anthropic/Google 原生与 OpenCode 富元数据（上下文/输出/推理档位/采样支持），并与内置目录合并（远程优先、目录兜底）；`LlmEditController` 在填写 API Key 后防抖自动拉取并支持手动刷新，失败只写 `modelsError` 不阻塞手填模型。编辑表单由设置页与阅读器共用 `LlmProfileEditor`/`LlmEditorActions`。
 - 翻译方向随原文语言：`SYSTEM_PROMPT`/`buildUserPrompt` 按 `sourceLanguage` 生成（中文→英文 / 英文→中文），`[N]` 契约与 `parseBilingualParagraphs` 不变；英文原版书两种显示模式都翻译当前章，开启「提前翻译下一章」档案开关后可在当前章任务仍运行时并行预译下一章，中文书保持仅 en 模式翻译。译文未就绪时 en 模式按单语排版（无气泡），zh 模式回退原文。
 - SSE 必须持续拼接所有 `content` chunk 直到 `[DONE]`；`finish_reason="length"`、网络异常、解析异常、取消都不能保存为成功译文；流式状态栏正文不得设置固定 `maxLines` 或省略号。
 - 章节翻译任务集中在 `TranslationCoordinator`（注入 `TranslationService`；经 `TranslationCoordinatorProvider` 进程级单例提供）：以 `TranslationTaskKey(bookId, chapterId)` 保存活动任务和实时状态，同章 `start` 互斥且幂等，不同章节可并行；阅读焦点只选择展示的 key，不拥有任务生命周期。Room 保存章节耐久终态；开始翻译时写入该章 `translationRunId`，完成/失败/取消必须带同一 runId 才落库（`ChapterDao.*TranslationRun`），旧代际不能污染该章新任务。

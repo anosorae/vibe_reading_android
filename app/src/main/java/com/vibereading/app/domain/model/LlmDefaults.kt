@@ -10,13 +10,17 @@ package com.vibereading.app.domain.model
  * 必须保持当时的值，否则老库升级路径会被改写。
  */
 object LlmDefaults {
+    const val PROVIDER_ID = LlmProviderCatalog.DEFAULT_PROVIDER_ID
     const val API_BASE = "https://api.deepseek.com"
     const val MODEL = "deepseek-v4-flash"
+    const val CONTEXT_WINDOW = 128_000
     const val CHAPTER_MAX_CHARS = 60_000
     const val MAX_OUTPUT_TOKENS = 32_768
     const val TEMPERATURE = 0.6f
     const val TOP_P = 1f
-    const val ENABLE_THINKING = false
-    const val ENABLE_EXPLAIN_THINKING = false
+    const val REASONING_EFFORT = "none"
     const val AUTO_TRANSLATE_NEXT = false
+
+    /** 旧版 `enableThinking` / `enableExplainThinking` 均默认关闭，迁移后对应「关闭」。 */
+    val DEFAULT_REASONING_EFFORT: ReasoningEffort = ReasoningEffort.fromValue(REASONING_EFFORT)
 }

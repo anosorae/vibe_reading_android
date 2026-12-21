@@ -1,6 +1,5 @@
 package com.vibereading.app.ui.settings
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,11 +32,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -55,6 +52,7 @@ import com.vibereading.app.ui.components.AppLayout
 import com.vibereading.app.ui.components.AppSectionCaption
 import com.vibereading.app.ui.components.AppSegmentedControl
 import com.vibereading.app.ui.components.AppSwitch
+import com.vibereading.app.ui.components.LlmEditorActions
 import com.vibereading.app.ui.components.LlmProfileEditor
 import com.vibereading.app.ui.components.LlmProfileList
 import com.vibereading.app.ui.components.LlmTranslationParams
@@ -162,8 +160,7 @@ internal fun LlmOverviewSection(
     state: SettingsUiState,
     onOpenLlmSettings: () -> Unit,
     onOpenTranslationParams: () -> Unit,
-    onToggleThinking: (Boolean) -> Unit,
-    onToggleExplainThinking: (Boolean) -> Unit
+    onToggleAutoTranslateNext: (Boolean) -> Unit
 ) {
     SettingsSection(title = "翻译与 AI") {
         SettingsNavigationRow(
@@ -178,16 +175,22 @@ internal fun LlmOverviewSection(
             onClick = onOpenTranslationParams
         )
         SectionDivider()
-        SettingsSwitchRow(
-            title = "思考模式",
-            checked = state.llmSettings.enableThinking,
-            onCheckedChange = onToggleThinking
+        SettingsNavigationRow(
+            title = "翻译推理强度",
+            value = state.llmSettings.reasoningEffort.label,
+            onClick = onOpenLlmSettings
+        )
+        SectionDivider()
+        SettingsNavigationRow(
+            title = "解释推理强度",
+            value = state.llmSettings.explainReasoningEffort.label,
+            onClick = onOpenLlmSettings
         )
         SectionDivider()
         SettingsSwitchRow(
-            title = "解释时思考",
-            checked = state.llmSettings.enableExplainThinking,
-            onCheckedChange = onToggleExplainThinking
+            title = "提前翻译下一章",
+            checked = state.llmSettings.autoTranslateNext,
+            onCheckedChange = onToggleAutoTranslateNext
         )
     }
 }
@@ -311,124 +314,66 @@ private fun CompanionAddressBlock(
 @Composable
 internal fun LlmProfilesSection(
     state: SettingsUiState,
-    editName: String,
-    editApiKey: String,
-    editApiBase: String,
-    editModel: String,
-    expanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
     onSelect: (Long) -> Unit,
     onEdit: (Long) -> Unit,
     onDelete: (Long) -> Unit,
     onAdd: () -> Unit,
     onCancelEdit: () -> Unit,
-    onUpdateName: (String) -> Unit,
-    onUpdateApiKey: (String) -> Unit,
-    onUpdateApiBase: (String) -> Unit,
-    onUpdateModel: (String) -> Unit,
-    onToggleShowApiKey: () -> Unit,
-    onSave: () -> Unit,
-    onTest: () -> Unit,
-    showHeader: Boolean = true
+    actions: LlmEditorActions
 ) {
-    val editing = expanded && state.editingProfile != null
+    val edit = state.llmEdit
     val caption = when {
-        editing && state.isNewProfile -> "新建配置"
-        editing -> "编辑配置"
+        edit.isEditing && edit.isNewProfile -> "新建配置"
+        edit.isEditing -> "编辑配置"
         else -> "配置档案"
     }
     SettingsSection(title = caption) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            if (showHeader) {
+            if (edit.isEditing) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onExpandedChange(!expanded) }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .clickable(onClick = onCancelEdit)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        "LLM 配置",
-                        fontSize = 16.sp,
-                        lineHeight = 21.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f)
-                    )
-                    val rotation by animateFloatAsState(
-                        targetValue = if (expanded) 90f else 0f,
-                        label = "chevron"
-                    )
                     Icon(
-                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = if (expanded) "收起" else "展开",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                        modifier = Modifier.rotate(rotation).size(18.dp)
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "返回配置列表",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(7.dp))
+                    Text(
+                        "返回配置列表",
+                        fontSize = 14.5.sp,
+                        lineHeight = 19.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Medium
                     )
                 }
-                if (expanded) SectionDivider()
-            }
-
-            if (expanded) {
-                if (state.editingProfile != null) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = onCancelEdit)
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "返回配置列表",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(7.dp))
-                        Text(
-                            "返回配置列表",
-                            fontSize = 14.5.sp,
-                            lineHeight = 19.sp,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                    SectionDivider()
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp)
-                    ) {
-                        LlmProfileEditor(
-                            editName = editName,
-                            editApiKey = editApiKey,
-                            editApiBase = editApiBase,
-                            editModel = editModel,
-                            showApiKey = state.showApiKey,
-                            testResult = state.testResult,
-                            testSuccess = state.testSuccess,
-                            onUpdateName = onUpdateName,
-                            onUpdateApiKey = onUpdateApiKey,
-                            onUpdateApiBase = onUpdateApiBase,
-                            onUpdateModel = onUpdateModel,
-                            onToggleShowApiKey = onToggleShowApiKey,
-                            onSave = onSave,
-                            onTest = onTest,
-                            isSaving = state.isSaving,
-                            isTesting = state.isTesting,
-                            saveError = state.saveError
-                        )
-                    }
-                } else {
-                    LlmProfileList(
-                        profiles = state.profiles,
-                        activeProfileId = state.activeProfileId,
-                        onSelect = onSelect,
-                        onEdit = onEdit,
-                        onDelete = onDelete,
-                        onAdd = onAdd
+                SectionDivider()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                ) {
+                    LlmProfileEditor(
+                        state = edit,
+                        actions = actions,
+                        showName = true,
+                        showAutoTranslateNext = true
                     )
                 }
+            } else {
+                LlmProfileList(
+                    profiles = state.profiles,
+                    activeProfileId = state.activeProfileId,
+                    onSelect = onSelect,
+                    onEdit = onEdit,
+                    onDelete = onDelete,
+                    onAdd = onAdd
+                )
             }
         }
     }
@@ -437,15 +382,21 @@ internal fun LlmProfilesSection(
 @Composable
 internal fun TranslationParamsSection(
     llmSettings: LlmSettings,
+    onUpdateContextWindow: (Int) -> Unit,
     onUpdateChapterMaxChars: (Int) -> Unit,
     onUpdateMaxOutputTokens: (Int) -> Unit,
     onUpdateTemperature: (Float) -> Unit,
     onUpdateTopP: (Float) -> Unit
 ) {
     SettingsSection(title = "模型参数", contentPadding = PaddingValues(0.dp)) {
-        // 思考模式/解释时思考在「翻译与 AI」一级分区里，这里只放数值类高级参数
+        // 推理强度在「翻译与 AI」/编辑表单中；这里只放数值类高级参数
         LlmTranslationParams(
-            llmSettings = llmSettings,
+            contextWindow = llmSettings.contextWindow,
+            chapterMaxChars = llmSettings.chapterMaxChars,
+            maxOutputTokens = llmSettings.maxOutputTokens,
+            temperature = llmSettings.temperature,
+            topP = llmSettings.topP,
+            onUpdateContextWindow = onUpdateContextWindow,
             onUpdateChapterMaxChars = onUpdateChapterMaxChars,
             onUpdateMaxOutputTokens = onUpdateMaxOutputTokens,
             onUpdateTemperature = onUpdateTemperature,

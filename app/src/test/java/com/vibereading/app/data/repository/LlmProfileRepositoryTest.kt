@@ -71,10 +71,25 @@ class LlmProfileRepositoryTest {
         val created = repo.activeProfile.first()
         assertNotNull("空表应创建默认档案", created)
         assertEquals("默认配置", created!!.name)
+        assertEquals("deepseek", created.providerId)
+        assertEquals("deepseek-v4-flash", created.model)
+        assertEquals(1_048_576, created.contextWindow)
+        assertEquals(com.vibereading.app.domain.model.ReasoningEffort.OFF, created.reasoningEffort)
 
         // 表非空时幂等：不再重复创建，也不会清掉已有档案
         repo.ensureDefaultProfile()
         assertEquals(1, db.llmProfileDao().count())
+    }
+
+    @Test
+    fun `isActive and profileCount reflect persisted rows`() = runBlocking {
+        assertEquals(0, repo.profileCount())
+        val activeId = insertProfile("A", isActive = true)
+        val inactiveId = insertProfile("B", isActive = false)
+        assertEquals(2, repo.profileCount())
+        assertEquals(true, repo.isActive(activeId))
+        assertEquals(false, repo.isActive(inactiveId))
+        assertEquals(false, repo.isActive(9999L))
     }
 
 

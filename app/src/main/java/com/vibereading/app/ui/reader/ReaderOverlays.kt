@@ -291,16 +291,14 @@ fun ReaderModalOverlays(model: ReaderOverlayModel, actions: ReaderOverlayActions
             )
         }
         if (state.llmSettingsVisible) {
-            val e = model.llmEdit
             val sheetState = remember(
-                state.llmSettings, state.profiles, state.activeProfileId,
-                e.editingProfileId, e.editApiKey, e.editApiBase, e.editModel, e.testResult, e.testSuccess,
-                e.isSaving, e.isTesting, e.saveError
+                state.llmSettings, state.profiles, state.activeProfileId, model.llmEdit
             ) {
                 LlmSettingsSheetUiState(
-                    state.llmSettings, state.profiles, state.activeProfileId,
-                    e.editingProfileId, e.editApiKey, e.editApiBase, e.editModel, e.testResult, e.testSuccess,
-                    e.isSaving, e.isTesting, e.saveError
+                    llmSettings = state.llmSettings,
+                    profiles = state.profiles,
+                    activeProfileId = state.activeProfileId,
+                    edit = model.llmEdit
                 )
             }
             LlmSettingsSheet(sheetState, actions, model.accent)

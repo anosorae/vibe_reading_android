@@ -1,0 +1,163 @@
+package com.vibereading.app.domain.model
+
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
+/**
+ * LLM 配置表单草稿（设置页与阅读器共用）：编辑态整份草稿保存，
+ * 服务商 / 模型切换时自动补齐端点、上下文窗口、最大输出与推理档位。
+ */
+data class LlmProfileDraft(
+    val name: String = "",
+    val providerId: String = LlmDefaults.PROVIDER_ID,
+    val apiKey: String = "",
+    val apiBase: String = LlmDefaults.API_BASE,
+    val model: String = LlmDefaults.MODEL,
+    val contextWindow: Int = LlmDefaults.CONTEXT_WINDOW,
+    val chapterMaxChars: Int = LlmDefaults.CHAPTER_MAX_CHARS,
+    val maxOutputTokens: Int = LlmDefaults.MAX_OUTPUT_TOKENS,
+    val reasoningEffort: ReasoningEffort = LlmDefaults.DEFAULT_REASONING_EFFORT,
+    val explainReasoningEffort: ReasoningEffort = LlmDefaults.DEFAULT_REASONING_EFFORT,
+    val autoTranslateNext: Boolean = LlmDefaults.AUTO_TRANSLATE_NEXT,
+    val temperature: Float = LlmDefaults.TEMPERATURE,
+    val topP: Float = LlmDefaults.TOP_P
+) {
+
+    fun toProfile(id: Long = 0, fallbackName: String = "未命名"): LlmProfile {
+        val provider = LlmProviderCatalog.provider(providerId)
+        val modelId = model.trim()
+        val info = LlmProviderCatalog.findModel(provider.id, modelId)
+        val normalizedMaxOutput = maxOutputTokens.coerceAtLeast(256).let { value ->
+            val limit = info?.maxOutputTokens
+            if (limit != null) minOf(value, limit) else value
+        }
+        return LlmProfile(
+            id = id,
+            name = name.trim().ifEmpty { fallbackName },
+            providerId = provider.id,
+            apiKey = apiKey.trim(),
+            apiBase = apiBase.trim().trimEnd('/').ifEmpty { provider.defaultApiBase },
+            model = modelId,
+            contextWindow = contextWindow.coerceAtLeast(1024),
+            chapterMaxChars = chapterMaxChars,
+            maxOutputTokens = normalizedMaxOutput,
+            reasoningEffort = if (info != null) {
+                LlmProviderCatalog.normalizeEffort(info, reasoningEffort)
+            } else {
+                reasoningEffort
+            },
+            explainReasoningEffort = if (info != null) {
+                LlmProviderCatalog.normalizeEffort(info, explainReasoningEffort)
+            } else {
+                explainReasoningEffort
+            },
+            autoTranslateNext = autoTranslateNext,
+            temperature = temperature.coerceIn(0f, 2f),
+            topP = topP.coerceIn(0f, 1f)
+        )
+    }
+
+    /** 保存前校验：API Base 为 http(s) 地址且模型名非空。 */
+    fun validate(): String? {
+        apiBaseError(apiBase)?.let { return it }
+        if (model.trim().isEmpty()) return "请填写模型名称"
+        return null
+    }
+
+    /** 切换服务商：清空旧服务商的 API Key（避免把旧 Key 发往新主机），回填默认端点与默认模型。 */
+    fun selectProvider(preset: LlmProviderPreset): LlmProfileDraft {
+        if (preset.id == providerId) return this
+        val base = copy(
+            providerId = preset.id,
+            apiBase = preset.defaultApiBase,
+            apiKey = ""
+        )
+        if (preset.defaultModel.isBlank()) {
+            return base
+        }
+        val info = LlmProviderCatalog.findModel(preset.id, preset.defaultModel)
+        return base.selectModel(
+            info ?: LlmModelInfo(id = preset.defaultModel, name = preset.defaultModel)
+        )
+    }
+
+    /** 选中模型：按模型元数据回填上下文窗口、夹取最大输出并校准推理强度档位。 */
+    fun selectModel(info: LlmModelInfo): LlmProfileDraft {
+        val maxOutput = info.maxOutputTokens
+            ?.let { minOf(maxOutputTokens, it) }
+            ?: maxOutputTokens
+        return copy(
+            model = info.id,
+            contextWindow = info.contextWindow ?: contextWindow,
+            maxOutputTokens = maxOutput.coerceAtLeast(256),
+            reasoningEffort = LlmProviderCatalog.normalizeEffort(info, reasoningEffort),
+            explainReasoningEffort = LlmProviderCatalog.normalizeEffort(info, explainReasoningEffort)
+        )
+    }
+
+    fun withModelText(modelText: String): LlmProfileDraft = copy(model = modelText)
+
+    fun toLlmSettings(): LlmSettings = toProfile(id = 0).toLlmSettings()
+
+    companion object {
+        fun fromProfile(profile: LlmProfile): LlmProfileDraft = LlmProfileDraft(
+            name = profile.name,
+            providerId = LlmProviderCatalog.provider(profile.providerId).id,
+            apiKey = profile.apiKey,
+            apiBase = profile.apiBase,
+            model = profile.model,
+            contextWindow = profile.contextWindow.coerceAtLeast(1024),
+            chapterMaxChars = profile.chapterMaxChars,
+            maxOutputTokens = profile.maxOutputTokens,
+            reasoningEffort = profile.reasoningEffort,
+            explainReasoningEffort = profile.explainReasoningEffort,
+            autoTranslateNext = profile.autoTranslateNext,
+            temperature = profile.temperature,
+            topP = profile.topP
+        )
+
+        fun fromSettings(settings: LlmSettings, name: String = ""): LlmProfileDraft = LlmProfileDraft(
+            name = name,
+            providerId = LlmProviderCatalog.provider(settings.providerId).id,
+            apiKey = settings.apiKey,
+            apiBase = settings.apiBase,
+            model = settings.model,
+            contextWindow = settings.contextWindow.coerceAtLeast(1024),
+            chapterMaxChars = settings.chapterMaxChars,
+            maxOutputTokens = settings.maxOutputTokens,
+            reasoningEffort = settings.reasoningEffort,
+            explainReasoningEffort = settings.explainReasoningEffort,
+            autoTranslateNext = settings.autoTranslateNext,
+            temperature = settings.temperature,
+            topP = settings.topP
+        )
+
+        /** 新建配置默认草稿：默认服务商（DeepSeek）预设 + 默认模型元数据。 */
+        fun forNewProfile(): LlmProfileDraft {
+            val preset = LlmProviderCatalog.provider(LlmDefaults.PROVIDER_ID)
+            val info = LlmProviderCatalog.defaultModelInfo(preset)
+            return LlmProfileDraft(
+                name = "",
+                providerId = preset.id,
+                apiKey = "",
+                apiBase = preset.defaultApiBase,
+                model = preset.defaultModel.ifEmpty { LlmDefaults.MODEL },
+                contextWindow = info?.contextWindow ?: LlmDefaults.CONTEXT_WINDOW,
+                maxOutputTokens = info?.maxOutputTokens
+                    ?.let { minOf(LlmDefaults.MAX_OUTPUT_TOKENS, it) }
+                    ?: LlmDefaults.MAX_OUTPUT_TOKENS,
+                reasoningEffort = LlmProviderCatalog.normalizeEffort(info, LlmDefaults.DEFAULT_REASONING_EFFORT),
+                explainReasoningEffort = LlmProviderCatalog.normalizeEffort(info, LlmDefaults.DEFAULT_REASONING_EFFORT)
+            )
+        }
+    }
+}
+
+/** API Base 需为合法 http(s) URL；合法返回 null，非法返回错误文案。 */
+fun apiBaseError(apiBase: String): String? {
+    val url = apiBase.trim().toHttpUrlOrNull()
+    return if (url == null || (url.scheme != "http" && url.scheme != "https")) {
+        "API Base 需为 http(s) 地址"
+    } else {
+        null
+    }
+}

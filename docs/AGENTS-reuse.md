@@ -28,4 +28,5 @@
 
 ## 翻译参数层级
 
-- 翻译参数层级约定：思考模式/解释时思考/提前翻译下一章是**一级**行为开关（App 在「翻译与 AI」分区、阅读器弹窗在顶层「翻译行为」），`LlmTranslationParams` 只承载二级的数值类高级参数。
+- 翻译参数层级约定：推理强度（翻译/解释）、提前翻译下一章是**一级**行为项（App 概览显示当前档位/开关，阅读器弹窗顶层提供快捷档位与开关），`LlmTranslationParams` 只承载二级的数值类高级参数（上下文窗口、最大输出 Token、单章字符上限、采样温度、Top P）；完整档案编辑统一用 `LlmProfileEditor` + `LlmEditorActions`（设置页与阅读器共用）。
+- LLM 预设与请求口径：服务商/模型元数据唯一来源 `LlmProviderCatalog`（数据 `LlmProviderData`）；编辑草稿与切换规则 `LlmProfileDraft`；推理字段映射 `LlmReasoningParams`；上下文预算/裁剪 `LlmTokenBudget`；拉取模型解析 `LlmModelsParser`；不要把服务商端点、模型上限或推理方言复制到 UI/服务中。编辑会话与拉模型状态统一由 `LlmEditController` 持有。

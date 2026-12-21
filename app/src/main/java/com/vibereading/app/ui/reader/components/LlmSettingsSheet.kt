@@ -3,15 +3,36 @@ package com.vibereading.app.ui.reader.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -21,52 +42,44 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vibereading.app.domain.model.LlmProfile
+import com.vibereading.app.domain.model.LlmProviderCatalog
 import com.vibereading.app.domain.model.LlmSettings
+import com.vibereading.app.domain.model.ReasoningEffort
+import com.vibereading.app.ui.components.LlmEditorActions
 import com.vibereading.app.ui.components.LlmProfileEditor
 import com.vibereading.app.ui.components.LlmProfileList
+import com.vibereading.app.ui.components.LlmReasoningSelector
 import com.vibereading.app.ui.components.LlmSectionTitle
 import com.vibereading.app.ui.components.LlmSwitchRow
 import com.vibereading.app.ui.components.LlmTranslationParams
+import com.vibereading.app.ui.reader.LlmEditState
 
 /**
  * 阅读器内翻译设置面板：
- * - LLM 配置区：配置列表（切换/编辑）/ 编辑页（apiKey+base+model + 保存/测试）
- * - 一级行为开关：思考模式 / 解释时思考 / 提前翻译下一章（与 App「翻译与 AI」分区同层级）
- * - 二级翻译参数：单章上限 / 最大 Token / 采样温度 / Top P，折叠收起，低频调整才展开
- * 编辑字段由外部 ViewModel 持有，面板只负责渲染与回调。
+ * - 非编辑态：配置列表（切换/编辑）、活跃配置推理强度快捷选择、提前预译开关、折叠的翻译参数；
+ * - 编辑态：与设置页共用的完整配置表单（服务商预设、BYOK、拉取模型、上下文/推理强度、保存/测试）。
  */
 data class LlmSettingsSheetUiState(
     val llmSettings: LlmSettings,
     val profiles: List<LlmProfile>,
     val activeProfileId: Long?,
-    val editingProfileId: Long?,
-    val editApiKey: String,
-    val editApiBase: String,
-    val editModel: String,
-    val testResult: String?,
-    val testSuccess: Boolean?,
-    val isSaving: Boolean = false,
-    val isTesting: Boolean = false,
-    val saveError: String? = null
+    val edit: LlmEditState
 )
 
 interface LlmSettingsSheetActions {
-    fun updateApiKey(value: String)
-    fun updateApiBase(value: String)
-    fun updateModel(value: String)
-    fun updateChapterMaxChars(value: Int)
-    fun updateMaxOutputTokens(value: Int)
-    fun toggleThinking(enabled: Boolean)
-    fun toggleExplainThinking(enabled: Boolean)
-    fun toggleAutoTranslateNext(enabled: Boolean)
-    fun updateTemperature(value: Float)
-    fun updateTopP(value: Float)
+    val editor: LlmEditorActions
     fun switchProfile(id: Long)
     fun editProfile(id: Long)
     fun cancelEdit()
-    fun save()
-    fun test()
     fun dismiss()
+    fun updateActiveReasoningEffort(effort: ReasoningEffort)
+    fun updateActiveExplainReasoningEffort(effort: ReasoningEffort)
+    fun updateActiveAutoTranslateNext(enabled: Boolean)
+    fun updateActiveContextWindow(value: Int)
+    fun updateActiveChapterMaxChars(value: Int)
+    fun updateActiveMaxOutputTokens(value: Int)
+    fun updateActiveTemperature(value: Float)
+    fun updateActiveTopP(value: Float)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -76,10 +89,8 @@ fun LlmSettingsSheet(
     actions: LlmSettingsSheetActions,
     accentColor: Color
 ) {
-    var showApiKey by remember { mutableStateOf(false) }
     var paramsExpanded by remember { mutableStateOf(false) }
-    // 切换编辑对象/退出编辑时收起明文 Key，避免上一个配置的显隐状态带到下一个
-    LaunchedEffect(state.editingProfileId) { showApiKey = false }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val chevronRotation by animateFloatAsState(
         targetValue = if (paramsExpanded) 90f else 0f,
         label = "paramsChevron"
@@ -87,6 +98,7 @@ fun LlmSettingsSheet(
 
     ModalBottomSheet(
         onDismissRequest = actions::dismiss,
+        sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
         containerColor = MaterialTheme.colorScheme.surface,
         // material3 1.4.0 的 sheet 会按当前 offset 消耗 top inset 回灌给内容测量：
@@ -114,7 +126,7 @@ fun LlmSettingsSheet(
 
             Spacer(Modifier.height(10.dp))
 
-            if (state.editingProfileId != null) {
+            if (state.edit.isEditing) {
                 // ── 编辑配置二级页面 ──
                 Row(
                     modifier = Modifier
@@ -142,21 +154,10 @@ fun LlmSettingsSheet(
                 Spacer(Modifier.height(8.dp))
 
                 LlmProfileEditor(
-                    editApiKey = state.editApiKey,
-                    editApiBase = state.editApiBase,
-                    editModel = state.editModel,
-                    showApiKey = showApiKey,
-                    testResult = state.testResult,
-                    testSuccess = state.testSuccess,
-                    onUpdateApiKey = actions::updateApiKey,
-                    onUpdateApiBase = actions::updateApiBase,
-                    onUpdateModel = actions::updateModel,
-                    onToggleShowApiKey = { showApiKey = !showApiKey },
-                    onSave = actions::save,
-                    onTest = actions::test,
-                    isSaving = state.isSaving,
-                    isTesting = state.isTesting,
-                    saveError = state.saveError
+                    state = state.edit,
+                    actions = actions.editor,
+                    showName = false,
+                    showAutoTranslateNext = true
                 )
             } else {
                 // ── 配置列表 ──
@@ -166,66 +167,77 @@ fun LlmSettingsSheet(
                     onSelect = actions::switchProfile,
                     onEdit = actions::editProfile
                 )
-            }
 
-            // ── 一级行为开关（与 App「翻译与 AI」分区同层级）──
-            HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
+                HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
 
-            LlmSectionTitle("翻译行为")
+                // ── 活跃配置的快捷行为开关（低风险快捷调整，完整配置走编辑表单）──
+                LlmSectionTitle("翻译行为")
 
-            Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(6.dp))
 
-            LlmSwitchRow(
-                title = "思考模式",
-                description = "允许模型输出思考过程",
-                checked = state.llmSettings.enableThinking,
-                onCheckedChange = actions::toggleThinking
-            )
-            LlmSwitchRow(
-                title = "解释时思考",
-                description = "选词解释时使用深度思考模式",
-                checked = state.llmSettings.enableExplainThinking,
-                onCheckedChange = actions::toggleExplainThinking
-            )
-            LlmSwitchRow(
-                title = "提前翻译下一章",
-                description = "英文阅读时自动预译未译的下一章",
-                checked = state.llmSettings.autoTranslateNext,
-                onCheckedChange = actions::toggleAutoTranslateNext
-            )
-
-            // ── 二级翻译参数（低频数值项，折叠收起）──
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { paramsExpanded = !paramsExpanded }
-                    .padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    "翻译参数",
-                    fontSize = 14.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.weight(1f)
+                val activeInfo = LlmProviderCatalog.findModel(
+                    state.llmSettings.providerId,
+                    state.llmSettings.model
                 )
-                Icon(
-                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = if (paramsExpanded) "收起" else "展开",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.rotate(chevronRotation).size(20.dp)
+                val choices = LlmProviderCatalog.reasoningChoices(activeInfo)
+                LlmReasoningSelector(
+                    title = "翻译推理强度",
+                    choices = choices,
+                    selected = state.llmSettings.reasoningEffort.takeIf { it in choices } ?: ReasoningEffort.DEFAULT,
+                    onSelect = actions::updateActiveReasoningEffort
                 )
-            }
+                LlmReasoningSelector(
+                    title = "解释推理强度",
+                    choices = choices,
+                    selected = state.llmSettings.explainReasoningEffort.takeIf { it in choices } ?: ReasoningEffort.DEFAULT,
+                    onSelect = actions::updateActiveExplainReasoningEffort
+                )
+                Spacer(Modifier.height(4.dp))
+                LlmSwitchRow(
+                    title = "提前翻译下一章",
+                    description = "英文阅读时自动预译未译的下一章",
+                    checked = state.llmSettings.autoTranslateNext,
+                    onCheckedChange = actions::updateActiveAutoTranslateNext
+                )
 
-            AnimatedVisibility(visible = paramsExpanded) {
-                LlmTranslationParams(
-                    llmSettings = state.llmSettings,
-                    onUpdateChapterMaxChars = actions::updateChapterMaxChars,
-                    onUpdateMaxOutputTokens = actions::updateMaxOutputTokens,
-                    onUpdateTemperature = actions::updateTemperature,
-                    onUpdateTopP = actions::updateTopP
-                )
+                // ── 翻译参数（低频数值项，折叠收起）──
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { paramsExpanded = !paramsExpanded }
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "翻译参数",
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = if (paramsExpanded) "收起" else "展开",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.rotate(chevronRotation).size(20.dp)
+                    )
+                }
+
+                AnimatedVisibility(visible = paramsExpanded) {
+                    LlmTranslationParams(
+                        contextWindow = state.llmSettings.contextWindow,
+                        chapterMaxChars = state.llmSettings.chapterMaxChars,
+                        maxOutputTokens = state.llmSettings.maxOutputTokens,
+                        temperature = state.llmSettings.temperature,
+                        topP = state.llmSettings.topP,
+                        onUpdateContextWindow = actions::updateActiveContextWindow,
+                        onUpdateChapterMaxChars = actions::updateActiveChapterMaxChars,
+                        onUpdateMaxOutputTokens = actions::updateActiveMaxOutputTokens,
+                        onUpdateTemperature = actions::updateActiveTemperature,
+                        onUpdateTopP = actions::updateActiveTopP
+                    )
+                }
             }
         }
     }

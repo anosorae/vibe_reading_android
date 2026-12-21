@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.vibereading.app.data.local.dao.BookDao
 import com.vibereading.app.data.local.dao.BookGroupDao
 import com.vibereading.app.data.local.dao.ChapterDao
@@ -16,14 +18,14 @@ import com.vibereading.app.data.local.entity.LlmProfileEntity
 import com.vibereading.app.data.local.entity.ReadingTimeEntity
 
 /**
- * 本地库（Room v17 基线 schema）。
+ * 本地库（Room v18：LLM 配置新增服务商、推理强度与上下文窗口）。
  *
- * 不再兼容旧版本 App：v2→v17 的全部手写迁移链已删除，后续 schema 变更从 v17 起
+ * 不再兼容旧版本 App：v2→v17 的迁移链已删除，后续 schema 变更从 v17 起
  * 重新累积 `MIGRATION_17_18`…。旧版本数据库将被 Room 按版本不匹配拒绝打开。
  */
 @Database(
     entities = [BookEntity::class, ChapterEntity::class, LlmProfileEntity::class, ReadingTimeEntity::class, BookGroupEntity::class],
-    version = 17,
+    version = 18,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -37,13 +39,95 @@ abstract class AppDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
+        /**
+         * v17 → v18：`llm_profiles` 用新表重建，新增 `providerId` / `contextWindow` /
+         * `reasoningEffort` / `explainReasoningEffort`；旧的两个布尔开关转换为推理档位
+         * （开启→`high`，关闭→`none`），服务商按历史 API Base 推断。
+         *
+         * SQL 字面量是 v18 结构快照，不要引用领域常量（LlmDefaults / 服务商目录）。
+         */
+        val MIGRATION_17_18: Migration = object : Migration(17, 18) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `llm_profiles_new` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `providerId` TEXT NOT NULL,
+                        `apiKey` TEXT NOT NULL,
+                        `apiBase` TEXT NOT NULL,
+                        `model` TEXT NOT NULL,
+                        `contextWindow` INTEGER NOT NULL,
+                        `chapterMaxChars` INTEGER NOT NULL,
+                        `maxOutputTokens` INTEGER NOT NULL,
+                        `reasoningEffort` TEXT NOT NULL,
+                        `explainReasoningEffort` TEXT NOT NULL,
+                        `autoTranslateNext` INTEGER NOT NULL,
+                        `temperature` REAL NOT NULL,
+                        `topP` REAL NOT NULL,
+                        `isActive` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `llm_profiles_new` (
+                        `id`, `name`, `providerId`, `apiKey`, `apiBase`, `model`, `contextWindow`,
+                        `chapterMaxChars`, `maxOutputTokens`, `reasoningEffort`, `explainReasoningEffort`,
+                        `autoTranslateNext`, `temperature`, `topP`, `isActive`
+                    )
+                    SELECT
+                        `id`, `name`,
+                        CASE
+                            WHEN `apiBase` LIKE '%opencode.ai/inference/go%' THEN 'opencode-go'
+                            WHEN `apiBase` LIKE '%opencode.ai/inference%' THEN 'opencode-zen'
+                            WHEN `apiBase` LIKE '%api.deepseek.com%' THEN 'deepseek'
+                            WHEN `apiBase` LIKE '%open.bigmodel.cn/api/coding/%' THEN 'zhipu-coding-plan'
+                            WHEN `apiBase` LIKE '%open.bigmodel.cn%' OR `apiBase` LIKE '%api.z.ai%' THEN 'zhipuai'
+                            WHEN `apiBase` LIKE '%api.kimi.com/coding/%' THEN 'kimi-for-coding'
+                            WHEN `apiBase` LIKE '%api.moonshot%' THEN 'moonshotai'
+                            WHEN `apiBase` LIKE '%coding.dashscope.aliyuncs.com%' THEN 'qwen-coding-plan'
+                            WHEN `apiBase` LIKE '%dashscope%' THEN 'alibaba-dashscope'
+                            WHEN `apiBase` LIKE '%volces.com/api/coding/%' THEN 'ark-coding-plan'
+                            WHEN `apiBase` LIKE '%volces.com%' THEN 'volcengine-ark'
+                            WHEN `apiBase` LIKE '%api.minimax%' OR `apiBase` LIKE '%api.minimaxi%' THEN 'minimax'
+                            WHEN `apiBase` LIKE '%siliconflow%' THEN 'siliconflow'
+                            WHEN `apiBase` LIKE '%tokenhub.tencentmaas.com%' THEN 'tencent-tokenhub'
+                            WHEN `apiBase` LIKE '%lkeap.cloud.tencent.com/coding%' THEN 'tencent-coding-plan'
+                            WHEN `apiBase` LIKE '%api.stepfun.com/step_plan%' THEN 'stepfun-step-plan'
+                            WHEN `apiBase` LIKE '%api.stepfun.com%' THEN 'stepfun'
+                            WHEN `apiBase` LIKE '%token-plan-cn.xiaomimimo.com%' THEN 'xiaomi-token-plan'
+                            WHEN `apiBase` LIKE '%sensenova%' THEN 'sensenova'
+                            WHEN `apiBase` LIKE '%api.openai.com%' THEN 'openai'
+                            WHEN `apiBase` LIKE '%api.anthropic.com%' THEN 'anthropic'
+                            WHEN `apiBase` LIKE '%generativelanguage.googleapis.com%' THEN 'google'
+                            WHEN `apiBase` LIKE '%openrouter.ai%' THEN 'openrouter'
+                            WHEN `apiBase` LIKE '%api.groq.com%' THEN 'groq'
+                            WHEN `apiBase` LIKE '%api.x.ai%' THEN 'xai'
+                            WHEN `apiBase` LIKE '%api.mistral.ai%' THEN 'mistral'
+                            ELSE 'custom-openai'
+                        END,
+                        `apiKey`, `apiBase`, `model`, 128000, `chapterMaxChars`, `maxOutputTokens`,
+                        CASE WHEN `enableThinking` = 1 THEN 'high' ELSE 'none' END,
+                        CASE WHEN `enableExplainThinking` = 1 THEN 'high' ELSE 'none' END,
+                        `autoTranslateNext`, `temperature`, `topP`, `isActive`
+                    FROM `llm_profiles`
+                    """.trimIndent()
+                )
+                db.execSQL("DROP TABLE `llm_profiles`")
+                db.execSQL("ALTER TABLE `llm_profiles_new` RENAME TO `llm_profiles`")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
                     "vibe_reading"
-                ).build()
+                )
+                    .addMigrations(MIGRATION_17_18)
+                    .build()
                 INSTANCE = instance
                 instance
             }

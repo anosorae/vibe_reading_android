@@ -14,7 +14,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * v17 基线 schema 回归测试（不再兼容旧版本：迁移链已删除，只验证新鲜建库的终态结构）。
+ * v18 基线 schema 回归测试（不再兼容旧版本：v17 → v18 迁移链见 AppDatabaseMigrationTest）。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -43,6 +43,12 @@ class AppDatabaseTest {
 
             val profileColumns = columns(sqlite, "llm_profiles")
             assertTrue("maxOutputTokens 应存在", "maxOutputTokens" in profileColumns)
+            assertTrue("providerId 应存在", "providerId" in profileColumns)
+            assertTrue("contextWindow 应存在", "contextWindow" in profileColumns)
+            assertTrue("reasoningEffort 应存在", "reasoningEffort" in profileColumns)
+            assertTrue("explainReasoningEffort 应存在", "explainReasoningEffort" in profileColumns)
+            assertFalse("旧列 enableThinking 已移除", "enableThinking" in profileColumns)
+            assertFalse("旧列 enableExplainThinking 已移除", "enableExplainThinking" in profileColumns)
             assertFalse("enableContextBoost 不在基线 schema 中", "enableContextBoost" in profileColumns)
             assertFalse("contextChapters 不在基线 schema 中", "contextChapters" in profileColumns)
             assertFalse("contextMaxChars 不在基线 schema 中", "contextMaxChars" in profileColumns)

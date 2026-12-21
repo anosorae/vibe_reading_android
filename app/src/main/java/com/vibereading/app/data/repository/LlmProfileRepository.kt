@@ -2,9 +2,11 @@ package com.vibereading.app.data.repository
 
 import com.vibereading.app.data.local.dao.LlmProfileDao
 import com.vibereading.app.data.local.entity.LlmProfileEntity
+import com.vibereading.app.domain.model.LlmDefaults
 import com.vibereading.app.domain.model.LlmProfile
+import com.vibereading.app.domain.model.LlmProfileDraft
 import com.vibereading.app.domain.model.LlmSettings
-import com.vibereading.app.domain.model.toLlmProfile
+import com.vibereading.app.domain.model.ReasoningEffort
 import com.vibereading.app.domain.model.toLlmSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -28,6 +30,12 @@ class LlmProfileRepository(
 
     /** 按 id 读取单个配置档案（含当前持久化字段） */
     suspend fun getProfile(id: Long): LlmProfile? = dao.getById(id)?.toDomain()
+
+    /** 该档案当前是否活跃（以库中状态为准，避免异步 Flow 未刷新时的误判）。 */
+    suspend fun isActive(id: Long): Boolean = dao.getById(id)?.isActive == true
+
+    /** 当前档案总数（用于判断新建的是否为第一个配置）。 */
+    suspend fun profileCount(): Int = dao.count()
 
     suspend fun addProfile(profile: LlmProfile): Long {
         return dao.insert(profile.toEntity(isActive = false))
@@ -57,7 +65,8 @@ class LlmProfileRepository(
     /** 首次启动初始化：表为空时创建一份默认配置（空 Key 占位，在设置页填写后生效）。 */
     suspend fun ensureDefaultProfile() {
         if (dao.count() > 0) return
-        dao.insert(LlmSettings().toLlmProfile(name = "默认配置").toEntity(isActive = true))
+        val draft = LlmProfileDraft.forNewProfile().copy(name = "默认配置")
+        dao.insert(draft.toProfile().toEntity(isActive = true))
     }
 
 }
@@ -69,13 +78,15 @@ class LlmProfileRepository(
 internal fun LlmProfileEntity.toDomain(): LlmProfile = LlmProfile(
     id = id,
     name = name,
+    providerId = providerId.ifBlank { LlmDefaults.PROVIDER_ID },
     apiKey = apiKey,
     apiBase = apiBase,
     model = model,
+    contextWindow = contextWindow,
     chapterMaxChars = chapterMaxChars,
     maxOutputTokens = maxOutputTokens,
-    enableThinking = enableThinking,
-    enableExplainThinking = enableExplainThinking,
+    reasoningEffort = ReasoningEffort.fromValue(reasoningEffort),
+    explainReasoningEffort = ReasoningEffort.fromValue(explainReasoningEffort),
     autoTranslateNext = autoTranslateNext,
     temperature = temperature,
     topP = topP
@@ -84,13 +95,15 @@ internal fun LlmProfileEntity.toDomain(): LlmProfile = LlmProfile(
 internal fun LlmProfile.toEntity(isActive: Boolean): LlmProfileEntity = LlmProfileEntity(
     id = id,
     name = name,
+    providerId = providerId.ifBlank { LlmDefaults.PROVIDER_ID },
     apiKey = apiKey,
     apiBase = apiBase,
     model = model,
+    contextWindow = contextWindow.coerceAtLeast(1024),
     chapterMaxChars = chapterMaxChars,
     maxOutputTokens = maxOutputTokens,
-    enableThinking = enableThinking,
-    enableExplainThinking = enableExplainThinking,
+    reasoningEffort = reasoningEffort.value,
+    explainReasoningEffort = explainReasoningEffort.value,
     autoTranslateNext = autoTranslateNext,
     temperature = temperature.coerceIn(0f, 2f),
     topP = topP.coerceIn(0f, 1f),

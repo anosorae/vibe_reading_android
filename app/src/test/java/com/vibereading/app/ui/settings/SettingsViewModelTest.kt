@@ -8,6 +8,7 @@ import com.vibereading.app.data.local.AppDatabase
 import com.vibereading.app.data.repository.LlmProfileRepository
 import com.vibereading.app.data.repository.SettingsRepository
 import com.vibereading.app.domain.model.LlmProfile
+import com.vibereading.app.domain.model.ReasoningEffort
 import com.vibereading.app.inMemoryPreferenceStore
 import com.vibereading.app.newInMemoryDb
 import com.vibereading.app.teardownRoomAndMain
@@ -22,6 +23,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -30,7 +32,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import kotlin.math.abs
 
-/** SettingsViewModel 单测：LLM 配置保存校验与翻译参数串行落库。 */
+/** SettingsViewModel 单测：LLM 配置保存校验、服务商/模型预设与翻译参数串行落库。 */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class SettingsViewModelTest {
@@ -72,12 +74,12 @@ class SettingsViewModelTest {
         viewModel.editProfile(id)
         viewModel.updateEditApiBase("not-a-url")
         viewModel.saveProfile()
-        val failed = awaitReal { viewModel.uiState.first { !it.isSaving && it.saveError != null } }
+        val failed = awaitReal { viewModel.uiState.first { !it.llmEdit.isSaving && it.llmEdit.saveError != null } }
 
-        assertEquals("API Base 需为 http(s) 地址", failed.saveError)
-        assertNull(failed.testResult)
+        assertEquals("API Base 需为 http(s) 地址", failed.llmEdit.saveError)
+        assertNull(failed.llmEdit.testResult)
         assertEquals("https://a.example.com", repo.getProfile(id)!!.apiBase)
-        assertTrue(failed.showApiKey.not())
+        assertTrue(failed.llmEdit.isEditing)
     }
 
     @Test
@@ -88,45 +90,111 @@ class SettingsViewModelTest {
         awaitReal { viewModel.uiState.first { it.activeProfileId == id && it.profiles.any { p -> p.id == id } } }
 
         // 连续快速调整多项参数：每项都应在锁内基于最新档案整行写回，不能互相覆盖旧快照
+        viewModel.updateContextWindow(512000)
         viewModel.updateChapterMaxChars(12345)
         viewModel.updateMaxOutputTokens(2048)
         viewModel.updateTemperature(0.33f)
         viewModel.updateTopP(0.55f)
-        viewModel.updateThinking(true)
+        viewModel.updateReasoningEffort(ReasoningEffort.HIGH)
+        viewModel.updateExplainReasoningEffort(ReasoningEffort.LOW)
+        viewModel.updateAutoTranslateNext(true)
 
         val stored = awaitReal {
             var latest: LlmProfile? = repo.getProfile(id)
             while (latest == null ||
+                latest.contextWindow != 512000 ||
                 latest.chapterMaxChars != 12345 ||
                 latest.maxOutputTokens != 2048 ||
                 abs(latest.temperature - 0.33f) > 0.0001f ||
                 abs(latest.topP - 0.55f) > 0.0001f ||
-                !latest.enableThinking
+                latest.reasoningEffort != ReasoningEffort.HIGH ||
+                latest.explainReasoningEffort != ReasoningEffort.LOW ||
+                !latest.autoTranslateNext
             ) {
                 delay(20)
                 latest = repo.getProfile(id)
             }
             latest!!
         }
+        assertEquals(512000, stored.contextWindow)
         assertEquals(12345, stored.chapterMaxChars)
         assertEquals(2048, stored.maxOutputTokens)
         assertEquals(0.33f, stored.temperature, 0.0001f)
         assertEquals(0.55f, stored.topP, 0.0001f)
-        assertTrue(stored.enableThinking)
+        assertEquals(ReasoningEffort.HIGH, stored.reasoningEffort)
+        assertEquals(ReasoningEffort.LOW, stored.explainReasoningEffort)
+        assertTrue(stored.autoTranslateNext)
 
         val state = awaitReal {
             viewModel.uiState.first {
-                it.llmSettings.chapterMaxChars == 12345 &&
+                it.llmSettings.contextWindow == 512000 &&
+                    it.llmSettings.chapterMaxChars == 12345 &&
                     it.llmSettings.maxOutputTokens == 2048 &&
                     abs(it.llmSettings.temperature - 0.33f) <= 0.0001f &&
                     abs(it.llmSettings.topP - 0.55f) <= 0.0001f &&
-                    it.llmSettings.enableThinking
+                    it.llmSettings.reasoningEffort == ReasoningEffort.HIGH &&
+                    it.llmSettings.explainReasoningEffort == ReasoningEffort.LOW &&
+                    it.llmSettings.autoTranslateNext
             }.llmSettings
         }
+        assertEquals(512000, state.contextWindow)
         assertEquals(12345, state.chapterMaxChars)
         assertEquals(2048, state.maxOutputTokens)
         assertEquals(0.33f, state.temperature, 0.0001f)
         assertEquals(0.55f, state.topP, 0.0001f)
-        assertTrue(state.enableThinking)
+        assertEquals(ReasoningEffort.HIGH, state.reasoningEffort)
+        assertEquals(ReasoningEffort.LOW, state.explainReasoningEffort)
+        assertTrue(state.autoTranslateNext)
+    }
+
+    @Test
+    fun `addProfile starts new draft with DeepSeek defaults and saves active profile`() = runTest {
+        val viewModel = newVm()
+        viewModel.addProfile()
+        val draft = viewModel.uiState.value.llmEdit.draft
+        assertTrue(viewModel.uiState.value.llmEdit.isNewProfile)
+        assertEquals("deepseek", draft.providerId)
+        assertEquals("https://api.deepseek.com", draft.apiBase)
+        assertEquals("deepseek-v4-flash", draft.model)
+        assertEquals(1_048_576, draft.contextWindow)
+
+        viewModel.updateEditName("我的配置")
+        viewModel.updateEditApiKey("sk-new-key")
+        viewModel.saveProfile()
+        val saved = awaitReal {
+            viewModel.uiState.first {
+                !it.llmEdit.isSaving && !it.llmEdit.isEditing &&
+                    it.profiles.size == 1 && it.activeProfileId == it.profiles.first().id
+            }
+        }
+
+        val stored = repo.profiles.first().single()
+        assertEquals("我的配置", stored.name)
+        assertEquals("deepseek", stored.providerId)
+        assertEquals("sk-new-key", stored.apiKey)
+        assertEquals("deepseek-v4-flash", stored.model)
+        assertTrue(db.llmProfileDao().getById(stored.id)!!.isActive)
+        assertEquals(stored.id, saved.activeProfileId)
+        assertEquals("sk-new-key", saved.llmSettings.apiKey)
+    }
+
+    @Test
+    fun `selectEditProvider clears old key and fills subscription preset`() = runTest {
+        val id = repo.addProfile(
+            LlmProfile(name = "A", providerId = "deepseek", apiKey = "old-key", model = "deepseek-v4-flash")
+        )
+        repo.setActive(id)
+        val viewModel = newVm()
+        awaitReal { viewModel.uiState.first { it.profiles.any { p -> p.id == id } } }
+
+        viewModel.editProfile(id)
+        viewModel.selectEditProvider("qwen-coding-plan")
+        val draft = viewModel.uiState.value.llmEdit.draft
+        assertEquals("qwen-coding-plan", draft.providerId)
+        assertEquals("https://coding.dashscope.aliyuncs.com/v1", draft.apiBase)
+        assertEquals("qwen3.7-plus", draft.model)
+        assertEquals("", draft.apiKey)
+        assertEquals(1_000_000, draft.contextWindow)
+        assertFalse(viewModel.uiState.value.llmEdit.isNewProfile)
     }
 }

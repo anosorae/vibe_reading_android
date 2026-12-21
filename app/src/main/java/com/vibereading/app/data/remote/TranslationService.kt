@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.Flow
  * 翻译服务抽象：流式翻译 + 连接测试。
  * 由 [LlmApiService] 实现，注入 TranslationCoordinator，便于替换实现与单测。
  */
-interface TranslationService {
+interface TranslationService : LlmModelsService {
     /**
      * 流式翻译整章；事件流见 [TranslationEvent]。
      * [sourceLanguage] 是书籍原文语言（"zh"/"en"，ADR-003），决定翻译方向。

@@ -51,8 +51,11 @@ import kotlin.math.pow
 /** 「单章字符上限」的合法区间；输入越界在失焦/确认时夹取。 */
 val CHAPTER_MAX_CHARS_RANGE: IntRange = 1000..200000
 
+/** 「上下文窗口」的合法区间（tokens）；输入越界在失焦/确认时夹取。 */
+val CONTEXT_WINDOW_RANGE: IntRange = 4096..2000000
+
 /** 「最大输出Token」的合法区间；输入越界在失焦/确认时夹取。 */
-val MAX_OUTPUT_TOKENS_RANGE: IntRange = 256..65536
+val MAX_OUTPUT_TOKENS_RANGE: IntRange = 256..1048576
 
 /** 翻译参数共用区间与步长（首页设置与阅读页翻译设置两处界面共用）。 */
 val TEMPERATURE_RANGE: ClosedFloatingPointRange<Float> = 0f..2f

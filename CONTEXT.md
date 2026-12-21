@@ -60,7 +60,7 @@
 | **统计页 (Statistics Tab)** | 「统计」Tab 的书库全景：本周阅读头牌卡（大数字 + 7/30 天分段 + 柱状图 + 今日/累计/日均三列；本周=周一至今天、7 天柱状图为周一至周日自然周，切到 30 天联动「近 30 天阅读」与近 30 天滚动柱状图，0 秒显示「0 分」）、书库一行四格（藏书/在读/读到末章/章节总量，轻彩圆点）、最近阅读（封面缩略图 + 标题 + 进度说明 + 主色百分比）；藏书计数与时长分别由书架条目和 `reading_time_daily` 聚合，与书架同数据源、已读章节数同口径 | 双语覆盖率头牌卡、书库构成卡、底部统计口径小字（已删除） |
 | **阅读时长 (Reading Time)** | 按天 × 按书累计的阅读秒数（Room `reading_time_daily`，主键 bookId+epochDay，增量累加）：阅读器前台且最近 2 分钟内有任意交互时计时，每满 60 秒心跳落库一次，退出/切后台落盘余量，崩溃最多丢一个心跳；只统计 App 内阅读，Web 伴读不计入；删书随外键级联清掉该书时长；2026-09 起采集，此前历史为空、不估算补造 | 虚构/估算的历史时长 |
 | **视觉基线 (Visual Baseline)** | 当前视觉规范唯一来源是 2026-12 方案 A（`app/src/main/java/com/vibereading/app/ui/AGENTS.md`「UI 设计系统」与 `ui/components/AppDesign.kt` 等共享组件）；`docs/ADR-006` 仅作历史记录（旧密排 / 背景插画已废止） | 随手调色/字号、按旧设计稿恢复插画 |
-| **思考过程 (Thinking / Reasoning)** | SSE 中的 `reasoning_content`、`reasoning` 或 `thinking` 增量；只在开启思考模式时展示，不混入正式译文 | 正式回复 |
+| **思考过程 (Thinking / Reasoning)** | SSE 中的 `reasoning_content`、`reasoning`、`thinking`、`reasoning_text` 或 `reasoning_details` 增量；是否请求与展示由配置的「推理强度」决定（默认跟随模型），不混入正式译文 | 正式回复 |
 | **正式回复 (Final Content)** | SSE `delta.content` 按顺序拼接形成的正式译文；`Done.text` 才能持久化 | 思考过程 |
 | **流式翻译状态栏 (Streaming Status Bar)** | 翻译面板顶部固定显示阶段和字符数；思考内容与正式回复在下方独立滚动 | 流式内容区 |
 | **输出长度截断 (Length Truncation)** | `finish_reason="length"` 表示模型未完整生成；即使收到 `[DONE]` 也必须失败，不能保存为已翻译 | 正常停止 |
@@ -75,7 +75,11 @@
 | **全文搜索 (Full-Text Search)** | 阅读器内按关键词在全书**原文侧段落**中逐章扫描（不搜译文/插图段/章节标题），结果页增量出条、点击跳到命中并高亮（强调色前景 + 选区底色）；支持正则与「净化后搜索」两开关（净化关时搜原文、导航 offset 精确，高亮在展示文本中按段内第 N 次命中重定位）；入口为顶栏搜索按钮与选词工具栏「全文搜索」 | 书内搜索、查找 |
 | **搜索命中 (Search Hit)** | `BookSearchHit`：章节 id + 段落序号 + 章节原文 offset（导航坐标）+ 展示文本中的高亮区间（可为空，被净化规则改没时只导航不高亮）+ 上下文片段（命中左右各 20 字） | 搜索结果页码 |
 | **搜索前位置 (Pre-Search Position)** | 首次跳转到命中前捕获的 `ReadingPosition`，仅内存会话态不落库；退出搜索后保留，系统返回时弹窗询问是否恢复——恢复则静默回该位置、选留则停在当前命中，两答复后快照清除且选择在本次阅读会话内记住 | 搜索前进度 |
-| **LLM 配置档案 (LLM Profile)** | `llm_profiles` 表中的翻译服务配置（名称/API Key/API Base/模型/单章字符上限/最大输出Token/思考模式/采样温度/Top P 等），多档案共存，`isActive` 标记当前生效档案；`LlmSettings` 是其翻译/连接测试使用的运行时子集 | 单一全局配置 |
+| **LLM 配置档案 (LLM Profile)** | `llm_profiles` 表中的翻译服务配置（名称/服务商 `providerId`/API Key/API Base/模型/上下文窗口 `contextWindow`/单章字符上限/最大输出 Token/翻译与解释推理强度/提前翻译下一章/采样温度/Top P），多档案共存，`isActive` 标记当前生效档案；`LlmSettings` 是其翻译/连接测试使用的运行时子集 | 单一全局配置、布尔思考开关 |
+| **服务商预设 (Provider Preset)** | `LlmProviderCatalog` 内置的服务商目录（数据在 `LlmProviderData`）：按订阅套餐 / 国内厂商 / 海外与聚合 / 自定义分组，声明默认 API Base、协议（OpenAI 兼容或 Anthropic Messages）、推理字段方言、最大输出字段与默认模型；切换服务商回填端点与默认模型并清空旧 Key，避免把旧 Key 发往新主机。内置 OpenCode Go、智谱 Coding Plan、Kimi For Coding、百炼/火山 Coding Plan、MiniMax/腾讯/阶跃/小米 Token Plan 与 DeepSeek、智谱、Kimi、百炼、火山、MiniMax、硅基流动、TokenHub、StepFun、商汤、OpenAI、Anthropic、Gemini、OpenRouter、Groq、xAI、Mistral 与自定义 OpenAI 兼容 | 只有手填 API Base、按厂商写死请求 |
+| **推理强度 (Reasoning Effort)** | `ReasoningEffort` 档位：默认 / 关闭 / 开启 / 最低 / 低 / 中 / 高 / 超高 / 最大；档案分别保存 `reasoningEffort`（翻译）与 `explainReasoningEffort`（选词解释）。每个模型可选档位由元数据决定，请求字段映射由 `LlmReasoningParams` 收口（OpenAI 兼容 `reasoning_effort`、OpenRouter `reasoning` 对象、DeepSeek/GLM/Kimi/火山 `thinking`+`reasoning_effort`、Qwen `enable_thinking`、Anthropic `thinking`+`output_config.effort`） | 布尔思考开关、全局固定参数 |
+| **模型拉取与元数据 (Model Fetch & Metadata)** | 通过服务商 `/models` 拉取模型（兼容 OpenAI / Anthropic / Google 原生格式与 OpenCode 富元数据），解析后与 `LlmProviderCatalog` 内置目录合并（上下文窗口、最大输出、推理支持与档位、temperature/top_p 支持）；填写 API Key 后防抖自动拉取，也可手动刷新；选中模型回填上下文/输出上限并校推理档位。手动输入未知模型仍可使用通用档位 | 手填模型名猜参数、无模型列表 |
+| **上下文配置 (Context Window)** | 档案保存 `contextWindow`（tokens）；请求前由 `LlmTokenBudget` 估算输入 token（CJK 1 token/字、其余 4 字符/token）并预留协议安全余量：超出窗口直接失败并落日志，不静默截断章节；可用时把最大输出 Token 裁剪到剩余预算。模型元数据/拉取结果自动回填，也可手动调整 | 只靠单章字符数硬拒绝、忽略模型上下文 |
 | **应用日志 (App Log)** | 运行时事件日志：内存环形缓冲（`AppLog`，上限 100 条）+ 异步文件日志（`LogUtils`，`<externalCacheDir>/logs/`）；错误路径统一调用 `AppLog.put` 落日志，用户经「设置 → 调试 → 日志」查看 | 崩溃日志 |
 | **Web 伴读服务 (Web Companion)** | 手机 App 内嵌的局域网网页阅读服务：同一 WiFi 下的电脑浏览器可阅读手机库中的书籍（书架、双语正文、插图、封面），进度与手机共享；手机是唯一书库与配置源，伴读端不承担书籍导入、删除和翻译配置管理 | 多端账户同步 |
 | **伴读 Token (Companion Token)** | 访问 Web 伴读服务的随机凭据，服务地址自带 Token；无 Token 的请求一律拒绝。首次开启生成后持久化，跨服务/进程重启保持不变；用户在设置页点「重新生成 Token」时才轮换，旧地址与浏览器 Cookie 立即失效 | 无鉴权（已否决，ADR-005） |
@@ -101,13 +105,15 @@
 | 排版共享常量 | `ReaderMetrics` |
 | 章节翻译任务 | 以「书籍 + 章节」识别的共享任务集合；App 与 Web 伴读观察同一组任务状态 |
 | 内嵌 HTTP 服务 | `web/` 包（`CompanionServer` 路由 + `WebCompanionService` 前台服务托管）+ `assets/web/`（无构建单页前端） |
-| 翻译网络服务 | `TranslationService`（`LlmApiService` 实现） |
+| 翻译网络服务 | `TranslationService` + `LlmModelsService`（`LlmApiService` 实现；OpenCode Go 订阅端点含稳定会话头与 User-Agent） |
 | 选词状态与分词 | `TextSelectionState` + `SelectableParagraphText` + `findWordBoundary` |
 | 书内搜索匹配与会话 | 纯匹配 `BookTextSearcher`（domain/parser）；命中模型、逐章扫描、跳转与恢复状态机 `BookSearchController` + `BookSearchHost`（ReaderViewModel 实现）；结果页 `BookSearchSheet`、搜索条 `ReaderSearchBar` |
 | 选择手柄 | `SelectionHandles`（双端拖拽手柄，覆盖层渲染）+ `TextSelectionState`（双端选区） |
 | 词典数据访问 | `DictDatabase`（只读 SQLite，asset 解压后打开） |
 | 单词解释 | `LlmApiService.explainWord()` → `WordExplanation`（`ReaderViewModel.explainWord` 入口） |
-| LLM 配置档案 | `LlmProfileEntity`/`LlmProfileDao`/`LlmProfileRepository`；`LlmSettings` 为运行时子集 |
+| LLM 配置档案 | `LlmProfileEntity`/`LlmProfileDao`/`LlmProfileRepository`（Room v18，v17→v18 迁移 `MIGRATION_17_18`）；`LlmSettings` 为运行时子集；`LlmProfileDraft` 为设置页/阅读器共用的编辑草稿 |
+| 服务商预设与模型元数据 | `LlmProviderCatalog.kt`（查询与推理档位规则）+ `LlmProviderData.kt`（内置服务商/模型目录，远程 `/models` 元数据优先、目录兜底）；请求字段映射 `LlmReasoningParams`；上下文预算 `LlmTokenBudget`；模型响应解析 `LlmModelsParser` |
+| LLM 配置编辑会话 | `LlmEditController`（设置页与阅读器共用：完整草稿、服务商/模型切换、防抖自动拉模型、保存/测试互斥）；UI 共享组件 `LlmProfileEditor`/`LlmProfileList`/`LlmReasoningSelector`/`LlmTranslationParams`（`LlmPanels.kt`） |
 | 应用与崩溃日志 | `AppLog`（内存）/ `LogUtils`+`AsyncFileHandler`（文件）/ `CrashHandler`+`CrashMark`（崩溃） |
 | 书架版面度量 | `ui/bookshelf/ShelfMetrics.kt`（方案 A 留白/间距/圆角/封面比例，以及列数、已读章节数、百分比、进度文案等纯函数） |
 | App 侧设计底座 | `ui/components/AppDesign.kt`（`AppLayout` 刻度、`AppControlShape`、`AppSectionCaption`、`AppBottomSheet` 系列，底部弹层固定 `contentWindowInsets` 仅保留底部安全区）+ `AppContextMenu.kt`（`AppContextMenu`/`AppContextMenuRow`/`AppContextMenuSubHeader`/`AppContextMenuOptionRow`/`AppDropdownMenu`）+ `AppAlertDialog.kt`（`AppAlertDialog`：内容可滚动、按钮最小 48dp）+ `AppControls.kt`（`AppPageTitle`/`DetailPageHeader`/`GlassCircleButton`/`AppSegmentedControl`/`AppSwitch`/`StepperValueInput`）+ `AppCards.kt`（`SoftCard`）；通用控件最小触控目标 48dp；系统栏明暗由 `applySystemBarAppearance` + `SystemBarOverride` 统一管理；约定检查 `tools/check_ui_convention.py` |
@@ -149,6 +155,7 @@
 - **目录入口与快速定位**：阅读器目录唯一入口在底部栏中央，顶栏不放目录按钮；目录以全展开高度打开，章节列表可滚动时右侧常驻可拖动滚动条——点按轨道或拖动滑块按展开后的条目快速跳转，拖动时显示「第N章 / 共M章」气泡（章号与底部栏同为全书章序，非卷内编号）。
 - **主题独立性**：全局 `ThemeSettings` 的 dark/light 与配色只控制应用主题；阅读器页面背景、正文和气泡颜色由阅读设置及 `ReaderPalette` 控制。
 - **翻译流可靠性**：持续拼接所有 `content` chunk 直到 `[DONE]`；思考字段单独生成 `Thinking`；网络、解析、取消和长度截断不得静默保存为成功译文。
+- **LLM 请求协议与上下文预算**：`LlmApiService` 按服务商预设协议分流（OpenAI 兼容 Chat Completions / Anthropic 原生 Messages），推理强度按 `LlmReasoningParams` 方言下发，OpenAI 服务商自动选用 `max_tokens` 或 `max_completion_tokens`，模型不支持的 temperature/top_p 省略；OpenCode Go 附带 `User-Agent` 与按 Key 稳定的 `x-opencode-session`。发请求前必须经 `LlmTokenBudget` 估算输入 token 并按剩余上下文裁剪输出上限；超出上下文窗口直接失败，不截断章节也不调 API；拉取模型失败只写入编辑态 `modelsError`，不阻塞手填模型与翻译。
 - **章节翻译任务并发边界**：同一章节同时只有一个有效任务，重复开始视为同一任务；不同章节互不排斥，可以并行。切换阅读章节、退出阅读器或从 App/Web 的另一入口发起其他章节，只改变关注对象，不终止已有任务。重试与取消只针对指定章节；删除书籍、修正原文语言等会使整本书任务失效的操作，必须先停止该书全部任务。
 - **翻译状态的耐久边界**：章节的成功、失败、待翻译等耐久终态以本地书库为准；准备、思考、流式文本等实时状态按「书籍 + 章节」区分，仅服务运行期展示。`translationRunId` 是章节级代际防护，旧代际的迟到结果不能覆盖该章当前任务。
 - **选词是瞬时交互**：选区/工具栏/词典弹窗不持久化；翻页、滚动、切换章节或模式、打开浮层时清除。长按后的下一次点击只清除选区（或关闭词典弹窗）不翻页，再点才正常翻页。长按命中后 consume 本次手势剩余事件，防止外层把抬起当作点按翻页。

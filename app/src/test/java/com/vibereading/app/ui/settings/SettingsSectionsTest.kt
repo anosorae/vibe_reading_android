@@ -1,6 +1,11 @@
 package com.vibereading.app.ui.settings
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -8,9 +13,18 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import com.vibereading.app.domain.model.AppAccent
+import com.vibereading.app.domain.model.LlmProfileDraft
 import com.vibereading.app.domain.model.LlmSettings
+import com.vibereading.app.domain.model.ReasoningEffort
 import com.vibereading.app.domain.model.ThemeSettings
+import com.vibereading.app.ui.components.LlmEditorActions
+import com.vibereading.app.ui.components.LlmProfileEditor
+import com.vibereading.app.ui.reader.LlmEditState
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -56,12 +70,15 @@ class SettingsSectionsTest {
                 LlmOverviewSection(
                     state = SettingsUiState(
                         profiles = emptyList(),
-                        llmSettings = LlmSettings(model = "Qwen3.6")
+                        llmSettings = LlmSettings(
+                            model = "Qwen3.6",
+                            reasoningEffort = ReasoningEffort.HIGH,
+                            explainReasoningEffort = ReasoningEffort.OFF
+                        )
                     ),
                     onOpenLlmSettings = {},
                     onOpenTranslationParams = {},
-                    onToggleThinking = {},
-                    onToggleExplainThinking = {}
+                    onToggleAutoTranslateNext = {}
                 )
             }
         }
@@ -70,14 +87,76 @@ class SettingsSectionsTest {
         compose.onNodeWithText("LLM 配置").assertIsDisplayed()
         compose.onNodeWithText("Qwen3.6").assertIsDisplayed()
         compose.onNodeWithText("翻译参数").assertIsDisplayed()
+        compose.onNodeWithText("翻译推理强度").assertIsDisplayed()
+        compose.onNodeWithText("解释推理强度").assertIsDisplayed()
+        compose.onNodeWithText("提前翻译下一章").assertIsDisplayed()
         compose.onAllNodesWithText("关于").assertCountEquals(0)
-        compose.onNodeWithText("思考模式").assertIsDisplayed()
-        compose.onNodeWithText("解释时思考").assertIsDisplayed()
+        compose.onAllNodesWithText("思考模式").assertCountEquals(0)
+        compose.onAllNodesWithText("解释时思考").assertCountEquals(0)
         compose.onAllNodesWithText("采样温度").assertCountEquals(0)
         compose.onAllNodesWithText("Top P").assertCountEquals(0)
         compose.onAllNodesWithText("配置 AI 模型与翻译行为").assertCountEquals(0)
         compose.onAllNodesWithText("允许模型输出思考过程").assertCountEquals(0)
         compose.onAllNodesWithText("单章字符上限、最大输出 Token、采样温度等").assertCountEquals(0)
+    }
+
+    @Test
+    fun `profile editor exposes provider preset picker and model fetch controls`() {
+        val selectedProviders = mutableListOf<String>()
+        val selectedModels = mutableListOf<String>()
+        var fetchCount = 0
+        val actions = object : LlmEditorActions {
+            override fun updateApiKey(value: String) = Unit
+            override fun updateApiBase(value: String) = Unit
+            override fun updateModel(value: String) = Unit
+            override fun selectProvider(providerId: String) { selectedProviders += providerId }
+            override fun selectModel(modelId: String) { selectedModels += modelId }
+            override fun fetchModels() { fetchCount++ }
+            override fun updateContextWindow(value: Int) = Unit
+            override fun updateChapterMaxChars(value: Int) = Unit
+            override fun updateMaxOutputTokens(value: Int) = Unit
+            override fun updateReasoningEffort(effort: ReasoningEffort) = Unit
+            override fun updateExplainReasoningEffort(effort: ReasoningEffort) = Unit
+            override fun updateAutoTranslateNext(enabled: Boolean) = Unit
+            override fun updateTemperature(value: Float) = Unit
+            override fun updateTopP(value: Float) = Unit
+            override fun save() = Unit
+            override fun test() = Unit
+        }
+        compose.setContent {
+            MaterialTheme {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    LlmProfileEditor(
+                        state = LlmEditState(draft = LlmProfileDraft.forNewProfile()),
+                        actions = actions
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithText("配置名称").assertIsDisplayed()
+        compose.onNodeWithText("API Key").assertIsDisplayed()
+        compose.onNodeWithContentDescription("服务商：DeepSeek").performClick()
+        compose.onNodeWithText("订阅套餐").assertIsDisplayed()
+        compose.onNodeWithText("OpenCode Go").assertIsDisplayed()
+        compose.onNodeWithText("智谱 Coding Plan").assertIsDisplayed()
+        compose.onNodeWithText("OpenCode Go").performClick()
+        assertEquals(listOf("opencode-go"), selectedProviders)
+
+        compose.onNodeWithText("获取模型").performScrollTo().performClick()
+        assertEquals(1, fetchCount)
+
+        compose.onNodeWithText("选择模型（4）").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("选择模型（4）").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("DeepSeek V4 Pro").assertExists()
+        compose.onNodeWithText("DeepSeek V4 Pro").performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(listOf("deepseek-v4-pro"), selectedModels)
+        assertTrue(compose.onAllNodesWithText("翻译推理强度").fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test

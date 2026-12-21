@@ -21,10 +21,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.vibereading.app.domain.model.ReasoningEffort
 import com.vibereading.app.ui.components.DetailPageHeader
+import com.vibereading.app.ui.components.LlmEditorActions
 import com.vibereading.app.ui.components.SoftCard
 import com.vibereading.app.ui.theme.LocalStableSystemBarInsets
 
@@ -112,36 +115,41 @@ internal fun LlmSettingsDetailScreen(
     onBack: () -> Unit
 ) {
     val state by vm.uiState.collectAsState()
-    val editApiKey by vm.editApiKey.collectAsState()
-    val editApiBase by vm.editApiBase.collectAsState()
-    val editModel by vm.editModel.collectAsState()
-    val editName by vm.editName.collectAsState()
+    val editorActions = remember(vm) {
+        object : LlmEditorActions {
+            override fun updateName(value: String) = vm.updateEditName(value)
+            override fun updateApiKey(value: String) = vm.updateEditApiKey(value)
+            override fun updateApiBase(value: String) = vm.updateEditApiBase(value)
+            override fun updateModel(value: String) = vm.updateEditModel(value)
+            override fun selectProvider(providerId: String) = vm.selectEditProvider(providerId)
+            override fun selectModel(modelId: String) = vm.selectEditModel(modelId)
+            override fun fetchModels() = vm.fetchEditModels()
+            override fun updateContextWindow(value: Int) = vm.updateEditContextWindow(value)
+            override fun updateChapterMaxChars(value: Int) = vm.updateEditChapterMaxChars(value)
+            override fun updateMaxOutputTokens(value: Int) = vm.updateEditMaxOutputTokens(value)
+            override fun updateReasoningEffort(effort: ReasoningEffort) = vm.updateEditReasoningEffort(effort)
+            override fun updateExplainReasoningEffort(effort: ReasoningEffort) =
+                vm.updateEditExplainReasoningEffort(effort)
+            override fun updateAutoTranslateNext(enabled: Boolean) = vm.updateEditAutoTranslateNext(enabled)
+            override fun updateTemperature(value: Float) = vm.updateEditTemperature(value)
+            override fun updateTopP(value: Float) = vm.updateEditTopP(value)
+            override fun save() = vm.saveProfile()
+            override fun test() = vm.testConnection()
+        }
+    }
 
     // 编辑配置时系统返回先回到配置列表，不直接退出页面丢失草稿。
-    BackHandler(enabled = state.editingProfile != null && !state.isSaving) { vm.cancelEdit() }
+    BackHandler(enabled = state.llmEdit.isEditing && !state.llmEdit.isSaving) { vm.cancelEdit() }
 
     SettingsDetailScaffold(title = "LLM 配置", onBack = onBack) {
         LlmProfilesSection(
             state = state,
-            editName = editName,
-            editApiKey = editApiKey,
-            editApiBase = editApiBase,
-            editModel = editModel,
-            expanded = true,
-            onExpandedChange = {},
-            showHeader = false,
             onSelect = vm::selectProfile,
             onEdit = vm::editProfile,
             onDelete = vm::deleteProfile,
             onAdd = vm::addProfile,
             onCancelEdit = vm::cancelEdit,
-            onUpdateName = vm::updateEditName,
-            onUpdateApiKey = vm::updateEditApiKey,
-            onUpdateApiBase = vm::updateEditApiBase,
-            onUpdateModel = vm::updateEditModel,
-            onToggleShowApiKey = vm::toggleShowApiKey,
-            onSave = vm::saveProfile,
-            onTest = vm::testConnection
+            actions = editorActions
         )
         Spacer(Modifier.height(24.dp))
     }
@@ -157,6 +165,7 @@ internal fun TranslationParamsDetailScreen(
     SettingsDetailScaffold(title = "翻译参数", onBack = onBack) {
         TranslationParamsSection(
             llmSettings = state.llmSettings,
+            onUpdateContextWindow = vm::updateContextWindow,
             onUpdateChapterMaxChars = vm::updateChapterMaxChars,
             onUpdateMaxOutputTokens = vm::updateMaxOutputTokens,
             onUpdateTemperature = vm::updateTemperature,

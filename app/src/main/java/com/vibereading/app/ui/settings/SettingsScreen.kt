@@ -86,8 +86,7 @@ fun SettingsScreen(
                 state = state,
                 onOpenLlmSettings = onOpenLlmSettings,
                 onOpenTranslationParams = onOpenTranslationParams,
-                onToggleThinking = vm::updateThinking,
-                onToggleExplainThinking = vm::updateExplainThinking
+                onToggleAutoTranslateNext = vm::updateAutoTranslateNext
             )
             ReadingToolsSection(
                 running = state.webCompanionRunning,

@@ -35,12 +35,14 @@ data class ReadingSettings(
 
 data class LlmSettings(
     val apiKey: String = "",
+    val providerId: String = LlmDefaults.PROVIDER_ID,
     val apiBase: String = LlmDefaults.API_BASE,
     val model: String = LlmDefaults.MODEL,
+    val contextWindow: Int = LlmDefaults.CONTEXT_WINDOW,
     val chapterMaxChars: Int = LlmDefaults.CHAPTER_MAX_CHARS,
     val maxOutputTokens: Int = LlmDefaults.MAX_OUTPUT_TOKENS,
-    val enableThinking: Boolean = LlmDefaults.ENABLE_THINKING,
-    val enableExplainThinking: Boolean = LlmDefaults.ENABLE_EXPLAIN_THINKING,
+    val reasoningEffort: ReasoningEffort = LlmDefaults.DEFAULT_REASONING_EFFORT,
+    val explainReasoningEffort: ReasoningEffort = LlmDefaults.DEFAULT_REASONING_EFFORT,
     val autoTranslateNext: Boolean = LlmDefaults.AUTO_TRANSLATE_NEXT, // 英文阅读时预译下一章
     val temperature: Float = LlmDefaults.TEMPERATURE,
     val topP: Float = LlmDefaults.TOP_P

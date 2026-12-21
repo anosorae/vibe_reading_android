@@ -9,29 +9,39 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.vibereading.app.data.local.dao.BookDao
 import com.vibereading.app.data.local.dao.BookGroupDao
 import com.vibereading.app.data.local.dao.ChapterDao
+import com.vibereading.app.data.local.dao.LlmCredentialDao
 import com.vibereading.app.data.local.dao.LlmProfileDao
 import com.vibereading.app.data.local.dao.ReadingTimeDao
 import com.vibereading.app.data.local.entity.BookEntity
 import com.vibereading.app.data.local.entity.BookGroupEntity
 import com.vibereading.app.data.local.entity.ChapterEntity
+import com.vibereading.app.data.local.entity.LlmCredentialEntity
 import com.vibereading.app.data.local.entity.LlmProfileEntity
 import com.vibereading.app.data.local.entity.ReadingTimeEntity
 
 /**
- * 本地库（Room v18：LLM 配置新增服务商、推理强度与上下文窗口）。
+ * 本地库（Room v19：LLM 配置支持服务商、推理强度与上下文窗口，并新增按服务商记忆的 API Key 凭据表）。
  *
  * 不再兼容旧版本 App：v2→v17 的迁移链已删除，后续 schema 变更从 v17 起
- * 重新累积 `MIGRATION_17_18`…。旧版本数据库将被 Room 按版本不匹配拒绝打开。
+ * 重新累积 `MIGRATION_17_18` / `MIGRATION_18_19`…。旧版本数据库将被 Room 按版本不匹配拒绝打开。
  */
 @Database(
-    entities = [BookEntity::class, ChapterEntity::class, LlmProfileEntity::class, ReadingTimeEntity::class, BookGroupEntity::class],
-    version = 18,
+    entities = [
+        BookEntity::class,
+        ChapterEntity::class,
+        LlmProfileEntity::class,
+        ReadingTimeEntity::class,
+        BookGroupEntity::class,
+        LlmCredentialEntity::class
+    ],
+    version = 19,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun bookDao(): BookDao
     abstract fun chapterDao(): ChapterDao
     abstract fun llmProfileDao(): LlmProfileDao
+    abstract fun llmCredentialDao(): LlmCredentialDao
     abstract fun readingTimeDao(): ReadingTimeDao
     abstract fun bookGroupDao(): BookGroupDao
 
@@ -119,6 +129,39 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v18 → v19：新增 `llm_credentials`（按 `providerId + apiBase` 记住 API Key），
+         * 并从已有档案回填：同一组 `(providerId, apiBase)` 以活跃档案优先（其次较早的 id），
+         * `apiBase` 去掉首尾空白与末尾 `/`，与运行时归一化口径一致；空 Key 不写入。
+         *
+         * SQL 字面量是 v19 结构快照，不要引用领域常量。
+         */
+        val MIGRATION_18_19: Migration = object : Migration(18, 19) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `llm_credentials` (
+                        `providerId` TEXT NOT NULL,
+                        `apiBase` TEXT NOT NULL,
+                        `apiKey` TEXT NOT NULL,
+                        PRIMARY KEY(`providerId`, `apiBase`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT OR IGNORE INTO `llm_credentials` (`providerId`, `apiBase`, `apiKey`)
+                    SELECT trim(`providerId`), rtrim(trim(`apiBase`), '/'), trim(`apiKey`)
+                    FROM `llm_profiles`
+                    WHERE trim(`providerId`) != ''
+                        AND rtrim(trim(`apiBase`), '/') != ''
+                        AND trim(`apiKey`) != ''
+                    ORDER BY `isActive` DESC, `id` ASC
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -126,7 +169,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "vibe_reading"
                 )
-                    .addMigrations(MIGRATION_17_18)
+                    .addMigrations(MIGRATION_17_18, MIGRATION_18_19)
                     .build()
                 INSTANCE = instance
                 instance

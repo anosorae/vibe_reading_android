@@ -65,7 +65,7 @@ class ReaderProcessDeathRestoreTest {
 
             fun newVm(): ReaderViewModel = ReaderViewModel(
                 1, books, chapterRepo, settings,
-                LlmProfileRepository(db.llmProfileDao()),
+                LlmProfileRepository(db.llmProfileDao(), db.llmCredentialDao()),
                 FakeTranslationService(), appContext = app
             )
 

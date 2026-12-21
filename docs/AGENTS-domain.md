@@ -26,7 +26,7 @@
 
 ## 设置模型与持久化
 
-- `ReadingSettings` 只存用户可在面板改的项，使用 `FLIP_*` 字符串常量（标题模式/底部对齐是 `PageStyle` 的排版引擎参数，生产恒左对齐标题+底部对齐，不持久化）；`LlmSettings`（同文件）是翻译/连接测试的运行时子集，默认服务商 DeepSeek（`https://api.deepseek.com`）、模型 `deepseek-v4-flash`，并经 `LlmProfileDraft` 与 `LlmProviderCatalog` 管理服务商预设、上下文窗口和推理强度；档案与 API Key 存于 `llm_profiles` 表（v18 新增 `providerId`/`contextWindow`/`reasoningEffort`/`explainReasoningEffort`）。
+- `ReadingSettings` 只存用户可在面板改的项，使用 `FLIP_*` 字符串常量（标题模式/底部对齐是 `PageStyle` 的排版引擎参数，生产恒左对齐标题+底部对齐，不持久化）；`LlmSettings`（同文件）是翻译/连接测试的运行时子集，默认服务商 DeepSeek（`https://api.deepseek.com`）、模型 `deepseek-v4-flash`，并经 `LlmProfileDraft` 与 `LlmProviderCatalog` 管理服务商预设、上下文窗口和推理强度；档案存于 `llm_profiles` 表（v18 新增 `providerId`/`contextWindow`/`reasoningEffort`/`explainReasoningEffort`），API Key 按 `(providerId, 归一化 apiBase)` 另存于 `llm_credentials`（v19；新配置/切模型自动回填，同服务商只填一次，不跨服务商/主机复用）。
 - `nightMode` 不属于 `ReadingSettings`，而是独立存于 `SettingsRepository`（DataStore key）并映射到 `ReaderUiState.nightMode`。
 
 ## EPUB 导入（ADR-002）

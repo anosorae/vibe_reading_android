@@ -10,6 +10,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,7 +28,7 @@ class LlmProfileRepositoryTest {
     @Before
     fun setUp() {
         db = newInMemoryDb()
-        repo = LlmProfileRepository(db.llmProfileDao())
+        repo = LlmProfileRepository(db.llmProfileDao(), db.llmCredentialDao())
     }
 
     @After
@@ -103,5 +104,103 @@ class LlmProfileRepositoryTest {
         repo.ensureDefaultProfile()
 
         assertEquals("用户手填的 key 不应被覆盖", "user-filled-key", repo.activeProfile.first()!!.apiKey)
+    }
+
+    @Test
+    fun `rememberApiKey stores trims and reuses by provider and normalized base`() = runBlocking {
+        assertEquals("", repo.savedApiKey("deepseek", "https://api.deepseek.com"))
+
+        repo.rememberApiKey("deepseek", " https://api.deepseek.com/ ", "  sk-deepseek  ")
+        assertEquals("sk-deepseek", repo.savedApiKey("deepseek", "https://api.deepseek.com"))
+        assertEquals("tail slash normalized", "sk-deepseek", repo.savedApiKey("deepseek", "https://api.deepseek.com/"))
+        assertEquals("blank base normalized", "sk-deepseek", repo.savedApiKey("deepseek", "  https://api.deepseek.com///  "))
+
+        // 不同服务商或不同 API Base（自定义网关）互不复用，避免把 Key 发往其他主机
+        assertEquals("", repo.savedApiKey("openai", "https://api.deepseek.com"))
+        assertEquals("", repo.savedApiKey("deepseek", "https://proxy.example.com/v1"))
+
+        repo.rememberApiKey("custom-openai", "https://proxy.example.com/v1", "sk-proxy")
+        assertEquals("sk-proxy", repo.savedApiKey("custom-openai", "https://proxy.example.com/v1"))
+
+        // 覆盖更新
+        repo.rememberApiKey("deepseek", "https://api.deepseek.com", "sk-deepseek-2")
+        assertEquals("sk-deepseek-2", repo.savedApiKey("deepseek", "https://api.deepseek.com"))
+
+        // 清空即删除，不影响同服务商其他 Base
+        repo.rememberApiKey("custom-openai", "https://proxy.example.com/v1", "   ")
+        assertEquals("", repo.savedApiKey("custom-openai", "https://proxy.example.com/v1"))
+        assertEquals("sk-deepseek-2", repo.savedApiKey("deepseek", "https://api.deepseek.com"))
+    }
+
+    @Test
+    fun `credential operations ignore blank provider or base`() = runBlocking {
+        repo.rememberApiKey("", "https://api.deepseek.com", "sk-x")
+        repo.rememberApiKey("deepseek", "   ", "sk-x")
+        assertTrue(db.llmCredentialDao().getAll().isEmpty())
+        assertEquals("", repo.savedApiKey("", "https://api.deepseek.com"))
+        assertEquals("", repo.savedApiKey("deepseek", " "))
+    }
+
+    @Test
+    fun `credential lookup trims provider and canonicalizes known preset id`() = runBlocking {
+        repo.rememberApiKey("  deepseek  ", "https://api.deepseek.com/", "sk-x")
+        assertEquals("sk-x", repo.savedApiKey("deepseek", "https://api.deepseek.com"))
+        assertEquals("sk-x", repo.savedApiKey(" deepseek ", "https://api.deepseek.com/"))
+
+        // 未知自定义 provider 保留 trim 后原值，不误归到 custom-openai
+        repo.rememberApiKey(" my-proxy ", "https://proxy.example.com/v1", "sk-y")
+        assertEquals("sk-y", repo.savedApiKey("my-proxy", "https://proxy.example.com/v1"))
+        assertEquals("", repo.savedApiKey("custom-openai", "https://proxy.example.com/v1"))
+    }
+
+    @Test
+    fun `activeLlmSettings falls back to remembered credential when active profile key is blank`() = runBlocking {
+        val id = insertProfile("A", isActive = false)
+        db.llmProfileDao().update(
+            db.llmProfileDao().getById(id)!!.copy(
+                providerId = "deepseek",
+                apiKey = "",
+                apiBase = "https://api.deepseek.com",
+                model = "deepseek-v4-flash",
+                isActive = true
+            )
+        )
+        assertEquals("", repo.activeLlmSettings.first().apiKey)
+
+        repo.rememberApiKey("deepseek", "https://api.deepseek.com", "sk-remembered")
+        val settings = repo.activeLlmSettings.first { it.apiKey == "sk-remembered" }
+        assertEquals("sk-remembered", settings.apiKey)
+        assertEquals("deepseek-v4-flash", settings.model)
+        assertEquals("deepseek", settings.providerId)
+    }
+
+    @Test
+    fun `activeLlmSettings keeps profile key when present and ignores other provider credential`() = runBlocking {
+        val id = insertProfile("A", isActive = false)
+        db.llmProfileDao().update(
+            db.llmProfileDao().getById(id)!!.copy(
+                providerId = "deepseek",
+                apiKey = "profile-key",
+                apiBase = "https://api.deepseek.com",
+                isActive = true
+            )
+        )
+        repo.rememberApiKey("deepseek", "https://api.deepseek.com", "other-key")
+        assertEquals("profile-key", repo.activeLlmSettings.first().apiKey)
+
+        // 清空 profile Key 后回退到记忆 Key；不同 provider 的 Key 不会被误用
+        db.llmProfileDao().update(db.llmProfileDao().getById(id)!!.copy(apiKey = ""))
+        repo.rememberApiKey("openai", "https://api.deepseek.com", "wrong-provider")
+        assertEquals("other-key", repo.activeLlmSettings.first().apiKey)
+    }
+
+    @Test
+    fun `ensureDefaultProfile uses remembered key for default provider`() = runBlocking {
+        repo.rememberApiKey("deepseek", "https://api.deepseek.com", "sk-default")
+        repo.ensureDefaultProfile()
+        val created = repo.activeProfile.first()!!
+        assertEquals("默认配置", created.name)
+        assertEquals("sk-default", created.apiKey)
+        assertEquals("sk-default", repo.savedApiKey("deepseek", "https://api.deepseek.com"))
     }
 }

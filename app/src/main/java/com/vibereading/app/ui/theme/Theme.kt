@@ -199,12 +199,17 @@ fun ReaderSheetTheme(
     isDark: Boolean,
     content: @Composable () -> Unit
 ) {
-    MaterialTheme(
-        colorScheme = if (isDark) vibeDarkColorScheme() else vibeColorScheme(),
-        typography = AppTypography,
-        shapes = AppShapes,
-        content = content
-    )
+    // 弹层配色只跟阅读页深浅走（固定暖纸皮肤）；同步 LocalIsDarkTheme，
+    // 使 AppSwitch / appCardColor 等按「当前表面深浅」取分支的共享组件与 Vibe 配色一致，
+    // 不会在 App 浅色 + 阅读深色（或反向）时取错颜色。
+    CompositionLocalProvider(LocalIsDarkTheme provides isDark) {
+        MaterialTheme(
+            colorScheme = if (isDark) vibeDarkColorScheme() else vibeColorScheme(),
+            typography = AppTypography,
+            shapes = AppShapes,
+            content = content
+        )
+    }
 }
 
 // ── 原木 (Vibe) ──

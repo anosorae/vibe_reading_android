@@ -1,6 +1,8 @@
 package com.vibereading.app.ui.reader
 
 import com.vibereading.app.data.local.AppDatabase
+import com.vibereading.app.data.local.dao.LlmCredentialDao
+import com.vibereading.app.data.local.entity.LlmCredentialEntity
 import com.vibereading.app.data.remote.TranslationEvent
 import com.vibereading.app.data.remote.TranslationService
 import com.vibereading.app.data.repository.LlmProfileRepository
@@ -53,7 +55,7 @@ class LlmEditControllerTest {
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         db = newInMemoryDb()
-        repo = LlmProfileRepository(db.llmProfileDao())
+        repo = LlmProfileRepository(db.llmProfileDao(), db.llmCredentialDao())
         scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
         host = TestHost()
         service = TestTranslationService()
@@ -64,14 +66,38 @@ class LlmEditControllerTest {
         teardownRoomAndMain(db, scope)
     }
 
-    private fun controller(debounceMs: Long = 700L) =
-        LlmEditController(scope, repo, service, host, debounceMs)
+    private fun controller(
+        debounceMs: Long = 700L,
+        credentialDebounceMs: Long = 350L
+    ) = LlmEditController(scope, repo, service, host, debounceMs, credentialDebounceMs)
 
     private suspend fun awaitState(
         controller: LlmEditController,
         predicate: (LlmEditState) -> Boolean
     ): LlmEditState = withContext(Dispatchers.Default) {
         withTimeout(5_000) { controller.state.first(predicate) }
+    }
+
+    private suspend fun awaitCredential(
+        providerId: String,
+        apiBase: String,
+        expected: String
+    ): Unit = withContext(Dispatchers.Default) {
+        withTimeout(5_000) {
+            while (repo.savedApiKey(providerId, apiBase) != expected) {
+                delay(10)
+            }
+        }
+    }
+
+    private suspend fun seedSingleProfile(profile: LlmProfile): Long {
+        val id = repo.addProfile(profile)
+        repo.setActive(id)
+        val saved = repo.getProfile(id)!!
+        host.currentProfiles = listOf(saved)
+        host.currentActiveProfileId = id
+        host.currentLlmSettings = saved.toLlmSettings()
+        return id
     }
 
     private fun profileA() = LlmProfile(
@@ -332,6 +358,349 @@ class LlmEditControllerTest {
     }
 
     @Test
+    fun `selecting another model keeps provider api key`() = runBlocking {
+        val id = seedSingleProfile(
+            LlmProfile(
+                name = "DeepSeek",
+                providerId = "deepseek",
+                apiKey = "sk-deepseek-key",
+                apiBase = "https://api.deepseek.com",
+                model = "deepseek-v4-flash"
+            )
+        )
+        val controller = controller()
+        controller.editProfile(id)
+        awaitState(controller) { it.editingProfileId == id }
+
+        controller.selectModel("deepseek-v4-pro")
+        var draft = controller.state.value.draft
+        assertEquals("切换模型不应清空 API Key", "sk-deepseek-key", draft.apiKey)
+        assertEquals("deepseek-v4-pro", draft.model)
+
+        controller.selectModel("deepseek-v4-flash")
+        draft = controller.state.value.draft
+        assertEquals("再次切换模型仍保留 API Key", "sk-deepseek-key", draft.apiKey)
+        assertEquals("deepseek-v4-flash", draft.model)
+    }
+
+    @Test
+    fun `switching provider remembers key and restores it per provider`() = runBlocking {
+        val id = seedSingleProfile(
+            LlmProfile(
+                name = "A",
+                providerId = "deepseek",
+                apiKey = "key-a",
+                apiBase = "https://api.deepseek.com",
+                model = "deepseek-v4-flash"
+            )
+        )
+        val controller = controller(credentialDebounceMs = 20L)
+        controller.editProfile(id)
+        awaitState(controller) { it.editingProfileId == id }
+
+        controller.selectProvider("opencode-go")
+        var state = awaitState(controller) { it.draft.providerId == "opencode-go" }
+        assertEquals("切换服务商不得把旧 Key 带到新主机", "", state.draft.apiKey)
+
+        // 输入新服务商 Key 后立刻切回（不等防抖写入），应记住新 Key 并恢复旧服务商 Key
+        controller.updateApiKey("sk-go-key")
+        controller.selectProvider("deepseek")
+        state = awaitState(controller) {
+            it.draft.providerId == "deepseek" && it.draft.apiKey == "key-a"
+        }
+        assertEquals("切回旧服务商应回填之前填过的 Key", "key-a", state.draft.apiKey)
+        assertEquals("https://api.deepseek.com", state.draft.apiBase)
+
+        controller.selectProvider("opencode-go")
+        state = awaitState(controller) {
+            it.draft.providerId == "opencode-go" && it.draft.apiKey == "sk-go-key"
+        }
+        assertEquals("再次切到 OpenCode Go 应恢复它的 Key", "sk-go-key", state.draft.apiKey)
+        assertEquals("https://opencode.ai/inference/go/openai/v1", state.draft.apiBase)
+
+        awaitCredential("deepseek", "https://api.deepseek.com", "key-a")
+        awaitCredential("opencode-go", "https://opencode.ai/inference/go/openai/v1", "sk-go-key")
+    }
+
+    @Test
+    fun `switching provider without saved key never reuses or sends old key`() = runBlocking {
+        val id = seedSingleProfile(
+            LlmProfile(
+                name = "A",
+                providerId = "deepseek",
+                apiKey = "sk-only-deepseek",
+                apiBase = "https://api.deepseek.com",
+                model = "deepseek-v4-flash"
+            )
+        )
+        val controller = controller(debounceMs = 20L, credentialDebounceMs = 20L)
+        controller.editProfile(id)
+        awaitState(controller) { it.editingProfileId == id }
+
+        controller.selectProvider("openai")
+        val state = awaitState(controller) { it.draft.providerId == "openai" }
+        assertEquals("", state.draft.apiKey)
+        assertEquals("https://api.openai.com/v1", state.draft.apiBase)
+        delay(120)
+        assertEquals("没有 Key 时不应自动拉模型", 0, service.fetchedSettings.size)
+        assertEquals("新服务商不应拿到旧 Key", "", controller.state.value.draft.apiKey)
+        // 旧服务商自己的 Key 仍被记住
+        awaitCredential("deepseek", "https://api.deepseek.com", "sk-only-deepseek")
+    }
+
+    @Test
+    fun `new profile reuses provider key saved by another profile`() = runBlocking {
+        val controller1 = controller(debounceMs = 20L, credentialDebounceMs = 20L)
+        controller1.startNewProfile()
+        controller1.selectProvider("opencode-go")
+        awaitState(controller1) { it.draft.providerId == "opencode-go" }
+        controller1.updateName("Go 订阅")
+        controller1.updateApiKey("sk-go-remembered")
+        awaitState(controller1) { it.draft.apiKey == "sk-go-remembered" }
+
+        controller1.selectModel("deepseek-v4.1-pro")
+        assertEquals("sk-go-remembered", controller1.state.value.draft.apiKey)
+        controller1.save()
+        awaitState(controller1) { !it.isSaving && !it.isEditing }
+        awaitCredential("opencode-go", "https://opencode.ai/inference/go/openai/v1", "sk-go-remembered")
+
+        // 新控制器（无内存缓存）新建配置并选同一服务商：从持久化凭据自动回填 Key
+        val controller2 = controller()
+        controller2.startNewProfile()
+        controller2.selectProvider("opencode-go")
+        val filled = awaitState(controller2) {
+            it.draft.providerId == "opencode-go" && it.draft.apiKey == "sk-go-remembered"
+        }
+        assertEquals("sk-go-remembered", filled.draft.apiKey)
+        assertEquals("https://opencode.ai/inference/go/openai/v1", filled.draft.apiBase)
+        assertEquals("glm-5.3", filled.draft.model)
+    }
+
+    @Test
+    fun `editing another profile of same provider loads shared saved key`() = runBlocking {
+        val activeId = repo.addProfile(
+            LlmProfile(
+                name = "A",
+                providerId = "deepseek",
+                apiKey = "sk-deepseek",
+                apiBase = "https://api.deepseek.com",
+                model = "deepseek-v4-flash"
+            )
+        )
+        val otherId = repo.addProfile(
+            LlmProfile(
+                name = "B",
+                providerId = "deepseek",
+                apiKey = "",
+                apiBase = "https://api.deepseek.com",
+                model = "deepseek-v4-flash"
+            )
+        )
+        repo.setActive(activeId)
+        repo.rememberApiKey("deepseek", "https://api.deepseek.com", "sk-deepseek")
+        val profiles = repo.profiles.first()
+        host.currentProfiles = profiles
+        host.currentActiveProfileId = activeId
+        host.currentLlmSettings = profiles.first { it.id == activeId }.toLlmSettings()
+
+        val controller = controller()
+        controller.editProfile(otherId)
+        val state = awaitState(controller) { it.editingProfileId == otherId && it.draft.apiKey == "sk-deepseek" }
+        assertEquals("sk-deepseek", state.draft.apiKey)
+        assertEquals("https://api.deepseek.com", state.draft.apiBase)
+    }
+
+    @Test
+    fun `editing profile prefers latest provider credential over stale profile key`() = runBlocking {
+        val id = seedSingleProfile(
+            LlmProfile(
+                name = "A",
+                providerId = "deepseek",
+                apiKey = "old-profile-key",
+                apiBase = "https://api.deepseek.com",
+                model = "deepseek-v4-flash"
+            )
+        )
+        repo.rememberApiKey("deepseek", "https://api.deepseek.com", "latest-saved-key")
+        val controller = controller()
+        controller.editProfile(id)
+        val state = awaitState(controller) { it.draft.apiKey == "latest-saved-key" }
+        assertEquals("latest-saved-key", state.draft.apiKey)
+
+        controller.selectModel("deepseek-v4-pro")
+        assertEquals("latest-saved-key", controller.state.value.draft.apiKey)
+    }
+
+    @Test
+    fun `typed key is remembered on cancel and clearing deletes credential`() = runBlocking {
+        val controller = controller(debounceMs = 20L, credentialDebounceMs = 20L)
+        controller.startNewProfile()
+        controller.selectProvider("zhipu-coding-plan")
+        awaitState(controller) { it.draft.providerId == "zhipu-coding-plan" }
+        controller.updateApiKey("  zhipu-key  ")
+        controller.cancelEdit()
+        awaitCredential("zhipu-coding-plan", "https://open.bigmodel.cn/api/coding/paas/v4", "zhipu-key")
+
+        // 取消后重新进入编辑：刚填的 Key 会被记住；清空 Key 后防抖删除凭据
+        val controller2 = controller(debounceMs = 20L, credentialDebounceMs = 20L)
+        controller2.startNewProfile()
+        controller2.selectProvider("zhipu-coding-plan")
+        awaitState(controller2) {
+            it.draft.providerId == "zhipu-coding-plan" && it.draft.apiKey == "zhipu-key"
+        }
+        controller2.updateApiKey("")
+        awaitCredential("zhipu-coding-plan", "https://open.bigmodel.cn/api/coding/paas/v4", "")
+    }
+
+    @Test
+    fun `saving profile persists key under provider and normalized base`() = runBlocking {
+        val controller = controller(credentialDebounceMs = 1_000L)
+        controller.startNewProfile()
+        controller.selectProvider("opencode-go")
+        awaitState(controller) { it.draft.providerId == "opencode-go" }
+        controller.updateName("Go")
+        controller.updateApiKey("sk-go-save")
+        controller.save()
+        awaitState(controller) { !it.isSaving && !it.isEditing }
+        awaitCredential("opencode-go", "https://opencode.ai/inference/go/openai/v1/", "sk-go-save")
+    }
+
+    @Test
+    fun `fresh lookups see credentials saved by another controller without stale negative cache`() = runBlocking {
+        val controller = controller(debounceMs = 20L, credentialDebounceMs = 20L)
+        controller.startNewProfile()
+        delay(80)
+        assertEquals("初始无记忆 Key 为空", "", controller.state.value.draft.apiKey)
+
+        // 另一个控制器（如设置页/阅读器另一实例）保存了 DeepSeek Key
+        repo.rememberApiKey("deepseek", "https://api.deepseek.com", "sk-from-settings")
+
+        controller.startNewProfile()
+        val filled = awaitState(controller) { it.draft.apiKey == "sk-from-settings" }
+        assertEquals("sk-from-settings", filled.draft.apiKey)
+    }
+
+    @Test
+    fun `changing api base with blank key loads remembered key for new base`() = runBlocking {
+        val proxyBase = "https://proxy.example.com/v1"
+        repo.rememberApiKey("custom-openai", proxyBase, "sk-proxy-key")
+        val controller = controller(debounceMs = 20L, credentialDebounceMs = 20L)
+        controller.startNewProfile()
+        controller.selectProvider("custom-openai")
+        awaitState(controller) { it.draft.providerId == "custom-openai" }
+        assertEquals("https://api.openai.com/v1", controller.state.value.draft.apiBase)
+
+        controller.updateApiBase(proxyBase)
+        val state = awaitState(controller) { it.draft.apiKey == "sk-proxy-key" }
+        assertEquals("sk-proxy-key", state.draft.apiKey)
+        assertEquals(proxyBase, state.draft.apiBase)
+        // 新 Base 记忆没被误删
+        awaitCredential("custom-openai", proxyBase, "sk-proxy-key")
+    }
+
+    @Test
+    fun `changing api base does not bind or delete key before explicit save`() = runBlocking {
+        val originalBase = "https://api.deepseek.com"
+        val otherBase = "https://other.example.com/v1"
+        repo.rememberApiKey("deepseek", originalBase, "sk-original")
+        val id = seedSingleProfile(
+            LlmProfile(
+                name = "A",
+                providerId = "deepseek",
+                apiKey = "sk-original",
+                apiBase = originalBase,
+                model = "deepseek-v4-flash"
+            )
+        )
+        val controller = controller(debounceMs = 20L, credentialDebounceMs = 20L)
+        controller.editProfile(id)
+        awaitState(controller) { it.editingProfileId == id && it.draft.apiKey == "sk-original" }
+
+        controller.updateApiBase(otherBase)
+        awaitState(controller) { it.draft.apiBase == otherBase }
+        // 未改 Key，仅改 Base：不改写 Key，也不把旧 Key 绑定到新主机
+        controller.cancelEdit()
+        delay(120)
+        assertEquals("旧 Base 记忆保持", "sk-original", repo.savedApiKey("deepseek", originalBase))
+        assertEquals("取消编辑不应把 Key 写到新 Base", "", repo.savedApiKey("deepseek", otherBase))
+    }
+
+    @Test
+    fun `saving after api base change binds key to new base explicitly`() = runBlocking {
+        val originalBase = "https://api.deepseek.com"
+        val otherBase = "https://other.example.com/v1"
+        val id = seedSingleProfile(
+            LlmProfile(
+                name = "A",
+                providerId = "deepseek",
+                apiKey = "sk-original",
+                apiBase = originalBase,
+                model = "deepseek-v4-flash"
+            )
+        )
+        val controller = controller(debounceMs = 20L, credentialDebounceMs = 20L)
+        controller.editProfile(id)
+        awaitState(controller) { it.editingProfileId == id }
+        controller.updateApiBase(otherBase)
+        controller.save()
+        awaitState(controller) { !it.isSaving && !it.isEditing }
+        awaitCredential("deepseek", otherBase, "sk-original")
+    }
+
+    @Test
+    fun `typing key while saved key load is in flight keeps user input`() = runBlocking {
+        val id = seedSingleProfile(
+            LlmProfile(
+                name = "A",
+                providerId = "deepseek",
+                apiKey = "",
+                apiBase = "https://api.deepseek.com",
+                model = "deepseek-v4-flash"
+            )
+        )
+        repo.rememberApiKey("deepseek", "https://api.deepseek.com", "sk-old-saved")
+        val gatedDao = GatedCredentialDao(db.llmCredentialDao())
+        val gatedRepo = LlmProfileRepository(db.llmProfileDao(), gatedDao)
+        val gated = LlmEditController(scope, gatedRepo, service, host, 700L, 20L)
+
+        gated.editProfile(id)
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000) { gatedDao.started.await() }
+        }
+        gated.updateApiKey("sk-typed-by-user")
+        gatedDao.release.complete(Unit)
+        delay(80)
+        assertEquals("用户已输入的新 Key 不得被迟到的凭据查询覆盖", "sk-typed-by-user", gated.state.value.draft.apiKey)
+    }
+
+    @Test
+    fun `late saved key load after cancel edit does not overwrite new session`() = runBlocking {
+        val id = seedSingleProfile(
+            LlmProfile(
+                name = "A",
+                providerId = "deepseek",
+                apiKey = "",
+                apiBase = "https://api.deepseek.com",
+                model = "deepseek-v4-flash"
+            )
+        )
+        repo.rememberApiKey("deepseek", "https://api.deepseek.com", "sk-old-saved")
+        val gatedDao = GatedCredentialDao(db.llmCredentialDao())
+        val gatedRepo = LlmProfileRepository(db.llmProfileDao(), gatedDao)
+        val gated = LlmEditController(scope, gatedRepo, service, host, 700L, 20L)
+
+        gated.editProfile(id)
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000) { gatedDao.started.await() }
+        }
+        gated.cancelEdit()
+        gatedDao.release.complete(Unit)
+        delay(80)
+        assertFalse(gated.state.value.isEditing)
+        assertEquals("", gated.state.value.draft.apiKey)
+    }
+
+    @Test
     fun `selecting provider fills preset endpoint model and clears old api key`() = runBlocking {
         val (_, bId) = seedProfiles()
         val controller = controller()
@@ -467,6 +836,26 @@ class LlmEditControllerTest {
         assertTrue("首个配置自动激活", db.llmProfileDao().getById(stored.id)!!.isActive)
         assertEquals("zhipu-key", host.currentLlmSettings.apiKey)
         assertEquals("zhipu-coding-plan", host.currentLlmSettings.providerId)
+    }
+
+    /** 可阻塞 getApiKey 的凭据 DAO，用于验证异步读取期间的用户输入/会话切换防护。 */
+    private class GatedCredentialDao(
+        private val delegate: LlmCredentialDao
+    ) : LlmCredentialDao {
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+
+        override suspend fun getApiKey(providerId: String, apiBase: String): String? {
+            started.complete(Unit)
+            release.await()
+            return delegate.getApiKey(providerId, apiBase)
+        }
+
+        override suspend fun upsert(credential: LlmCredentialEntity) = delegate.upsert(credential)
+        override suspend fun delete(providerId: String, apiBase: String) = delegate.delete(providerId, apiBase)
+        override suspend fun getAll(): List<LlmCredentialEntity> = delegate.getAll()
+        override fun observeAll(): Flow<List<LlmCredentialEntity>> = delegate.observeAll()
+        override suspend fun clear() = delegate.clear()
     }
 
     private class TestHost : LlmEditHost {

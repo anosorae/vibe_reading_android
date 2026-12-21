@@ -63,13 +63,17 @@ data class LlmProfileDraft(
         return null
     }
 
-    /** 切换服务商：清空旧服务商的 API Key（避免把旧 Key 发往新主机），回填默认端点与默认模型。 */
-    fun selectProvider(preset: LlmProviderPreset): LlmProfileDraft {
+    /**
+     * 切换服务商：旧服务商的 Key 不会沿用（避免发往新主机）；
+     * 传 [rememberedApiKey] 可自动回填此前为该服务商 + API Base 记住的 Key。
+     * 回填默认端点与默认模型。
+     */
+    fun selectProvider(preset: LlmProviderPreset, rememberedApiKey: String = ""): LlmProfileDraft {
         if (preset.id == providerId) return this
         val base = copy(
             providerId = preset.id,
             apiBase = preset.defaultApiBase,
-            apiKey = ""
+            apiKey = rememberedApiKey.trim()
         )
         if (preset.defaultModel.isBlank()) {
             return base

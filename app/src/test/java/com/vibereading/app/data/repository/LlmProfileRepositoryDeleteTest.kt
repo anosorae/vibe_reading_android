@@ -25,7 +25,7 @@ class LlmProfileRepositoryDeleteTest {
     @Before
     fun setUp() {
         db = newInMemoryDb()
-        repo = LlmProfileRepository(db.llmProfileDao())
+        repo = LlmProfileRepository(db.llmProfileDao(), db.llmCredentialDao())
     }
 
     @After

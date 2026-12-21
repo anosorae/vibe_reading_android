@@ -47,7 +47,7 @@ class SettingsViewModelTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         val app = ApplicationProvider.getApplicationContext<VibeReadingApp>()
         db = newInMemoryDb()
-        repo = LlmProfileRepository(db.llmProfileDao())
+        repo = LlmProfileRepository(db.llmProfileDao(), db.llmCredentialDao())
         settings = SettingsRepository(app, inMemoryPreferenceStore())
     }
 
@@ -176,6 +176,7 @@ class SettingsViewModelTest {
         assertTrue(db.llmProfileDao().getById(stored.id)!!.isActive)
         assertEquals(stored.id, saved.activeProfileId)
         assertEquals("sk-new-key", saved.llmSettings.apiKey)
+        assertEquals("sk-new-key", repo.savedApiKey("deepseek", "https://api.deepseek.com"))
     }
 
     @Test
@@ -196,5 +197,39 @@ class SettingsViewModelTest {
         assertEquals("", draft.apiKey)
         assertEquals(1_000_000, draft.contextWindow)
         assertFalse(viewModel.uiState.value.llmEdit.isNewProfile)
+    }
+
+    @Test
+    fun `selectEditProvider restores remembered key for target provider and model switches keep it`() = runTest {
+        val id = repo.addProfile(
+            LlmProfile(
+                name = "A",
+                providerId = "deepseek",
+                apiKey = "old-key",
+                apiBase = "https://api.deepseek.com",
+                model = "deepseek-v4-flash"
+            )
+        )
+        repo.setActive(id)
+        repo.rememberApiKey("qwen-coding-plan", "https://coding.dashscope.aliyuncs.com/v1", "qwen-remembered")
+        val viewModel = newVm()
+        awaitReal { viewModel.uiState.first { it.profiles.any { p -> p.id == id } && it.activeProfileId == id } }
+
+        viewModel.editProfile(id)
+        viewModel.selectEditProvider("qwen-coding-plan")
+        val restored = awaitReal {
+            viewModel.uiState.first {
+                it.llmEdit.draft.providerId == "qwen-coding-plan" &&
+                    it.llmEdit.draft.apiKey == "qwen-remembered"
+            }
+        }
+        assertEquals("qwen-remembered", restored.llmEdit.draft.apiKey)
+        assertEquals("https://coding.dashscope.aliyuncs.com/v1", restored.llmEdit.draft.apiBase)
+        assertEquals("qwen3.7-plus", restored.llmEdit.draft.model)
+
+        viewModel.selectEditModel("qwen3.7-plus")
+        assertEquals("qwen-remembered", viewModel.uiState.value.llmEdit.draft.apiKey)
+        viewModel.updateEditModel("qwen3.7-plus")
+        assertEquals("qwen-remembered", viewModel.uiState.value.llmEdit.draft.apiKey)
     }
 }

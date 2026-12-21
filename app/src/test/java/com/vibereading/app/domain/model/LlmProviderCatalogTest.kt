@@ -189,6 +189,14 @@ class LlmProviderCatalogTest {
         assertEquals("同一服务商保留 Key", "sk-new", same.apiKey)
         assertEquals("glm-5.3", same.model)
 
+        // 切换服务商可回填该服务商已记住的 Key（controller 传入）
+        val withRemembered = original.selectProvider(
+            LlmProviderCatalog.provider("opencode-go"),
+            rememberedApiKey = "  sk-saved-go  "
+        )
+        assertEquals("sk-saved-go", withRemembered.apiKey)
+        assertEquals("opencode-go", withRemembered.providerId)
+
         // 切到自定义服务商保留当前模型与 Key 清除规则（自定义 defaultModel 为空）
         val custom = switched.copy(apiKey = "sk-x").selectProvider(LlmProviderCatalog.provider("custom-openai"))
         assertEquals("custom-openai", custom.providerId)
@@ -214,6 +222,11 @@ class LlmProviderCatalogTest {
         assertEquals("输出上限夹取到模型上限", 393_216, next.maxOutputTokens)
         assertEquals(ReasoningEffort.MAX, next.reasoningEffort)
         assertEquals(ReasoningEffort.OFF, next.explainReasoningEffort)
+
+        // 选择模型只更新模型与元数据，不应清空服务商 API Key
+        val keyed = draft.copy(apiKey = "sk-keep")
+        assertEquals("切换模型保留 API Key", "sk-keep", keyed.selectModel(info).apiKey)
+        assertEquals("手改模型保留 API Key", "sk-keep", keyed.withModelText("custom-model").apiKey)
 
         // GLM-5.3 不支持关闭：explain 的 OFF 回退默认；MAX 仍为合法档位
         val glmDraft = next.selectModel(LlmProviderCatalog.findModel("opencode-go", "glm-5.3")!!)

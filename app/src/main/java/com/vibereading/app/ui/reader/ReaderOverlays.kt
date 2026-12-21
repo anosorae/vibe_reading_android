@@ -301,7 +301,7 @@ fun ReaderModalOverlays(model: ReaderOverlayModel, actions: ReaderOverlayActions
                     edit = model.llmEdit
                 )
             }
-            LlmSettingsSheet(sheetState, actions, model.accent)
+            LlmSettingsSheet(sheetState, actions, model.isDark)
         }
         if (model.bookSearch.sheetVisible) {
             BookSearchSheet(

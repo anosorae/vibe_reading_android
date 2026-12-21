@@ -12,8 +12,8 @@
 
 - `app/src/test/java/` 覆盖 LLM/SSE、迁移、DAO、设置仓库、解析器、阅读位置、分页窗口、仿真/手势、位图渲染、选词分词、词典查询、翻译状态机、阅读时长采集与伴读 JSON 层等单测。
 - 共用夹具集中在 `app/src/test/java/com/vibereading/app/TestFixtures.kt`（`newTextMeasurer`/`testPageStyle`/`newInMemoryDb`/`seedBookAndChapters`/`newPreferenceStore`/`inMemoryPreferenceStore` 等）；`FakeTranslationService.kt` 独立成文件。新增测试不要再手写这些样板，并在 `@After` 按既有约定收尾（见夹具 KDoc）。
-- 数据库测试使用内存 Room；`reading_time_daily` 的增量写测试依赖「两步事务」口径，不要把实现改成单句 upsert（Robolectric 内置 SQLite 不支持）。v17→v18 迁移回归在 `AppDatabaseMigrationTest`：用真实 SQLite 文件库构造旧 schema + 历史行，再经 `AppDatabase.MIGRATION_17_18` 打开校验新列与服务商/推理档位转换。
-- LLM 配置回归：服务商预设与模型元数据在 `LlmProviderCatalogTest`；推理字段映射 `LlmReasoningParamsTest`；上下文预算 `LlmTokenBudgetTest`；`/models` 解析 `LlmModelsParserTest`；OpenAI/Anthropic 协议与拉模型 `LlmApiServiceTest`/`LlmApiServiceAnthropicTest`/`LlmApiServiceModelsTest`；编辑/自动拉模型/保存测试 `LlmEditControllerTest` 与 `SettingsViewModelTest`；表单与概览 UI 在 `SettingsSectionsTest`。改预设目录、推理方言、上下文预算或迁移时必须同步这些测试。
+- 数据库测试使用内存 Room；`reading_time_daily` 的增量写测试依赖「两步事务」口径，不要把实现改成单句 upsert（Robolectric 内置 SQLite 不支持）。v17→v18→v19 迁移回归在 `AppDatabaseMigrationTest`：用真实 SQLite 文件库构造 v17/v18 schema + 历史行，分别经 `MIGRATION_17_18`/`MIGRATION_18_19` 校验字段转换、服务商/推理档位与 `llm_credentials` 回填（活跃优先、归一化、脏行过滤）；`LlmCredentialDaoTest` 覆盖复合主键 REPLACE、隔离、删除与排序。
+- LLM 配置回归：服务商预设与模型元数据在 `LlmProviderCatalogTest`；推理字段映射 `LlmReasoningParamsTest`；上下文预算 `LlmTokenBudgetTest`；`/models` 解析 `LlmModelsParserTest`；OpenAI/Anthropic 协议与拉模型 `LlmApiServiceTest`/`LlmApiServiceAnthropicTest`/`LlmApiServiceModelsTest`；凭据记忆/切换模型保留 Key/切换服务商回填/跨控制器无负缓存/改 Base 不误绑/取消补写与保存落库在 `LlmEditControllerTest`、`LlmProfileRepositoryTest`、`SettingsViewModelTest`；阅读器参数串行落库保留 Key 在 `ReaderViewModelParamUpdateTest`；iOS 分组表单/选择器/字段回调在 `SettingsSectionsTest`，阅读器暖纸弹层（浅/深、编辑栏、选择页、主题深浅传递）在 `LlmSettingsSheetTest`。改预设目录、推理方言、上下文预算、凭据语义或迁移时必须同步这些测试。
 - 测试配置由 `app/build.gradle.kts` 管理：Robolectric `android-all` 由 `copyRobolectricDeps` 离线供给（`robolectric.offline=true`），改动依赖版本时保持该配置一致。
 
 ## 静态检查器回归

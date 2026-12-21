@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -52,10 +53,9 @@ import com.vibereading.app.ui.components.AppLayout
 import com.vibereading.app.ui.components.AppSectionCaption
 import com.vibereading.app.ui.components.AppSegmentedControl
 import com.vibereading.app.ui.components.AppSwitch
-import com.vibereading.app.ui.components.LlmEditorActions
-import com.vibereading.app.ui.components.LlmProfileEditor
-import com.vibereading.app.ui.components.LlmProfileList
-import com.vibereading.app.ui.components.LlmTranslationParams
+import com.vibereading.app.ui.components.LlmAdvancedParams
+import com.vibereading.app.ui.components.LlmContextOutputParams
+import com.vibereading.app.ui.components.LlmGroupSection
 import com.vibereading.app.ui.components.SoftCard
 import com.vibereading.app.ui.theme.IndigoColors
 import com.vibereading.app.ui.theme.InkColors
@@ -312,74 +312,6 @@ private fun CompanionAddressBlock(
 }
 
 @Composable
-internal fun LlmProfilesSection(
-    state: SettingsUiState,
-    onSelect: (Long) -> Unit,
-    onEdit: (Long) -> Unit,
-    onDelete: (Long) -> Unit,
-    onAdd: () -> Unit,
-    onCancelEdit: () -> Unit,
-    actions: LlmEditorActions
-) {
-    val edit = state.llmEdit
-    val caption = when {
-        edit.isEditing && edit.isNewProfile -> "新建配置"
-        edit.isEditing -> "编辑配置"
-        else -> "配置档案"
-    }
-    SettingsSection(title = caption) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            if (edit.isEditing) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onCancelEdit)
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "返回配置列表",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(7.dp))
-                    Text(
-                        "返回配置列表",
-                        fontSize = 14.5.sp,
-                        lineHeight = 19.sp,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-                SectionDivider()
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp)
-                ) {
-                    LlmProfileEditor(
-                        state = edit,
-                        actions = actions,
-                        showName = true,
-                        showAutoTranslateNext = true
-                    )
-                }
-            } else {
-                LlmProfileList(
-                    profiles = state.profiles,
-                    activeProfileId = state.activeProfileId,
-                    onSelect = onSelect,
-                    onEdit = onEdit,
-                    onDelete = onDelete,
-                    onAdd = onAdd
-                )
-            }
-        }
-    }
-}
-
-@Composable
 internal fun TranslationParamsSection(
     llmSettings: LlmSettings,
     onUpdateContextWindow: (Int) -> Unit,
@@ -388,20 +320,31 @@ internal fun TranslationParamsSection(
     onUpdateTemperature: (Float) -> Unit,
     onUpdateTopP: (Float) -> Unit
 ) {
-    SettingsSection(title = "模型参数", contentPadding = PaddingValues(0.dp)) {
-        // 推理强度在「翻译与 AI」/编辑表单中；这里只放数值类高级参数
-        LlmTranslationParams(
-            contextWindow = llmSettings.contextWindow,
-            chapterMaxChars = llmSettings.chapterMaxChars,
-            maxOutputTokens = llmSettings.maxOutputTokens,
-            temperature = llmSettings.temperature,
-            topP = llmSettings.topP,
-            onUpdateContextWindow = onUpdateContextWindow,
-            onUpdateChapterMaxChars = onUpdateChapterMaxChars,
-            onUpdateMaxOutputTokens = onUpdateMaxOutputTokens,
-            onUpdateTemperature = onUpdateTemperature,
-            onUpdateTopP = onUpdateTopP
-        )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = AppLayout.PagePadding)
+            .padding(top = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        LlmGroupSection(title = "上下文与输出") {
+            LlmContextOutputParams(
+                contextWindow = llmSettings.contextWindow,
+                maxOutputTokens = llmSettings.maxOutputTokens,
+                onUpdateContextWindow = onUpdateContextWindow,
+                onUpdateMaxOutputTokens = onUpdateMaxOutputTokens
+            )
+        }
+        LlmGroupSection(title = "高级参数") {
+            LlmAdvancedParams(
+                chapterMaxChars = llmSettings.chapterMaxChars,
+                temperature = llmSettings.temperature,
+                topP = llmSettings.topP,
+                onUpdateChapterMaxChars = onUpdateChapterMaxChars,
+                onUpdateTemperature = onUpdateTemperature,
+                onUpdateTopP = onUpdateTopP
+            )
+        }
     }
 }
 

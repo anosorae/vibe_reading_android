@@ -488,7 +488,13 @@ class ReaderViewModel(
         _uiState.update { it.copy(settingsVisible = false, toolbarVisible = true) }
     }
 
-    fun toggleLlmSettings() = openOverlay({ llmSettingsVisible }) { copy(llmSettingsVisible = true) }
+    fun toggleLlmSettings() {
+        if (_uiState.value.llmSettingsVisible) {
+            dismissLlmSettings()
+            return
+        }
+        openOverlay({ llmSettingsVisible }) { copy(llmSettingsVisible = true) }
+    }
 
     fun dismissLlmSettings() {
         llmEdit.onSheetDismissed()
@@ -496,6 +502,9 @@ class ReaderViewModel(
     }
 
     fun dismissAllOverlays() {
+        if (_uiState.value.llmSettingsVisible || llmEdit.state.value.isEditing) {
+            llmEdit.onSheetDismissed()
+        }
         bookSearch.dismissBar()
         _uiState.update { it.copy(toolbarVisible = false, catalogVisible = false, settingsVisible = false, llmSettingsVisible = false) }
     }
@@ -531,6 +540,9 @@ class ReaderViewModel(
     // ── LLM 配置编辑与连通测试（实现在 LlmEditController，此处仅保留面板 Actions 的转发） ──
 
     fun switchProfile(id: Long) = llmEdit.switchProfile(id)
+
+    /** 弹层内进入新建配置（与设置页共用同一个 LlmEditController 会话）。 */
+    fun addProfileInSheet() = llmEdit.startNewProfile()
 
     fun editProfileInSheet(id: Long) = llmEdit.editProfile(id)
 
@@ -572,21 +584,49 @@ class ReaderViewModel(
 
     // ── 翻译参数（解绑自 LLM 配置，即时持久化到活跃 profile） ──
 
+    /** 阅读器参数落库串行化：避免快速调整时各持旧快照互相覆盖。 */
+    private val paramUpdateMutex = Mutex()
+
     /**
      * 更新活跃档案的一组翻译参数：UI 状态即时生效，同一组参数异步落库。
-     * 无活跃档案时只更新运行时状态（不落库），与逐字段实现的原行为一致。
+     * 落库时在互斥锁内读取最新档案，只写本次变化的参数字段，绝不复制旧快照的
+     * apiKey / providerId / model 等身份字段（避免切换配置后旧 Key 覆盖新档案）。
      */
     private fun updateActiveProfile(transform: (LlmSettings) -> LlmSettings) {
-        val updated = transform(_uiState.value.llmSettings)
+        val previous = _uiState.value.llmSettings
+        val updated = transform(previous)
         _uiState.update { it.copy(llmSettings = updated) }
         llmEdit.onActiveSettingsChanged(updated)
+        val targetId = _uiState.value.activeProfileId ?: return
         viewModelScope.launch {
-            val id = _uiState.value.activeProfileId ?: return@launch
-            val profile = _uiState.value.profiles.find { it.id == id } ?: return@launch
-            llmProfileRepo.updateProfileWithActiveState(
-                updated.toLlmProfile(name = profile.name, id = profile.id),
-                isActive = true
-            )
+            try {
+                paramUpdateMutex.withLock {
+                    val fresh = llmProfileRepo.getProfile(targetId) ?: return@withLock
+                    val patched = fresh.copy(
+                        contextWindow = if (updated.contextWindow != previous.contextWindow)
+                            updated.contextWindow else fresh.contextWindow,
+                        chapterMaxChars = if (updated.chapterMaxChars != previous.chapterMaxChars)
+                            updated.chapterMaxChars else fresh.chapterMaxChars,
+                        maxOutputTokens = if (updated.maxOutputTokens != previous.maxOutputTokens)
+                            updated.maxOutputTokens else fresh.maxOutputTokens,
+                        reasoningEffort = if (updated.reasoningEffort != previous.reasoningEffort)
+                            updated.reasoningEffort else fresh.reasoningEffort,
+                        explainReasoningEffort = if (updated.explainReasoningEffort != previous.explainReasoningEffort)
+                            updated.explainReasoningEffort else fresh.explainReasoningEffort,
+                        autoTranslateNext = if (updated.autoTranslateNext != previous.autoTranslateNext)
+                            updated.autoTranslateNext else fresh.autoTranslateNext,
+                        temperature = if (updated.temperature != previous.temperature)
+                            updated.temperature else fresh.temperature,
+                        topP = if (updated.topP != previous.topP)
+                            updated.topP else fresh.topP
+                    )
+                    llmProfileRepo.updateProfileWithActiveState(patched, isActive = true)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLog.put("保存阅读器翻译参数失败", e)
+            }
         }
     }
 

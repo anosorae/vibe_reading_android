@@ -14,7 +14,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * v18 基线 schema 回归测试（不再兼容旧版本：v17 → v18 迁移链见 AppDatabaseMigrationTest）。
+ * v19 基线 schema 回归测试（不再兼容旧版本：v17 → v18 → v19 迁移链见 AppDatabaseMigrationTest）。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -56,6 +56,10 @@ class AppDatabaseTest {
             val tables = tables(sqlite)
             assertTrue("reading_time_daily 应存在", "reading_time_daily" in tables)
             assertTrue("book_groups 应存在", "book_groups" in tables)
+            assertTrue("llm_credentials 应存在", "llm_credentials" in tables)
+            val credentialColumns = columns(sqlite, "llm_credentials")
+            assertEquals(setOf("providerId", "apiBase", "apiKey"), credentialColumns)
+            assertEquals(19, sqlite.version)
             assertNoForeignKeyViolations(sqlite)
         } finally {
             db.close()

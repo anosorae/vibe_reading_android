@@ -171,6 +171,7 @@ internal class ReaderScreenActions(private val vm: ReaderViewModel) :
         override fun test() = vm.testLlmConnection()
     }
     override fun switchProfile(id: Long) = vm.switchProfile(id)
+    override fun addProfile() = vm.addProfileInSheet()
     override fun editProfile(id: Long) = vm.editProfileInSheet(id)
     override fun cancelEdit() = vm.cancelProfileEditInSheet()
     override fun dismiss() = vm.dismissLlmSettings()

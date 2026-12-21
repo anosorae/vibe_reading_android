@@ -4,8 +4,10 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -15,19 +17,31 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vibereading.app.domain.model.ReasoningEffort
+import com.vibereading.app.ui.components.AppLayout
 import com.vibereading.app.ui.components.DetailPageHeader
+import com.vibereading.app.ui.components.GlassCircleButton
 import com.vibereading.app.ui.components.LlmEditorActions
+import com.vibereading.app.ui.components.LlmHeaderTextAction
+import com.vibereading.app.ui.components.LlmModelPickerPanel
+import com.vibereading.app.ui.components.LlmProfileEditor
+import com.vibereading.app.ui.components.LlmProfileList
+import com.vibereading.app.ui.components.LlmProviderPickerPanel
 import com.vibereading.app.ui.components.SoftCard
 import com.vibereading.app.ui.theme.LocalStableSystemBarInsets
 
@@ -40,6 +54,7 @@ internal fun SettingsDetailScaffold(
     title: String,
     onBack: () -> Unit,
     scrollState: ScrollState = rememberScrollState(),
+    headerActions: @Composable RowScope.() -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
     content: @Composable () -> Unit
 ) {
@@ -54,15 +69,23 @@ internal fun SettingsDetailScaffold(
                 .fillMaxSize()
                 .padding(padding)
                 .imePadding()
-                .verticalScroll(scrollState)
         ) {
+            // 二级页 inline 标题栏固定，不随内容滚动（对齐 iOS push 后的导航栏）
             DetailPageHeader(
                 title = title,
                 onBack = onBack,
-                modifier = Modifier.padding(top = 6.dp)
+                modifier = Modifier.padding(top = 6.dp),
+                actions = headerActions
             )
             Spacer(Modifier.height(2.dp))
-            content()
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .verticalScroll(scrollState)
+            ) {
+                content()
+            }
         }
     }
 }
@@ -109,12 +132,51 @@ internal fun SettingsDetailLazyScaffold(
     }
 }
 
+private enum class LlmDetailPicker { PROVIDER, MODEL }
+
 @Composable
 internal fun LlmSettingsDetailScreen(
     vm: SettingsViewModel,
     onBack: () -> Unit
 ) {
     val state by vm.uiState.collectAsState()
+    val edit = state.llmEdit
+    val busy = edit.isSaving || edit.isTesting
+    var picker by remember { mutableStateOf<LlmDetailPicker?>(null) }
+    val scrollState = rememberScrollState()
+
+    // 退出编辑（保存成功/取消/新建保存）后清理选择页，避免残留到下一次编辑会话
+    LaunchedEffect(edit.sessionId, edit.isEditing) {
+        if (!edit.isEditing) picker = null
+    }
+    // 列表 ↔ 编辑 ↔ 选择页切换时复位滚动位置
+    LaunchedEffect(picker, edit.isEditing, edit.sessionId) {
+        scrollState.scrollTo(0)
+    }
+
+    val goBack: () -> Unit = {
+        when {
+            picker != null -> picker = null
+            edit.isEditing -> if (!busy) vm.cancelEdit()
+            else -> onBack()
+        }
+    }
+    // 系统返回按层级回退：选择页 → 编辑页 → 列表/上一页；保存/测试飞行中不打断
+    BackHandler(enabled = picker != null || edit.isEditing) {
+        when {
+            picker != null -> picker = null
+            edit.isEditing && !busy -> vm.cancelEdit()
+        }
+    }
+
+    val title = when {
+        picker == LlmDetailPicker.PROVIDER -> "选择服务商"
+        picker == LlmDetailPicker.MODEL -> "选择模型"
+        edit.isEditing && edit.isNewProfile -> "新建配置"
+        edit.isEditing -> "编辑配置"
+        else -> "LLM 配置"
+    }
+
     val editorActions = remember(vm) {
         object : LlmEditorActions {
             override fun updateName(value: String) = vm.updateEditName(value)
@@ -138,20 +200,87 @@ internal fun LlmSettingsDetailScreen(
         }
     }
 
-    // 编辑配置时系统返回先回到配置列表，不直接退出页面丢失草稿。
-    BackHandler(enabled = state.llmEdit.isEditing && !state.llmEdit.isSaving) { vm.cancelEdit() }
-
-    SettingsDetailScaffold(title = "LLM 配置", onBack = onBack) {
-        LlmProfilesSection(
-            state = state,
-            onSelect = vm::selectProfile,
-            onEdit = vm::editProfile,
-            onDelete = vm::deleteProfile,
-            onAdd = vm::addProfile,
-            onCancelEdit = vm::cancelEdit,
-            actions = editorActions
-        )
-        Spacer(Modifier.height(24.dp))
+    SettingsDetailScaffold(
+        title = title,
+        onBack = goBack,
+        scrollState = scrollState,
+        headerActions = {
+            when {
+                picker == null && !edit.isEditing -> {
+                    GlassCircleButton(
+                        icon = Icons.Filled.Add,
+                        contentDescription = "添加配置",
+                        onClick = vm::addProfile,
+                        size = 38.dp,
+                        iconSize = 18.dp
+                    )
+                }
+                picker == null && edit.isEditing -> {
+                    LlmHeaderTextAction(
+                        label = "保存",
+                        onClick = vm::saveProfile,
+                        enabled = !busy,
+                        loading = edit.isSaving
+                    )
+                }
+            }
+        }
+    ) {
+        when {
+            picker == LlmDetailPicker.PROVIDER -> {
+                LlmProviderPickerPanel(
+                    selectedProviderId = edit.draft.providerId,
+                    onSelect = { providerId ->
+                        vm.selectEditProvider(providerId)
+                        picker = null
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = AppLayout.PagePadding)
+                        .padding(top = 8.dp)
+                )
+                Spacer(Modifier.height(28.dp))
+            }
+            picker == LlmDetailPicker.MODEL -> {
+                LlmModelPickerPanel(
+                    state = edit,
+                    actions = editorActions,
+                    onPicked = { picker = null },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = AppLayout.PagePadding)
+                        .padding(top = 8.dp)
+                )
+                Spacer(Modifier.height(28.dp))
+            }
+            edit.isEditing -> {
+                LlmProfileEditor(
+                    state = edit,
+                    actions = editorActions,
+                    onOpenProviderPicker = { picker = LlmDetailPicker.PROVIDER },
+                    onOpenModelPicker = { picker = LlmDetailPicker.MODEL },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = AppLayout.PagePadding)
+                        .padding(top = 8.dp),
+                    showName = true,
+                    showAutoTranslateNext = true
+                )
+                Spacer(Modifier.height(28.dp))
+            }
+            else -> {
+                SettingsSection(title = "配置档案") {
+                    LlmProfileList(
+                        profiles = state.profiles,
+                        activeProfileId = state.activeProfileId,
+                        onSelect = vm::selectProfile,
+                        onEdit = vm::editProfile,
+                        onDelete = vm::deleteProfile
+                    )
+                }
+                Spacer(Modifier.height(28.dp))
+            }
+        }
     }
 }
 

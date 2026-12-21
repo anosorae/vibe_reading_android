@@ -1,18 +1,23 @@
 package com.vibereading.app.data.repository
 
+import com.vibereading.app.data.local.dao.LlmCredentialDao
 import com.vibereading.app.data.local.dao.LlmProfileDao
+import com.vibereading.app.data.local.entity.LlmCredentialEntity
 import com.vibereading.app.data.local.entity.LlmProfileEntity
 import com.vibereading.app.domain.model.LlmDefaults
 import com.vibereading.app.domain.model.LlmProfile
 import com.vibereading.app.domain.model.LlmProfileDraft
+import com.vibereading.app.domain.model.LlmProviderCatalog
 import com.vibereading.app.domain.model.LlmSettings
 import com.vibereading.app.domain.model.ReasoningEffort
 import com.vibereading.app.domain.model.toLlmSettings
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 
 class LlmProfileRepository(
-    private val dao: LlmProfileDao
+    private val dao: LlmProfileDao,
+    private val credentialDao: LlmCredentialDao
 ) {
 
     /** 全部配置档案列表 */
@@ -23,9 +28,24 @@ class LlmProfileRepository(
     /** 当前活跃配置 */
     val activeProfile: Flow<LlmProfile?> = dao.getActive().map { it?.toDomain() }
 
-    /** 当前活跃配置映射为翻译管线传输对象（替代原 SettingsRepository.llmSettings） */
-    val activeLlmSettings: Flow<LlmSettings> = dao.getActive().map { entity ->
-        entity?.toDomain()?.toLlmSettings() ?: LlmSettings()
+    /**
+     * 当前活跃配置映射为翻译管线传输对象（替代原 SettingsRepository.llmSettings）。
+     * 活跃档案自身 Key 为空时回退到按 `providerId + apiBase` 记住的凭据，
+     * 避免「同服务商 Key 已填过但活跃档案 key 为空」时仍被预检拦截。
+     */
+    val activeLlmSettings: Flow<LlmSettings> = combine(
+        dao.getActive(),
+        credentialDao.observeAll()
+    ) { entity, credentials ->
+        if (entity == null) return@combine LlmSettings()
+        val settings = entity.toDomain().toLlmSettings()
+        if (settings.apiKey.isNotBlank()) return@combine settings
+        val base = normalizedCredentialBase(settings.apiBase)
+        val remembered = credentials.firstOrNull {
+            normalizedProviderId(it.providerId) == normalizedProviderId(settings.providerId) &&
+                it.apiBase == base
+        }?.apiKey.orEmpty()
+        if (remembered.isBlank()) settings else settings.copy(apiKey = remembered)
     }
 
     /** 按 id 读取单个配置档案（含当前持久化字段） */
@@ -62,13 +82,53 @@ class LlmProfileRepository(
         dao.setActive(id)
     }
 
-    /** 首次启动初始化：表为空时创建一份默认配置（空 Key 占位，在设置页填写后生效）。 */
+    /** 首次启动初始化：表为空时创建一份默认配置（若该服务商已记住 Key 则直接带上）。 */
     suspend fun ensureDefaultProfile() {
         if (dao.count() > 0) return
-        val draft = LlmProfileDraft.forNewProfile().copy(name = "默认配置")
+        val baseDraft = LlmProfileDraft.forNewProfile()
+        val rememberedKey = savedApiKey(baseDraft.providerId, baseDraft.apiBase)
+        val draft = baseDraft.copy(name = "默认配置", apiKey = rememberedKey)
         dao.insert(draft.toProfile().toEntity(isActive = true))
     }
 
+    /**
+     * 读取已记住的 API Key（按 `providerId + 归一化 apiBase`，不跨主机复用）。
+     * 未记住返回空串。
+     */
+    suspend fun savedApiKey(providerId: String, apiBase: String): String {
+        val provider = normalizedProviderId(providerId)
+        val base = normalizedCredentialBase(apiBase)
+        if (provider.isEmpty() || base.isEmpty()) return ""
+        return credentialDao.getApiKey(provider, base).orEmpty()
+    }
+
+    /**
+     * 记住某服务商 + API Base 的 API Key：非空则覆盖保存，清空则删除旧记录。
+     * 同一服务商切换模型/新建配置时自动复用，避免重复填写。
+     */
+    suspend fun rememberApiKey(providerId: String, apiBase: String, apiKey: String) {
+        val provider = normalizedProviderId(providerId)
+        val base = normalizedCredentialBase(apiBase)
+        if (provider.isEmpty() || base.isEmpty()) return
+        val trimmed = apiKey.trim()
+        if (trimmed.isEmpty()) {
+            credentialDao.delete(provider, base)
+        } else {
+            credentialDao.upsert(LlmCredentialEntity(provider, base, trimmed))
+        }
+    }
+
+}
+
+/** 凭据记录与查询共用的 API Base 归一化口径：去首尾空白与末尾 `/`。 */
+internal fun normalizedCredentialBase(apiBase: String): String =
+    apiBase.trim().trimEnd('/')
+
+/** providerId 归一化：去空白并对已知预设取规范 id（未知自定义保留原值）。 */
+internal fun normalizedProviderId(providerId: String): String {
+    val trimmed = providerId.trim()
+    if (trimmed.isEmpty()) return ""
+    return LlmProviderCatalog.providerOrNull(trimmed)?.id ?: trimmed
 }
 
 // ── 实体 ↔ 领域模型映射 ──

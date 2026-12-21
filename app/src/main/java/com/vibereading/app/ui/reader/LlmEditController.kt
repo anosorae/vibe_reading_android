@@ -2,6 +2,7 @@ package com.vibereading.app.ui.reader
 
 import com.vibereading.app.data.remote.TranslationService
 import com.vibereading.app.data.repository.LlmProfileRepository
+import com.vibereading.app.data.repository.normalizedCredentialBase
 import com.vibereading.app.domain.model.LlmModelInfo
 import com.vibereading.app.domain.model.LlmProfile
 import com.vibereading.app.domain.model.LlmProfileDraft
@@ -62,6 +63,7 @@ interface LlmEditHost {
  *
  * 持有完整 [LlmProfileDraft] 草稿、远程模型列表、拉取/保存/测试状态；
  * 服务商/模型切换自动回填端点与元数据；填写 API Key 后防抖自动拉取模型；
+ * API Key 按 `providerId + apiBase` 记忆（BYOK），切换模型/新建同服务商配置自动复用；
  * 保存/测试经 [LlmProfileRepository] 落库，仅编辑活跃档案或新建首个档案才更新运行时。
  */
 class LlmEditController(
@@ -69,7 +71,8 @@ class LlmEditController(
     private val llmProfileRepo: LlmProfileRepository,
     private val translationService: TranslationService,
     private val host: LlmEditHost,
-    private val autoFetchDebounceMs: Long = 700L
+    private val autoFetchDebounceMs: Long = 700L,
+    private val credentialDebounceMs: Long = 350L
 ) {
 
     private val _state = MutableStateFlow(LlmEditState())
@@ -82,6 +85,22 @@ class LlmEditController(
     private var fetchJob: Job? = null
     private var autoFetchJob: Job? = null
     private var lastAutoFetchSignature: String? = null
+
+    // ── 按服务商 + API Base 记忆的 API Key（与档案解耦，BYOK 只填一次） ──
+    // 不缓存空结果/不做长期读缓存：设置页与阅读器各有一个控制器实例，
+    // 凭据表是唯一事实源，每次回填直接查库（并等待本控制器已排队的写入），
+    // 避免一个页面保存的新 Key 被另一个页面的旧/空缓存盖住。
+    private var credentialDebounceJob: Job? = null
+    private var credentialLoadJob: Job? = null
+    /** 凭据写入按调用顺序串行排队，防止旧快照后到覆盖新 Key。 */
+    private var credentialTail: Job? = null
+    /** 本次编辑会话是否手动改动过 API Key（改 API Base 不算，避免把未保存的 Key 绑定到新主机）。 */
+    private var keyEdited = false
+    private var keyEditProviderId = ""
+    private var keyEditApiBase = ""
+    /** 进入会话时的原始 provider/base：切换服务商时用于判断旧 Key 是否属于原配置。 */
+    private var sessionInitialProviderId = ""
+    private var sessionInitialApiBase = ""
 
     private fun nextSessionId(): Long = synchronized(operationLock) {
         sessionCounter += 1
@@ -103,6 +122,154 @@ class LlmEditController(
         synchronized(operationLock) { fetchGeneration += 1 }
     }
 
+    // ── API Key 凭据记忆 ──
+
+    private fun cancelCredentialDebounce() {
+        credentialDebounceJob?.cancel()
+        credentialDebounceJob = null
+    }
+
+    private fun cancelCredentialLoad() {
+        credentialLoadJob?.cancel()
+        credentialLoadJob = null
+    }
+
+    /** 将凭据写入排到队列尾部（等待先前写入完成），任一异常只记日志，不影响配置保存/测试。 */
+    private fun enqueueCredentialWrite(providerId: String, apiBase: String, apiKey: String): Job? {
+        if (providerId.isBlank() || apiBaseError(apiBase) != null) return null
+        return synchronized(operationLock) {
+            val previous = credentialTail
+            val job = scope.launch {
+                previous?.join()
+                try {
+                    llmProfileRepo.rememberApiKey(providerId, apiBase, apiKey)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    AppLog.put("保存服务商 API Key 失败", e)
+                }
+            }
+            credentialTail = job
+            job
+        }
+    }
+
+    /** 供保存/测试在 profile 落库成功后等待凭据写入完成。 */
+    private suspend fun awaitCredentialWrite(providerId: String, apiBase: String, apiKey: String) {
+        enqueueCredentialWrite(providerId, apiBase, apiKey)?.join()
+    }
+
+    /** 输入 Key 时防抖回写（只写当前 provider+base 快照），避免每个按键写库。 */
+    private fun scheduleCredentialSave(providerId: String, apiBase: String, apiKey: String) {
+        cancelCredentialDebounce()
+        if (providerId.isBlank() || apiBaseError(apiBase) != null) return
+        credentialDebounceJob = scope.launch {
+            delay(credentialDebounceMs)
+            enqueueCredentialWrite(providerId, apiBase, apiKey)
+        }
+    }
+
+    /** 取消/关闭/切换会话前：仅当本次手动改过 Key 且仍在同一 provider+base 下时回写。 */
+    private fun flushCredentialIfKeyEdited() {
+        if (!keyEdited) {
+            cancelCredentialDebounce()
+            return
+        }
+        val draft = _state.value.draft
+        val sameTarget = draft.providerId == keyEditProviderId &&
+            normalizedCredentialBase(draft.apiBase) == normalizedCredentialBase(keyEditApiBase)
+        keyEdited = false
+        cancelCredentialDebounce()
+        if (sameTarget) {
+            enqueueCredentialWrite(draft.providerId, draft.apiBase, draft.apiKey)
+        }
+    }
+
+    /**
+     * 切换服务商前记住旧服务商 Key：
+     * - 本次手动输入/清空过且仍在编辑时的同一 provider+base → 写入（空值即删除）；
+     * - 原始配置的 Key 且未改过 Base → 写入保留；
+     * - 改过 Base 但未保存的 Key 不自动绑到新主机。
+     */
+    private fun rememberOutgoingKeyBeforeProviderSwitch(draft: LlmProfileDraft) {
+        val editedHere = keyEdited &&
+            draft.providerId == keyEditProviderId &&
+            normalizedCredentialBase(draft.apiBase) == normalizedCredentialBase(keyEditApiBase)
+        val originalTarget = draft.providerId == sessionInitialProviderId &&
+            normalizedCredentialBase(draft.apiBase) == normalizedCredentialBase(sessionInitialApiBase)
+        cancelCredentialDebounce()
+        keyEdited = false
+        when {
+            editedHere -> enqueueCredentialWrite(draft.providerId, draft.apiBase, draft.apiKey)
+            draft.apiKey.isNotBlank() && originalTarget ->
+                enqueueCredentialWrite(draft.providerId, draft.apiBase, draft.apiKey)
+            else -> Unit
+        }
+    }
+
+    /** 显式保存/测试（profile 已落库后）：持久化当前 Key 或删除用户清空的凭据。 */
+    private suspend fun persistKeyOnExplicitSave(draft: LlmProfileDraft) {
+        cancelCredentialDebounce()
+        if (!keyEdited && draft.apiKey.isBlank()) return
+        if (draft.providerId.isBlank() || apiBaseError(draft.apiBase) != null) return
+        keyEdited = false
+        awaitCredentialWrite(draft.providerId, draft.apiBase, draft.apiKey)
+    }
+
+    /** 读取已记住的 Key 并回填草稿；读取期间用户已修改 Key/切换服务商/session 则放弃回填。 */
+    private fun loadSavedCredential(
+        sessionId: Long,
+        providerId: String,
+        apiBase: String,
+        initialKey: String,
+        autoFetch: Boolean
+    ) {
+        val base = normalizedCredentialBase(apiBase)
+        if (providerId.isBlank() || base.isEmpty()) return
+        cancelCredentialLoad()
+        // 等待本控制器已排队的凭据写入，保证 A→B→A 快速切换能读到刚记住的 Key
+        val pending = synchronized(operationLock) { credentialTail }
+        credentialLoadJob = scope.launch {
+            pending?.join()
+            val saved = try {
+                llmProfileRepo.savedApiKey(providerId, base)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLog.put("读取已保存的 API Key 失败", e)
+                return@launch
+            }
+            applyLoadedCredential(sessionId, providerId, base, initialKey, saved.trim(), autoFetch)
+        }
+    }
+
+    private fun applyLoadedCredential(
+        sessionId: Long,
+        providerId: String,
+        base: String,
+        initialKey: String,
+        savedKey: String,
+        autoFetch: Boolean
+    ) {
+        val current = _state.value
+        if (current.sessionId != sessionId) return
+        val draft = current.draft
+        if (draft.providerId != providerId) return
+        if (normalizedCredentialBase(draft.apiBase) != base) return
+        // 读取期间用户已手动输入了新 Key：以用户输入为准
+        if (draft.apiKey != initialKey) return
+        if (savedKey.isBlank() || savedKey == draft.apiKey) return
+        _state.update {
+            it.copy(
+                draft = it.draft.copy(apiKey = savedKey),
+                modelsError = null,
+                testResult = null,
+                testSuccess = null
+            )
+        }
+        if (autoFetch) scheduleAutoFetchIfReady()
+    }
+
     /** 活跃配置流回填草稿；编辑期间不覆盖。 */
     fun onActiveSettingsChanged(ls: LlmSettings) {
         if (dirty || _state.value.isEditing) return
@@ -117,38 +284,67 @@ class LlmEditController(
 
     /** 进入新建配置（设置页用；默认 DeepSeek 预设 + 默认模型元数据）。 */
     fun startNewProfile() {
+        flushCredentialIfKeyEdited()
+        cancelCredentialLoad()
         dirty = true
         cancelFetch()
         lastAutoFetchSignature = null
+        keyEdited = false
         val session = nextSessionId()
+        val draft = LlmProfileDraft.forNewProfile()
+        sessionInitialProviderId = draft.providerId
+        sessionInitialApiBase = draft.apiBase
         _state.value = LlmEditState(
             sessionId = session,
             editingProfileId = null,
             isNewProfile = true,
-            draft = LlmProfileDraft.forNewProfile()
+            draft = draft
+        )
+        loadSavedCredential(
+            sessionId = session,
+            providerId = draft.providerId,
+            apiBase = draft.apiBase,
+            initialKey = draft.apiKey,
+            autoFetch = true
         )
     }
 
     /** 进入编辑某个配置的完整表单（设置页与阅读器共用）。 */
     fun editProfile(id: Long) {
         val profile = host.currentProfiles.find { it.id == id } ?: return
+        flushCredentialIfKeyEdited()
+        cancelCredentialLoad()
         dirty = true
         cancelFetch()
         lastAutoFetchSignature = null
+        keyEdited = false
         val session = nextSessionId()
+        val draft = LlmProfileDraft.fromProfile(profile)
+        sessionInitialProviderId = draft.providerId
+        sessionInitialApiBase = draft.apiBase
         _state.value = LlmEditState(
             sessionId = session,
             editingProfileId = id,
             isNewProfile = false,
-            draft = LlmProfileDraft.fromProfile(profile)
+            draft = draft
+        )
+        loadSavedCredential(
+            sessionId = session,
+            providerId = draft.providerId,
+            apiBase = draft.apiBase,
+            initialKey = draft.apiKey,
+            autoFetch = false
         )
     }
 
     /** 退出编辑回到配置列表：草稿丢弃并回填活跃配置。 */
     fun cancelEdit() {
+        flushCredentialIfKeyEdited()
+        cancelCredentialLoad()
         dirty = false
         cancelFetch()
         lastAutoFetchSignature = null
+        keyEdited = false
         val session = nextSessionId()
         val draft = LlmProfileDraft.fromSettings(host.currentLlmSettings, activeProfileName())
         _state.value = LlmEditState(sessionId = session, draft = draft)
@@ -163,9 +359,12 @@ class LlmEditController(
 
     /** 关闭面板：清理编辑会话（草稿丢弃）。 */
     fun onSheetDismissed() {
+        flushCredentialIfKeyEdited()
+        cancelCredentialLoad()
         dirty = false
         cancelFetch()
         lastAutoFetchSignature = null
+        keyEdited = false
         val session = nextSessionId()
         val draft = LlmProfileDraft.fromSettings(host.currentLlmSettings, activeProfileName())
         _state.value = LlmEditState(sessionId = session, draft = draft)
@@ -193,17 +392,42 @@ class LlmEditController(
     fun updateName(value: String) = updateDraft { it.copy(name = value) }
 
     fun updateApiKey(value: String) {
+        cancelCredentialLoad()
         cancelFetch()
         updateDraft { it.copy(apiKey = value) }
         _state.update { it.copy(isFetchingModels = false, modelsError = null) }
+        val draft = _state.value.draft
+        keyEdited = true
+        keyEditProviderId = draft.providerId
+        keyEditApiBase = draft.apiBase
+        scheduleCredentialSave(draft.providerId, draft.apiBase, draft.apiKey)
         scheduleAutoFetchIfReady()
     }
 
     fun updateApiBase(value: String) {
+        cancelCredentialLoad()
+        cancelCredentialDebounce()
         cancelFetch()
+        lastAutoFetchSignature = null
         updateDraft(clearRemoteModels = true) { it.copy(apiBase = value) }
         _state.update { it.copy(isFetchingModels = false) }
-        scheduleAutoFetchIfReady()
+        val draft = _state.value.draft
+        // 改 API Base 不自动把当前 Key 写往新主机；未保存的 Key 修改仅在后续显式保存时绑定新 Base
+        if (keyEdited && normalizedCredentialBase(draft.apiBase) != normalizedCredentialBase(keyEditApiBase)) {
+            keyEdited = false
+        }
+        if (draft.apiKey.isBlank() && apiBaseError(draft.apiBase) == null) {
+            // 新 Base 可能已有记住的 Key（例如切到自定义网关地址）：按新 Base 回填
+            loadSavedCredential(
+                sessionId = _state.value.sessionId,
+                providerId = draft.providerId,
+                apiBase = draft.apiBase,
+                initialKey = "",
+                autoFetch = true
+            )
+        } else {
+            scheduleAutoFetchIfReady()
+        }
     }
 
     /** 手动输入模型 ID（按内置目录校准推理档位；选择列表项还会回填上下文/输出元数据）。 */
@@ -219,12 +443,24 @@ class LlmEditController(
 
     fun selectProvider(providerId: String) {
         val preset = LlmProviderCatalog.providerOrNull(providerId) ?: return
-        if (preset.id == _state.value.draft.providerId) return
+        val current = _state.value
+        if (preset.id == current.draft.providerId) return
         cancelFetch()
+        cancelCredentialLoad()
         lastAutoFetchSignature = null
+        // 先记住旧服务商当前草稿里的 Key；再把草稿切到目标预设（不带旧 Key）
+        rememberOutgoingKeyBeforeProviderSwitch(current.draft)
+        val sessionId = current.sessionId
         updateDraft(clearRemoteModels = true) { it.selectProvider(preset) }
         _state.update { it.copy(isFetchingModels = false) }
-        if (_state.value.draft.apiKey.isNotBlank()) scheduleAutoFetchIfReady()
+        keyEdited = false
+        loadSavedCredential(
+            sessionId = sessionId,
+            providerId = preset.id,
+            apiBase = preset.defaultApiBase,
+            initialKey = "",
+            autoFetch = true
+        )
     }
 
     fun selectModel(modelId: String) {
@@ -400,6 +636,9 @@ class LlmEditController(
             return
         }
         dirty = false
+        keyEdited = false
+        cancelCredentialDebounce()
+        cancelCredentialLoad()
         cancelFetch()
         lastAutoFetchSignature = null
         val nextSession = nextSessionId()
@@ -432,10 +671,12 @@ class LlmEditController(
                     val saved = profile.copy(id = id)
                     if (isFirst) {
                         llmProfileRepo.setActive(id)
+                        persistKeyOnExplicitSave(draft)
                         val settings = saved.toLlmSettings()
                         host.onActiveLlmSettingsUpdated(settings)
                         finishSaveSuccess(sessionId, isNew = true, editId = null, settings = settings, profileName = saved.name)
                     } else {
+                        persistKeyOnExplicitSave(draft)
                         finishSaveSuccess(
                             sessionId,
                             isNew = true,
@@ -456,6 +697,7 @@ class LlmEditController(
                     val updated = draft.toProfile(id = editId)
                     val isActive = llmProfileRepo.isActive(editId)
                     llmProfileRepo.updateProfileWithActiveState(updated, isActive = isActive)
+                    persistKeyOnExplicitSave(draft)
                     if (isActive) {
                         val settings = updated.toLlmSettings()
                         host.onActiveLlmSettingsUpdated(settings)
@@ -474,6 +716,7 @@ class LlmEditController(
                 // 无编辑会话（兼容旧语义）：仅更新宿主运行时，不落库
                 val settings = draft.toLlmSettings()
                 host.onActiveLlmSettingsUpdated(settings)
+                persistKeyOnExplicitSave(draft)
                 finishSaveSuccess(sessionId, isNew = false, editId = null, settings = settings, profileName = activeProfileName())
             } catch (e: CancellationException) {
                 _state.update { it.copy(isSaving = false) }
@@ -543,6 +786,7 @@ class LlmEditController(
                     }
                     else -> draft.toLlmSettings()
                 }
+                persistKeyOnExplicitSave(draft)
                 runConnectionTest(settings, sessionId)
             } catch (e: CancellationException) {
                 _state.update { it.copy(isTesting = false) }

@@ -80,7 +80,7 @@ class LlmSettingsSheetTest {
 
         compose.onNodeWithText("翻译设置").assertIsDisplayed()
         compose.onNodeWithText("添加").assertIsDisplayed()
-        compose.onNodeWithText("配置档案").assertIsDisplayed()
+        compose.onNodeWithText("服务商").assertIsDisplayed()
         compose.onNodeWithText("DeepSeek 默认").assertIsDisplayed()
         compose.onNodeWithText("DeepSeek · deepseek-v4-flash").assertIsDisplayed()
         compose.onNodeWithText("翻译模型").assertIsDisplayed()
@@ -208,7 +208,7 @@ class LlmSettingsSheetTest {
             }
         }
 
-        compose.onNodeWithText("编辑配置").assertIsDisplayed()
+        compose.onNodeWithText("编辑服务商").assertIsDisplayed()
         compose.onNodeWithText("返回").assertIsDisplayed()
         compose.onNodeWithText("保存").assertIsDisplayed()
         compose.onNodeWithText("配置名称").assertIsDisplayed()
@@ -225,12 +225,12 @@ class LlmSettingsSheetTest {
         compose.onNodeWithText("选择服务商").assertIsDisplayed()
         compose.onNodeWithText("OpenCode Go").performScrollTo().performClick()
         assertEquals(listOf("opencode-go"), actions.editor.providers)
-        compose.onNodeWithText("编辑配置").assertIsDisplayed()
+        compose.onNodeWithText("编辑服务商").assertIsDisplayed()
 
         compose.onNodeWithContentDescription("模型：deepseek-v4-flash").performClick()
         compose.onNodeWithText("选择模型").assertIsDisplayed()
         compose.onNodeWithText("返回").performClick()
-        compose.onNodeWithText("编辑配置").assertIsDisplayed()
+        compose.onNodeWithText("编辑服务商").assertIsDisplayed()
     }
 
     @Test
@@ -252,11 +252,11 @@ class LlmSettingsSheetTest {
                 )
             }
         }
-        compose.onNodeWithText("新建配置").assertIsDisplayed()
+        compose.onNodeWithText("新建服务商").assertIsDisplayed()
         compose.onNodeWithText("保存").assertIsDisplayed()
         compose.onNodeWithText("配置名称").assertIsDisplayed()
         compose.onNodeWithText("服务商").assertIsDisplayed()
-        // 新建配置页不出现翻译行为与高级参数
+        // 新建服务商页不出现翻译行为与高级参数
         compose.onAllNodesWithText("翻译行为").assertCountEquals(0)
         compose.onAllNodesWithText("翻译推理强度").assertCountEquals(0)
         compose.onAllNodesWithText("提前翻译下一章").assertCountEquals(0)

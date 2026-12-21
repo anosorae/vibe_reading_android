@@ -294,7 +294,7 @@ private fun LlmProviderBadge(
     }
 }
 
-/** 配置档案列表：当前档案用行尾主色对勾；副标题显示服务商 · 模型。 */
+/** 服务商列表：当前生效项用行尾主色对勾；副标题显示服务商 · 模型。 */
 @Composable
 fun LlmProfileList(
     profiles: List<LlmProfile>,
@@ -307,7 +307,7 @@ fun LlmProfileList(
     Column(modifier = Modifier.fillMaxWidth()) {
         if (profiles.isEmpty()) {
             Text(
-                "暂无配置",
+                "暂无服务商",
                 fontSize = 15.5.sp,
                 lineHeight = 20.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -384,12 +384,12 @@ fun LlmProfileList(
     pendingDelete?.let { profile ->
         val displayName = profile.name.ifEmpty { "未命名" }
         val message = if (profile.id == activeProfileId) {
-            "确定删除「$displayName」吗？它是当前使用的配置，删除后会自动切换到其他配置。"
+            "确定删除「$displayName」吗？它是当前使用的服务商，删除后会自动切换到其他服务商。"
         } else {
             "确定删除「$displayName」吗？删除后无法恢复。"
         }
         AppAlertDialog(
-            title = "删除配置",
+            title = "删除服务商",
             message = message,
             confirmText = "删除",
             destructive = true,
@@ -459,7 +459,7 @@ fun LlmProfileEditor(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // ── 配置 ──
-        LlmGroupSection(title = "配置") {
+        LlmGroupCard {
             if (showName) {
                 LlmFieldRow(
                     label = "配置名称",

@@ -175,8 +175,8 @@ internal fun LlmSettingsDetailScreen(
     val title = when {
         picker == LlmDetailPicker.PROVIDER -> "选择服务商"
         picker == LlmDetailPicker.MODEL || picker == LlmDetailPicker.ACTIVE_MODEL -> "选择模型"
-        edit.isEditing && edit.isNewProfile -> "新建配置"
-        edit.isEditing -> "编辑配置"
+        edit.isEditing && edit.isNewProfile -> "新建服务商"
+        edit.isEditing -> "编辑服务商"
         else -> "LLM 配置"
     }
 
@@ -212,7 +212,7 @@ internal fun LlmSettingsDetailScreen(
                 picker == null && !edit.isEditing -> {
                     GlassCircleButton(
                         icon = Icons.Filled.Add,
-                        contentDescription = "添加配置",
+                        contentDescription = "添加服务商",
                         onClick = vm::addProfile,
                         size = 38.dp,
                         iconSize = 18.dp
@@ -303,7 +303,7 @@ internal fun LlmSettingsDetailScreen(
                     )
                 }
                 Spacer(Modifier.height(16.dp))
-                SettingsSection(title = "配置档案") {
+                SettingsSection(title = "服务商") {
                     LlmProfileList(
                         profiles = state.profiles,
                         activeProfileId = state.activeProfileId,

@@ -148,7 +148,7 @@ class SettingsSectionsTest {
         compose.onNodeWithText("API Base URL").assertIsDisplayed()
         compose.onNodeWithText("上下文窗口").assertExists()
         compose.onNodeWithText("最大输出 Token").assertExists()
-        // 新建配置页只做服务商连接与初始模型选择：不出现翻译行为与高级参数
+        // 新建服务商页只做服务商连接与初始模型选择：不出现翻译行为与高级参数
         compose.onAllNodesWithText("翻译行为").assertCountEquals(0)
         compose.onAllNodesWithText("翻译推理强度").assertCountEquals(0)
         compose.onAllNodesWithText("解释推理强度").assertCountEquals(0)

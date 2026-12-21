@@ -68,7 +68,7 @@ import com.vibereading.app.ui.reader.LlmProviderModelsState
 
 /**
  * 阅读器内翻译设置面板（暖纸皮肤，由外层 ReaderSheetTheme 提供）：
- * - 非编辑态：配置档案列表 + 翻译行为（推理强度/预译开关）+ 折叠的翻译参数；
+ * - 非编辑态：服务商列表 + 翻译行为（推理强度/预译开关）+ 折叠的翻译参数；
  * - 编辑态：固定编辑栏（返回/标题/保存）+ 与设置页共用的分组表单；
  * - 服务商/模型选择：同一弹层内切换为选择页（固定返回栏 + 共享选择面板），
  *   不再在表单里嵌套滚动展开。
@@ -194,7 +194,7 @@ fun LlmSettingsSheet(
                     )
 
                     edit.isEditing -> SheetEditHeader(
-                        title = if (edit.isNewProfile) "新建配置" else "编辑配置",
+                        title = if (edit.isNewProfile) "新建服务商" else "编辑服务商",
                         busy = busy,
                         saving = edit.isSaving,
                         onBack = actions::cancelEdit,
@@ -280,7 +280,7 @@ fun LlmSettingsSheet(
 
                         else -> {
                             Spacer(Modifier.height(2.dp))
-                            LlmGroupSection(title = "配置档案") {
+                            LlmGroupSection(title = "服务商") {
                                 LlmProfileList(
                                     profiles = state.profiles,
                                     activeProfileId = state.activeProfileId,

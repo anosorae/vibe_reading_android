@@ -974,7 +974,7 @@ class LlmEditController(
                     val profile = host.currentProfiles.find { it.id == editId }
                         ?: llmProfileRepo.getProfile(editId)
                     if (profile == null) {
-                        failSave("该配置已不存在，请返回配置列表")
+                        failSave("该服务商已不存在，请返回列表")
                         return@launch
                     }
                     val updated = draft.toProfile(id = editId)
@@ -1057,7 +1057,7 @@ class LlmEditController(
                         val profile = host.currentProfiles.find { it.id == editId }
                             ?: llmProfileRepo.getProfile(editId)
                         if (profile == null) {
-                            failTestValidation("该配置已不存在，请返回配置列表")
+                            failTestValidation("该服务商已不存在，请返回列表")
                             return@launch
                         }
                         val updated = draft.toProfile(id = editId)

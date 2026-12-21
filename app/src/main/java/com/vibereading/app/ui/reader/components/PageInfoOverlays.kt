@@ -171,7 +171,7 @@ fun PageInfoOverlays(
                 fontSize = 12.sp,
                 color = tipColor
             )
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(8.dp))
             BatteryIcon(level = battery, color = tipColor)
         }
     }
@@ -187,14 +187,14 @@ private fun BatteryIcon(
     val clamped = level.coerceIn(0, 100)
     Canvas(
         modifier = modifier
-            .size(width = 22.dp, height = 12.dp)
+            .size(width = 19.dp, height = 9.dp)
             .semantics { contentDescription = "电量 $clamped%" }
     ) {
-        val strokePx = 1.2.dp.toPx()
-        val nubWidthPx = 2.dp.toPx()
+        val strokePx = 1.dp.toPx()
+        val nubWidthPx = 1.dp.toPx()
         val bodyWidthPx = size.width - nubWidthPx
-        val cornerPx = 2.5.dp.toPx()
-        // 电池主体外框（圆角长方形描边）
+        val cornerPx = 1.2.dp.toPx()
+        // 电池主体外框：偏方正的圆角长方形描边
         drawRoundRect(
             color = color,
             topLeft = Offset(strokePx / 2f, strokePx / 2f),
@@ -202,27 +202,27 @@ private fun BatteryIcon(
             cornerRadius = CornerRadius(cornerPx),
             style = Stroke(width = strokePx)
         )
-        // 右侧正极头
-        val nubHeightPx = 5.dp.toPx()
+        // 右侧正极头（贴着外框的小方块）
+        val nubHeightPx = 3.5.dp.toPx()
         drawRoundRect(
             color = color,
             topLeft = Offset(bodyWidthPx - strokePx / 2f, (size.height - nubHeightPx) / 2f),
             size = Size(nubWidthPx + strokePx / 2f, nubHeightPx),
-            cornerRadius = CornerRadius(1.dp.toPx())
+            cornerRadius = CornerRadius(0.5.dp.toPx())
         )
-        // 内部电量填充：始终保留外框内边距，低电量时至少可见一条细填充
-        val padPx = strokePx + 1.1.dp.toPx()
+        // 内部电量填充：从左侧起按比例延伸，与外框保持 1dp 间隙
+        val padPx = strokePx + 1.dp.toPx()
         val innerMaxWidth = (bodyWidthPx - 2f * padPx).coerceAtLeast(0f)
         val innerHeight = (size.height - 2f * padPx).coerceAtLeast(0f)
         if (clamped > 0 && innerMaxWidth > 0f && innerHeight > 0f) {
             val fillWidth = (innerMaxWidth * clamped / 100f)
-                .coerceAtLeast(1.5.dp.toPx())
+                .coerceAtLeast(1.dp.toPx())
                 .coerceAtMost(innerMaxWidth)
             drawRoundRect(
                 color = color,
                 topLeft = Offset(padPx, padPx),
                 size = Size(fillWidth, innerHeight),
-                cornerRadius = CornerRadius(0.8.dp.toPx())
+                cornerRadius = CornerRadius(0.5.dp.toPx())
             )
         }
     }

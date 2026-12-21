@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -90,6 +91,8 @@ class SettingsSectionsTest {
                     onOpenTranslationParams = {},
                     onUpdateReasoningEffort = {},
                     onUpdateExplainReasoningEffort = {},
+                    onUpdateReasoningEffortCustom = {},
+                    onUpdateExplainReasoningEffortCustom = {},
                     onToggleAutoTranslateNext = {}
                 )
             }
@@ -138,6 +141,8 @@ class SettingsSectionsTest {
                         onOpenTranslationParams = {},
                         onUpdateReasoningEffort = { updatedTranslate = it },
                         onUpdateExplainReasoningEffort = { updatedExplain = it },
+                        onUpdateReasoningEffortCustom = {},
+                        onUpdateExplainReasoningEffortCustom = {},
                         onToggleAutoTranslateNext = {}
                     )
                 }
@@ -146,13 +151,13 @@ class SettingsSectionsTest {
 
         compose.onNodeWithText("推理强度").performScrollTo().performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("低").performScrollTo().performClick()
+        compose.onNodeWithText("Low").performScrollTo().performClick()
         assertEquals(ReasoningEffort.LOW, updatedTranslate)
         assertEquals(0, openedLlmConfig)
 
         compose.onNodeWithText("解释推理强度").performScrollTo().performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("最大").performScrollTo().performClick()
+        compose.onNodeWithText("Max").performScrollTo().performClick()
         assertEquals(ReasoningEffort.MAX, updatedExplain)
         assertEquals(0, openedLlmConfig)
     }
@@ -292,12 +297,12 @@ class SettingsSectionsTest {
 
         compose.onNodeWithText("推理强度").performScrollTo().performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("高").performScrollTo().performClick()
+        compose.onNodeWithText("High").performScrollTo().performClick()
         assertEquals(listOf(ReasoningEffort.HIGH), efforts)
 
         compose.onNodeWithText("解释推理强度").performScrollTo().performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("低").performScrollTo().performClick()
+        compose.onNodeWithText("Low").performScrollTo().performClick()
         assertEquals(listOf(ReasoningEffort.LOW), explainEfforts)
 
         compose.onNodeWithText("提前翻译下一章").performScrollTo().performClick()
@@ -311,6 +316,131 @@ class SettingsSectionsTest {
 
         compose.onNodeWithContentDescription("增加上下文窗口").performScrollTo().performClick()
         assertEquals(listOf(1_048_576 + 4096), contextValues)
+    }
+
+    @Test
+    fun `unknown model editor shows manual reasoning fields and forwards custom values`() {
+        val customReasoning = mutableListOf<String>()
+        val customExplain = mutableListOf<String>()
+        val draftState = mutableStateOf(
+            LlmProfileDraft(
+                name = "中转",
+                providerId = "custom-openai",
+                apiBase = "https://example.com/v1",
+                model = "Qwen3.6",
+                reasoningEffortCustom = "high",
+                explainReasoningEffortCustom = "low"
+            )
+        )
+        val actions = object : LlmEditorActions {
+            override fun updateApiKey(value: String) = Unit
+            override fun updateApiBase(value: String) = Unit
+            override fun updateModel(value: String) = Unit
+            override fun selectProvider(providerId: String) = Unit
+            override fun selectModel(modelId: String) = Unit
+            override fun fetchModels() = Unit
+            override fun updateContextWindow(value: Int) = Unit
+            override fun updateChapterMaxChars(value: Int) = Unit
+            override fun updateMaxOutputTokens(value: Int) = Unit
+            override fun updateReasoningEffort(effort: ReasoningEffort) = Unit
+            override fun updateExplainReasoningEffort(effort: ReasoningEffort) = Unit
+            override fun updateReasoningEffortCustom(value: String) {
+                customReasoning += value
+                draftState.value = draftState.value.copy(reasoningEffortCustom = value)
+            }
+            override fun updateExplainReasoningEffortCustom(value: String) {
+                customExplain += value
+                draftState.value = draftState.value.copy(explainReasoningEffortCustom = value)
+            }
+            override fun updateAutoTranslateNext(enabled: Boolean) = Unit
+            override fun updateTemperature(value: Float) = Unit
+            override fun updateTopP(value: Float) = Unit
+            override fun save() = Unit
+            override fun test() = Unit
+        }
+        compose.setContent {
+            MaterialTheme {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    LlmProfileEditor(
+                        state = LlmEditState(
+                            editingProfileId = 1L,
+                            draft = draftState.value
+                        ),
+                        actions = actions,
+                        onOpenProviderPicker = {},
+                        onOpenModelPicker = {}
+                    )
+                }
+            }
+        }
+
+        // 未知模型不展示猜测档位，改为可直接手改的输入行
+        compose.onNodeWithText("推理强度").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("解释推理强度").performScrollTo().assertIsDisplayed()
+        compose.onAllNodesWithText("Low").assertCountEquals(0)
+        compose.onNodeWithContentDescription("推理强度").performScrollTo()
+            .performTextReplacement("xhigh")
+        compose.onNodeWithContentDescription("解释推理强度").performScrollTo()
+            .performTextReplacement("none")
+        assertEquals(listOf("xhigh"), customReasoning)
+        assertEquals(listOf("none"), customExplain)
+    }
+
+    @Test
+    fun `overview unknown model exposes manual reasoning fields`() {
+        var translateCustom: String? = null
+        var explainCustom: String? = null
+        val settingsState = mutableStateOf(
+            LlmSettings(
+                providerId = "custom-openai",
+                apiBase = "https://example.com/v1",
+                model = "Qwen3.6",
+                reasoningEffortCustom = "high",
+                explainReasoningEffortCustom = "none"
+            )
+        )
+        compose.setContent {
+            MaterialTheme {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    LlmOverviewSection(
+                        state = SettingsUiState(
+                            profiles = emptyList(),
+                            llmSettings = settingsState.value
+                        ),
+                        onOpenLlmSettings = {},
+                        onOpenTranslationParams = {},
+                        onUpdateReasoningEffort = {},
+                        onUpdateExplainReasoningEffort = {},
+                        onUpdateReasoningEffortCustom = {
+                            translateCustom = it
+                            settingsState.value = settingsState.value.copy(reasoningEffortCustom = it)
+                        },
+                        onUpdateExplainReasoningEffortCustom = {
+                            explainCustom = it
+                            settingsState.value = settingsState.value.copy(explainReasoningEffortCustom = it)
+                        },
+                        onToggleAutoTranslateNext = {}
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithText("推理强度").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("解释推理强度").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("推理强度").performScrollTo()
+            .performTextReplacement("max")
+        compose.onNodeWithContentDescription("解释推理强度").performScrollTo()
+            .performTextReplacement("low")
+        assertEquals("max", translateCustom)
+        assertEquals("low", explainCustom)
     }
 
     @Test

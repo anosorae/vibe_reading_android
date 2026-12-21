@@ -586,6 +586,11 @@ class ReaderViewModel(
     fun updateEditExplainReasoningEffort(effort: ReasoningEffort) =
         llmEdit.updateExplainReasoningEffort(effort)
 
+    fun updateEditReasoningEffortCustom(value: String) = llmEdit.updateReasoningEffortCustom(value)
+
+    fun updateEditExplainReasoningEffortCustom(value: String) =
+        llmEdit.updateExplainReasoningEffortCustom(value)
+
     fun updateEditAutoTranslateNext(enabled: Boolean) = llmEdit.updateAutoTranslateNext(enabled)
 
     fun updateEditTemperature(value: Float) = llmEdit.updateTemperature(value)
@@ -623,6 +628,11 @@ class ReaderViewModel(
                             updated.reasoningEffort else fresh.reasoningEffort,
                         explainReasoningEffort = if (updated.explainReasoningEffort != previous.explainReasoningEffort)
                             updated.explainReasoningEffort else fresh.explainReasoningEffort,
+                        reasoningEffortCustom = if (updated.reasoningEffortCustom != previous.reasoningEffortCustom)
+                            updated.reasoningEffortCustom else fresh.reasoningEffortCustom,
+                        explainReasoningEffortCustom =
+                            if (updated.explainReasoningEffortCustom != previous.explainReasoningEffortCustom)
+                                updated.explainReasoningEffortCustom else fresh.explainReasoningEffortCustom,
                         autoTranslateNext = if (updated.autoTranslateNext != previous.autoTranslateNext)
                             updated.autoTranslateNext else fresh.autoTranslateNext,
                         temperature = if (updated.temperature != previous.temperature)
@@ -646,6 +656,10 @@ class ReaderViewModel(
     fun updateLlmReasoningEffort(effort: ReasoningEffort) = updateActiveProfile { it.copy(reasoningEffort = effort) }
     fun updateLlmExplainReasoningEffort(effort: ReasoningEffort) =
         updateActiveProfile { it.copy(explainReasoningEffort = effort) }
+    fun updateLlmReasoningEffortCustom(value: String) =
+        updateActiveProfile { it.copy(reasoningEffortCustom = value) }
+    fun updateLlmExplainReasoningEffortCustom(value: String) =
+        updateActiveProfile { it.copy(explainReasoningEffortCustom = value) }
 
     fun updateLlmAutoTranslateNext(enabled: Boolean) {
         updateActiveProfile { it.copy(autoTranslateNext = enabled) }

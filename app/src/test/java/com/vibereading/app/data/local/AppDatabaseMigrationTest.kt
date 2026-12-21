@@ -20,7 +20,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * v17 → v18 → v19 → v20 迁移测试：用真实 SQLite 文件库构造上版本 schema（含历史行），
+ * v17 → v18 → v19 → v20 → v21 迁移测试：用真实 SQLite 文件库构造上版本 schema（含历史行），
  * 校验新列、服务商/推理档位转换、凭据回填与模型缓存表创建。
  */
 @RunWith(RobolectricTestRunner::class)
@@ -43,14 +43,15 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
-    fun `migrate 17 to 20 preserves rows converts legacy thinking flags and seeds credentials`() = runBlocking {
+    fun `migrate 17 to 21 preserves rows converts legacy thinking flags and seeds credentials`() = runBlocking {
         createV17Database()
 
         val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
             .addMigrations(
                 AppDatabase.MIGRATION_17_18,
                 AppDatabase.MIGRATION_18_19,
-                AppDatabase.MIGRATION_19_20
+                AppDatabase.MIGRATION_19_20,
+                AppDatabase.MIGRATION_20_21
             )
             .build()
         try {
@@ -83,6 +84,8 @@ class AppDatabaseMigrationTest {
             val custom = profiles.first { it.id == 3L }
             assertEquals("custom-openai", custom.providerId)
             assertEquals(128_000, custom.contextWindow)
+            assertEquals(ReasoningEffort.DEFAULT, custom.reasoningEffort)
+            assertEquals("旧版未知模型档位迁移为手动值", "none", custom.reasoningEffortCustom)
 
             val openai = profiles.first { it.id == 4L }
             assertEquals("openai", openai.providerId)
@@ -101,6 +104,8 @@ class AppDatabaseMigrationTest {
             assertTrue("providerId" in columns)
             assertTrue("reasoningEffort" in columns)
             assertTrue("contextWindow" in columns)
+            assertTrue("reasoningEffortCustom" in columns)
+            assertTrue("explainReasoningEffortCustom" in columns)
             assertFalse("enableThinking" in columns)
             assertFalse("enableExplainThinking" in columns)
             assertEquals(
@@ -111,18 +116,22 @@ class AppDatabaseMigrationTest {
                 ),
                 columns(sqlite, "llm_provider_models")
             )
-            assertEquals(20, sqlite.version)
+            assertEquals(21, sqlite.version)
         } finally {
             db.close()
         }
     }
 
     @Test
-    fun `migrate 18 to 20 seeds credentials with active profile priority and normalized base`() = runBlocking {
+    fun `migrate 18 to 21 seeds credentials with active profile priority and normalized base`() = runBlocking {
         createV18Database()
 
         val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
-            .addMigrations(AppDatabase.MIGRATION_18_19, AppDatabase.MIGRATION_19_20)
+            .addMigrations(
+                AppDatabase.MIGRATION_18_19,
+                AppDatabase.MIGRATION_19_20,
+                AppDatabase.MIGRATION_20_21
+            )
             .build()
         try {
             // 同 providerId + 归一化 apiBase 冲突时活跃档案优先；Key/Base/providerId 去空白，Base 去尾斜杠；
@@ -137,7 +146,7 @@ class AppDatabaseMigrationTest {
                 ),
                 credentials
             )
-            assertEquals(20, db.openHelper.writableDatabase.version)
+            assertEquals(21, db.openHelper.writableDatabase.version)
             // 档案行保持完整
             val profiles = LlmProfileRepository(db.llmProfileDao(), db.llmCredentialDao(), db.llmModelDao()).profiles.first()
             assertEquals(8, profiles.size)
@@ -149,15 +158,15 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
-    fun `migrate 19 to 20 creates model cache table and preserves profiles and credentials`() = runBlocking {
+    fun `migrate 19 to 21 creates model cache table and preserves profiles and credentials`() = runBlocking {
         createV19Database()
 
         val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
-            .addMigrations(AppDatabase.MIGRATION_19_20)
+            .addMigrations(AppDatabase.MIGRATION_19_20, AppDatabase.MIGRATION_20_21)
             .build()
         try {
             val sqlite = db.openHelper.writableDatabase
-            assertEquals(20, sqlite.version)
+            assertEquals(21, sqlite.version)
             assertEquals(
                 setOf(
                     "providerId", "apiBase", "modelId", "name", "contextWindow",

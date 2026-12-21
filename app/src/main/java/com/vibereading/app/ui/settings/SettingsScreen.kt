@@ -88,6 +88,8 @@ fun SettingsScreen(
                 onOpenTranslationParams = onOpenTranslationParams,
                 onUpdateReasoningEffort = vm::updateReasoningEffort,
                 onUpdateExplainReasoningEffort = vm::updateExplainReasoningEffort,
+                onUpdateReasoningEffortCustom = vm::updateReasoningEffortCustom,
+                onUpdateExplainReasoningEffortCustom = vm::updateExplainReasoningEffortCustom,
                 onToggleAutoTranslateNext = vm::updateAutoTranslateNext
             )
             ReadingToolsSection(

@@ -695,11 +695,19 @@ class LlmEditController(
     fun updateModel(value: String) = updateDraft { draft ->
         val next = draft.withModelText(value)
         val info = LlmProviderCatalog.findModel(next.providerId, value)
-        if (info == null) next
-        else next.copy(
-            reasoningEffort = LlmProviderCatalog.normalizeEffort(info, next.reasoningEffort),
-            explainReasoningEffort = LlmProviderCatalog.normalizeEffort(info, next.explainReasoningEffort)
-        )
+        if (info == null) {
+            next
+        } else {
+            val unknown = LlmProviderCatalog.isReasoningUnknown(info)
+            next.copy(
+                reasoningEffort = if (unknown) ReasoningEffort.DEFAULT
+                else LlmProviderCatalog.normalizeEffort(info, next.reasoningEffort),
+                explainReasoningEffort = if (unknown) ReasoningEffort.DEFAULT
+                else LlmProviderCatalog.normalizeEffort(info, next.explainReasoningEffort),
+                reasoningEffortCustom = if (unknown) next.reasoningEffortCustom else "",
+                explainReasoningEffortCustom = if (unknown) next.explainReasoningEffortCustom else ""
+            )
+        }
     }
 
     fun selectProvider(providerId: String) {
@@ -746,6 +754,12 @@ class LlmEditController(
 
     fun updateExplainReasoningEffort(effort: ReasoningEffort) =
         updateDraft { it.copy(explainReasoningEffort = effort) }
+
+    fun updateReasoningEffortCustom(value: String) =
+        updateDraft { it.copy(reasoningEffortCustom = value) }
+
+    fun updateExplainReasoningEffortCustom(value: String) =
+        updateDraft { it.copy(explainReasoningEffortCustom = value) }
 
     fun updateAutoTranslateNext(enabled: Boolean) = updateDraft { it.copy(autoTranslateNext = enabled) }
 

@@ -165,8 +165,8 @@ class LlmEditControllerTest {
         controller.updateApiBase(" https://new.example.com  ")
         controller.updateModel(" model-b-new ")
         controller.updateContextWindow(96000)
-        controller.updateReasoningEffort(ReasoningEffort.MAX)
-        controller.updateExplainReasoningEffort(ReasoningEffort.LOW)
+        controller.updateReasoningEffortCustom("max")
+        controller.updateExplainReasoningEffortCustom("low")
         controller.save()
         val saved = awaitState(controller) { !it.isSaving && !it.isEditing }
 
@@ -184,8 +184,10 @@ class LlmEditControllerTest {
         assertEquals(profileB().maxOutputTokens, stored.maxOutputTokens)
         assertEquals(profileB().temperature, stored.temperature, 0.0001f)
         assertEquals(profileB().topP, stored.topP, 0.0001f)
-        assertEquals(ReasoningEffort.MAX, stored.reasoningEffort)
-        assertEquals(ReasoningEffort.LOW, stored.explainReasoningEffort)
+        assertEquals(ReasoningEffort.DEFAULT, stored.reasoningEffort)
+        assertEquals(ReasoningEffort.DEFAULT, stored.explainReasoningEffort)
+        assertEquals("max", stored.reasoningEffortCustom)
+        assertEquals("low", stored.explainReasoningEffortCustom)
         assertEquals(profileB().autoTranslateNext, stored.autoTranslateNext)
         assertFalse(db.llmProfileDao().getById(bId)!!.isActive)
         assertEquals(aId, repo.activeProfile.first()?.id)
@@ -217,7 +219,9 @@ class LlmEditControllerTest {
         assertEquals(profileA().maxOutputTokens, updated.maxOutputTokens)
         assertEquals(profileA().temperature, updated.temperature, 0.0001f)
         assertEquals(profileA().topP, updated.topP, 0.0001f)
-        assertEquals(profileA().reasoningEffort, updated.reasoningEffort)
+        // 未知模型原枚举档位迁移为手动原值，保存后继续保持
+        assertEquals(ReasoningEffort.DEFAULT, updated.reasoningEffort)
+        assertEquals("high", updated.reasoningEffortCustom)
         assertEquals("model-a-new", saved.draft.model)
         val stored = repo.getProfile(aId)!!
         assertEquals("model-a-new", stored.model)
@@ -898,9 +902,11 @@ class LlmEditControllerTest {
         assertEquals("glm-5.3", draft.model)
         assertEquals("切换服务商必须清空旧 Key，避免发往新主机", "", draft.apiKey)
         assertEquals(1_000_000, draft.contextWindow)
-        // glm-5.3 有可调档位并显示关闭档位，原 OFF 档位保持；HIGH 仍在可选档位内
-        assertEquals(ReasoningEffort.OFF, draft.reasoningEffort)
-        assertEquals(ReasoningEffort.HIGH, draft.explainReasoningEffort)
+        // 切服务商清空旧服务商手动推理强度；glm-5.3 强制思考无关闭档位，档位回退默认
+        assertEquals(ReasoningEffort.DEFAULT, draft.reasoningEffort)
+        assertEquals(ReasoningEffort.DEFAULT, draft.explainReasoningEffort)
+        assertEquals("", draft.reasoningEffortCustom)
+        assertEquals("", draft.explainReasoningEffortCustom)
     }
 
     @Test

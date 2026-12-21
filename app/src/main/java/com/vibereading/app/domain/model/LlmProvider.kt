@@ -44,12 +44,13 @@ enum class ReasoningEffort(val value: String, val label: String) {
     DEFAULT("default", "默认"),
     OFF("none", "关闭"),
     ON("on", "开启"),
-    MINIMAL("minimal", "最低"),
-    LOW("low", "低"),
-    MEDIUM("medium", "中"),
-    HIGH("high", "高"),
-    XHIGH("xhigh", "超高"),
-    MAX("max", "最大");
+    // 档位名保留模型/接口原词，不翻译
+    MINIMAL("minimal", "Minimal"),
+    LOW("low", "Low"),
+    MEDIUM("medium", "Medium"),
+    HIGH("high", "High"),
+    XHIGH("xhigh", "XHigh"),
+    MAX("max", "Max");
 
     companion object {
         fun fromValue(value: String?): ReasoningEffort =
@@ -167,30 +168,34 @@ object LlmProviderCatalog {
     }
 
     /**
+     * 模型推理元数据是否无法确定（未知模型或远程未声明是否支持推理）：
+     * 此时不猜测档位，由用户手动填写推理强度字符串（空 = 默认）。
+     */
+    fun isReasoningUnknown(info: LlmModelInfo?): Boolean =
+        info == null || info.reasoningSupported == null
+
+    /**
      * 当前模型可选推理强度档位（按固定顺序）：
      * - 模型明确不支持推理：仅「默认」；
-     * - 有具体档位：默认 + 关闭 + 各档位；
+     * - 有具体档位：默认 + 各档位（元数据可关闭时补「关闭」）；
      * - 仅支持开关：默认 + 关闭 + 开启；
-     * - 未知模型：提供通用档位，交给服务端按默认语义处理。
-     * 有可调档位的模型一律提供「关闭」；强制思考模型在请求层不下发关闭字段。
+     * - 推理元数据无法确定：返回空，由 UI 提供手动输入。
+     * 强制思考模型（如 GLM-5.3 系列）不提供「关闭」，避免出现等价于默认的重复选项。
      */
     fun reasoningChoices(info: LlmModelInfo?): List<ReasoningEffort> {
-        if (info == null) return GENERIC_CHOICES
+        if (info == null) return emptyList()
         if (info.reasoningSupported == false) return listOf(ReasoningEffort.DEFAULT)
-        if (info.reasoningSupported == null) return GENERIC_CHOICES
+        if (info.reasoningSupported == null) return emptyList()
+        val choices = mutableListOf(ReasoningEffort.DEFAULT)
+        val hasOff = info.reasoningToggle || info.efforts.any { it == ReasoningEffort.OFF }
+        if (hasOff) choices.add(ReasoningEffort.OFF)
         val explicit = info.efforts
             .filter { it != ReasoningEffort.DEFAULT && it != ReasoningEffort.OFF && it != ReasoningEffort.ON }
             .distinct()
             .sortedBy { it.ordinal }
-        val hasOff = info.reasoningToggle ||
-            info.efforts.any { it == ReasoningEffort.OFF } ||
-            explicit.isNotEmpty()
-        val choices = mutableListOf(ReasoningEffort.DEFAULT)
-        if (hasOff) choices.add(ReasoningEffort.OFF)
         when {
             explicit.isNotEmpty() -> choices.addAll(explicit)
             info.reasoningToggle -> choices.add(ReasoningEffort.ON)
-            info.efforts.any { it == ReasoningEffort.OFF } -> Unit
             // 明确支持推理但目录没有可调档位（如恒定思考模型）：只保留「默认」
             else -> return listOf(ReasoningEffort.DEFAULT)
         }
@@ -204,16 +209,6 @@ object LlmProviderCatalog {
     fun supportsTemperature(info: LlmModelInfo?): Boolean = info?.supportsTemperature != false
 
     fun supportsTopP(info: LlmModelInfo?): Boolean = info?.supportsTopP != false
-
-    private val GENERIC_LEVELS = listOf(
-        ReasoningEffort.LOW,
-        ReasoningEffort.MEDIUM,
-        ReasoningEffort.HIGH,
-        ReasoningEffort.XHIGH,
-        ReasoningEffort.MAX
-    )
-    private val GENERIC_CHOICES =
-        listOf(ReasoningEffort.DEFAULT, ReasoningEffort.OFF, ReasoningEffort.ON) + GENERIC_LEVELS
 
     private fun modelKey(raw: String): String = raw.trim().lowercase()
 

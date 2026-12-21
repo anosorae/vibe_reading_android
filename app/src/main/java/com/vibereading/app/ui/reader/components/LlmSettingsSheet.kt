@@ -54,6 +54,7 @@ import com.vibereading.app.ui.components.LlmEditorActions
 import com.vibereading.app.ui.components.LlmGroupCard
 import com.vibereading.app.ui.components.LlmGroupSection
 import com.vibereading.app.ui.components.LlmHeaderTextAction
+import com.vibereading.app.ui.components.LlmManualReasoningField
 import com.vibereading.app.ui.components.LlmModelPickerPanel
 import com.vibereading.app.ui.components.LlmProfileEditor
 import com.vibereading.app.ui.components.LlmProfileList
@@ -94,6 +95,9 @@ interface LlmSettingsSheetActions {
     fun selectActiveModel(info: LlmModelInfo)
     fun updateActiveReasoningEffort(effort: ReasoningEffort)
     fun updateActiveExplainReasoningEffort(effort: ReasoningEffort)
+    /** 未知模型手动填写推理强度字符串（空 = 默认）。 */
+    fun updateActiveReasoningEffortCustom(value: String) {}
+    fun updateActiveExplainReasoningEffortCustom(value: String) {}
     fun updateActiveAutoTranslateNext(enabled: Boolean)
     fun updateActiveContextWindow(value: Int)
     fun updateActiveChapterMaxChars(value: Int)
@@ -310,8 +314,21 @@ fun LlmSettingsSheet(
                                     state.llmSettings.providerId,
                                     state.llmSettings.model
                                 )
+                                val unknownReasoning = LlmProviderCatalog.isReasoningUnknown(activeInfo)
                                 val choices = LlmProviderCatalog.reasoningChoices(activeInfo)
-                                if (choices.size > 1) {
+                                if (unknownReasoning) {
+                                    LlmManualReasoningField(
+                                        label = "推理强度",
+                                        value = state.llmSettings.reasoningEffortCustom,
+                                        onValueChange = actions::updateActiveReasoningEffortCustom
+                                    )
+                                    LlmRowDivider()
+                                    LlmManualReasoningField(
+                                        label = "解释推理强度",
+                                        value = state.llmSettings.explainReasoningEffortCustom,
+                                        onValueChange = actions::updateActiveExplainReasoningEffortCustom
+                                    )
+                                } else if (choices.size > 1) {
                                     LlmChoiceRow(
                                         title = "推理强度",
                                         choices = choices,

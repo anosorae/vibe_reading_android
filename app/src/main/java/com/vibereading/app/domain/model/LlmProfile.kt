@@ -16,6 +16,9 @@ data class LlmProfile(
     val maxOutputTokens: Int = LlmDefaults.MAX_OUTPUT_TOKENS,
     val reasoningEffort: ReasoningEffort = LlmDefaults.DEFAULT_REASONING_EFFORT,
     val explainReasoningEffort: ReasoningEffort = LlmDefaults.DEFAULT_REASONING_EFFORT,
+    /** 未知模型手动填写的推理强度原值（空 = 默认；已知模型此字段为空）。 */
+    val reasoningEffortCustom: String = "",
+    val explainReasoningEffortCustom: String = "",
     val autoTranslateNext: Boolean = LlmDefaults.AUTO_TRANSLATE_NEXT, // 英文阅读时预译下一章
     val temperature: Float = LlmDefaults.TEMPERATURE,
     val topP: Float = LlmDefaults.TOP_P
@@ -32,6 +35,8 @@ fun LlmProfile.toLlmSettings(): LlmSettings = LlmSettings(
     maxOutputTokens = maxOutputTokens,
     reasoningEffort = reasoningEffort,
     explainReasoningEffort = explainReasoningEffort,
+    reasoningEffortCustom = reasoningEffortCustom,
+    explainReasoningEffortCustom = explainReasoningEffortCustom,
     autoTranslateNext = autoTranslateNext,
     temperature = temperature.coerceIn(0f, 2f),
     topP = topP.coerceIn(0f, 1f)
@@ -50,6 +55,8 @@ fun LlmSettings.toLlmProfile(name: String, id: Long = 0): LlmProfile = LlmProfil
     maxOutputTokens = maxOutputTokens,
     reasoningEffort = reasoningEffort,
     explainReasoningEffort = explainReasoningEffort,
+    reasoningEffortCustom = reasoningEffortCustom,
+    explainReasoningEffortCustom = explainReasoningEffortCustom,
     autoTranslateNext = autoTranslateNext,
     temperature = temperature,
     topP = topP

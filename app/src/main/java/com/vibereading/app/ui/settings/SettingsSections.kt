@@ -63,6 +63,7 @@ import com.vibereading.app.ui.components.LlmAdvancedParams
 import com.vibereading.app.ui.components.LlmChoiceRow
 import com.vibereading.app.ui.components.LlmContextOutputParams
 import com.vibereading.app.ui.components.LlmGroupSection
+import com.vibereading.app.ui.components.LlmManualReasoningField
 import com.vibereading.app.ui.components.LlmValueRow
 import com.vibereading.app.ui.components.SoftCard
 import com.vibereading.app.ui.theme.IndigoColors
@@ -170,6 +171,8 @@ internal fun LlmOverviewSection(
     onOpenTranslationParams: () -> Unit,
     onUpdateReasoningEffort: (ReasoningEffort) -> Unit,
     onUpdateExplainReasoningEffort: (ReasoningEffort) -> Unit,
+    onUpdateReasoningEffortCustom: (String) -> Unit,
+    onUpdateExplainReasoningEffortCustom: (String) -> Unit,
     onToggleAutoTranslateNext: (Boolean) -> Unit
 ) {
     // 推理强度在概览里直接展开选择（与阅读器弹层/编辑表单同一套 LlmChoiceRow），
@@ -178,6 +181,7 @@ internal fun LlmOverviewSection(
         state.llmSettings.providerId,
         state.llmSettings.model
     )
+    val reasoningUnknown = LlmProviderCatalog.isReasoningUnknown(modelInfo)
     val reasoningChoices = LlmProviderCatalog.reasoningChoices(modelInfo)
     var expandedKind by remember { mutableStateOf<String?>(null) }
     val translateEffort = state.llmSettings.reasoningEffort
@@ -198,7 +202,20 @@ internal fun LlmOverviewSection(
             onClick = onOpenTranslationParams
         )
         SectionDivider()
-        if (reasoningChoices.size > 1) {
+        if (reasoningUnknown) {
+            // 无法确定模型档位：不猜测，允许手动填写推理强度原值
+            LlmManualReasoningField(
+                label = "推理强度",
+                value = state.llmSettings.reasoningEffortCustom,
+                onValueChange = onUpdateReasoningEffortCustom
+            )
+            SectionDivider()
+            LlmManualReasoningField(
+                label = "解释推理强度",
+                value = state.llmSettings.explainReasoningEffortCustom,
+                onValueChange = onUpdateExplainReasoningEffortCustom
+            )
+        } else if (reasoningChoices.size > 1) {
             LlmChoiceRow(
                 title = "推理强度",
                 choices = reasoningChoices,

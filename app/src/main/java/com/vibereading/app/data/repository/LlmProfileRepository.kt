@@ -227,22 +227,43 @@ internal fun LlmProviderModelEntity.toDomain(): LlmModelInfo = LlmModelInfo(
 // 放在文件顶层且为 internal：单测直接复用同一份映射，不再手抄 13 个字段
 // （此前加字段时测试会静默漏测）。
 
-internal fun LlmProfileEntity.toDomain(): LlmProfile = LlmProfile(
-    id = id,
-    name = name,
-    providerId = providerId.ifBlank { LlmDefaults.PROVIDER_ID },
-    apiKey = apiKey,
-    apiBase = apiBase,
-    model = model,
-    contextWindow = contextWindow,
-    chapterMaxChars = chapterMaxChars,
-    maxOutputTokens = maxOutputTokens,
-    reasoningEffort = ReasoningEffort.fromValue(reasoningEffort),
-    explainReasoningEffort = ReasoningEffort.fromValue(explainReasoningEffort),
-    autoTranslateNext = autoTranslateNext,
-    temperature = temperature,
-    topP = topP
-)
+internal fun LlmProfileEntity.toDomain(): LlmProfile {
+    val resolvedProvider = providerId.ifBlank { LlmDefaults.PROVIDER_ID }
+    val unknownReasoning = LlmProviderCatalog.isReasoningUnknown(
+        LlmProviderCatalog.findModel(resolvedProvider, model)
+    )
+    val storedReasoning = ReasoningEffort.fromValue(reasoningEffort)
+    val storedExplain = ReasoningEffort.fromValue(explainReasoningEffort)
+    // 兼容升级前未知模型用枚举档位保存的数据：迁移为手动推理强度原值
+    val legacyReasoning = if (unknownReasoning && storedReasoning != ReasoningEffort.DEFAULT) {
+        storedReasoning.value
+    } else ""
+    val legacyExplain = if (unknownReasoning && storedExplain != ReasoningEffort.DEFAULT) {
+        storedExplain.value
+    } else ""
+    return LlmProfile(
+        id = id,
+        name = name,
+        providerId = resolvedProvider,
+        apiKey = apiKey,
+        apiBase = apiBase,
+        model = model,
+        contextWindow = contextWindow,
+        chapterMaxChars = chapterMaxChars,
+        maxOutputTokens = maxOutputTokens,
+        reasoningEffort = if (unknownReasoning) ReasoningEffort.DEFAULT else storedReasoning,
+        explainReasoningEffort = if (unknownReasoning) ReasoningEffort.DEFAULT else storedExplain,
+        reasoningEffortCustom = if (unknownReasoning) {
+            reasoningEffortCustom.trim().ifEmpty { legacyReasoning }
+        } else "",
+        explainReasoningEffortCustom = if (unknownReasoning) {
+            explainReasoningEffortCustom.trim().ifEmpty { legacyExplain }
+        } else "",
+        autoTranslateNext = autoTranslateNext,
+        temperature = temperature,
+        topP = topP
+    )
+}
 
 internal fun LlmProfile.toEntity(isActive: Boolean): LlmProfileEntity = LlmProfileEntity(
     id = id,
@@ -256,6 +277,8 @@ internal fun LlmProfile.toEntity(isActive: Boolean): LlmProfileEntity = LlmProfi
     maxOutputTokens = maxOutputTokens,
     reasoningEffort = reasoningEffort.value,
     explainReasoningEffort = explainReasoningEffort.value,
+    reasoningEffortCustom = reasoningEffortCustom.trim().lowercase(),
+    explainReasoningEffortCustom = explainReasoningEffortCustom.trim().lowercase(),
     autoTranslateNext = autoTranslateNext,
     temperature = temperature.coerceIn(0f, 2f),
     topP = topP.coerceIn(0f, 1f),

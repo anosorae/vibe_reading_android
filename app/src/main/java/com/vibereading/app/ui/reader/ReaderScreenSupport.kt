@@ -164,6 +164,9 @@ internal class ReaderScreenActions(private val vm: ReaderViewModel) :
         override fun updateMaxOutputTokens(value: Int) = vm.updateEditMaxOutputTokens(value)
         override fun updateReasoningEffort(effort: ReasoningEffort) = vm.updateEditReasoningEffort(effort)
         override fun updateExplainReasoningEffort(effort: ReasoningEffort) = vm.updateEditExplainReasoningEffort(effort)
+        override fun updateReasoningEffortCustom(value: String) = vm.updateEditReasoningEffortCustom(value)
+        override fun updateExplainReasoningEffortCustom(value: String) =
+            vm.updateEditExplainReasoningEffortCustom(value)
         override fun updateAutoTranslateNext(enabled: Boolean) = vm.updateEditAutoTranslateNext(enabled)
         override fun updateTemperature(value: Float) = vm.updateEditTemperature(value)
         override fun updateTopP(value: Float) = vm.updateEditTopP(value)
@@ -181,6 +184,9 @@ internal class ReaderScreenActions(private val vm: ReaderViewModel) :
         vm.selectActiveModel(info)
     override fun updateActiveReasoningEffort(effort: ReasoningEffort) = vm.updateLlmReasoningEffort(effort)
     override fun updateActiveExplainReasoningEffort(effort: ReasoningEffort) = vm.updateLlmExplainReasoningEffort(effort)
+    override fun updateActiveReasoningEffortCustom(value: String) = vm.updateLlmReasoningEffortCustom(value)
+    override fun updateActiveExplainReasoningEffortCustom(value: String) =
+        vm.updateLlmExplainReasoningEffortCustom(value)
     override fun updateActiveAutoTranslateNext(enabled: Boolean) = vm.updateLlmAutoTranslateNext(enabled)
     override fun updateActiveContextWindow(value: Int) = vm.updateLlmContextWindow(value)
     override fun updateActiveChapterMaxChars(value: Int) = vm.updateLlmChapterMaxChars(value)

@@ -14,7 +14,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * v20 基线 schema 回归测试（不再兼容旧版本：v17 → v18 → v19 → v20 迁移链见 AppDatabaseMigrationTest）。
+ * v21 基线 schema 回归测试（不再兼容旧版本：v17 → v18 → v19 → v20 → v21 迁移链见 AppDatabaseMigrationTest）。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -47,6 +47,8 @@ class AppDatabaseTest {
             assertTrue("contextWindow 应存在", "contextWindow" in profileColumns)
             assertTrue("reasoningEffort 应存在", "reasoningEffort" in profileColumns)
             assertTrue("explainReasoningEffort 应存在", "explainReasoningEffort" in profileColumns)
+            assertTrue("reasoningEffortCustom 应存在", "reasoningEffortCustom" in profileColumns)
+            assertTrue("explainReasoningEffortCustom 应存在", "explainReasoningEffortCustom" in profileColumns)
             assertFalse("旧列 enableThinking 已移除", "enableThinking" in profileColumns)
             assertFalse("旧列 enableExplainThinking 已移除", "enableExplainThinking" in profileColumns)
             assertFalse("enableContextBoost 不在基线 schema 中", "enableContextBoost" in profileColumns)
@@ -68,7 +70,7 @@ class AppDatabaseTest {
                 ),
                 columns(sqlite, "llm_provider_models")
             )
-            assertEquals(20, sqlite.version)
+            assertEquals(21, sqlite.version)
             assertNoForeignKeyViolations(sqlite)
         } finally {
             db.close()

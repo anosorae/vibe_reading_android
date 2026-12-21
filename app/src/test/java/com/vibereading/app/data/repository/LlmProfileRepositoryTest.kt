@@ -333,6 +333,27 @@ class LlmProfileRepositoryTest {
     }
 
     @Test
+    fun `profile custom reasoning effort round trips for unknown model`() = runBlocking {
+        val id = repo.addProfile(
+            LlmProfile(
+                name = "中转",
+                providerId = "custom-openai",
+                apiBase = "https://example.com/v1",
+                model = "Qwen3.6",
+                reasoningEffortCustom = "high",
+                explainReasoningEffortCustom = "none"
+            )
+        )
+        repo.setActive(id)
+        val stored = repo.activeProfile.first()!!
+        assertEquals(com.vibereading.app.domain.model.ReasoningEffort.DEFAULT, stored.reasoningEffort)
+        assertEquals("high", stored.reasoningEffortCustom)
+        assertEquals("none", stored.explainReasoningEffortCustom)
+        assertEquals("high", repo.activeLlmSettings.first().reasoningEffortCustom)
+        assertEquals("none", repo.activeLlmSettings.first().explainReasoningEffortCustom)
+    }
+
+    @Test
     fun `effectiveSettings fills remembered key when profile key blank`() = runBlocking {
         val profile = LlmProfile(
             name = "A",

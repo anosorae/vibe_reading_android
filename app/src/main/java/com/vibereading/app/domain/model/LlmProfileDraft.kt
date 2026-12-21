@@ -17,6 +17,9 @@ data class LlmProfileDraft(
     val maxOutputTokens: Int = LlmDefaults.MAX_OUTPUT_TOKENS,
     val reasoningEffort: ReasoningEffort = LlmDefaults.DEFAULT_REASONING_EFFORT,
     val explainReasoningEffort: ReasoningEffort = LlmDefaults.DEFAULT_REASONING_EFFORT,
+    /** 未知模型手动填写的推理强度原值（空 = 默认；已知模型由枚举档位决定）。 */
+    val reasoningEffortCustom: String = "",
+    val explainReasoningEffortCustom: String = "",
     val autoTranslateNext: Boolean = LlmDefaults.AUTO_TRANSLATE_NEXT,
     val temperature: Float = LlmDefaults.TEMPERATURE,
     val topP: Float = LlmDefaults.TOP_P
@@ -45,15 +48,25 @@ data class LlmProfileDraft(
             contextWindow = contextWindow.coerceAtLeast(1024),
             chapterMaxChars = chapterMaxChars,
             maxOutputTokens = normalizedMaxOutput,
-            reasoningEffort = if (info != null) {
+            reasoningEffort = if (LlmProviderCatalog.isReasoningUnknown(info)) {
+                ReasoningEffort.DEFAULT
+            } else {
                 LlmProviderCatalog.normalizeEffort(info, reasoningEffort)
-            } else {
-                reasoningEffort
             },
-            explainReasoningEffort = if (info != null) {
-                LlmProviderCatalog.normalizeEffort(info, explainReasoningEffort)
+            explainReasoningEffort = if (LlmProviderCatalog.isReasoningUnknown(info)) {
+                ReasoningEffort.DEFAULT
             } else {
-                explainReasoningEffort
+                LlmProviderCatalog.normalizeEffort(info, explainReasoningEffort)
+            },
+            reasoningEffortCustom = if (LlmProviderCatalog.isReasoningUnknown(info)) {
+                reasoningEffortCustom.trim().lowercase()
+            } else {
+                ""
+            },
+            explainReasoningEffortCustom = if (LlmProviderCatalog.isReasoningUnknown(info)) {
+                explainReasoningEffortCustom.trim().lowercase()
+            } else {
+                ""
             },
             autoTranslateNext = autoTranslateNext,
             temperature = temperature.coerceIn(0f, 2f),
@@ -80,7 +93,9 @@ data class LlmProfileDraft(
             // 内置服务商直接用服务商名；切到自定义服务商时清空旧名称供用户填写
             name = if (preset.category == LlmProviderCategory.CUSTOM) "" else preset.name,
             apiBase = preset.defaultApiBase,
-            apiKey = rememberedApiKey.trim()
+            apiKey = rememberedApiKey.trim(),
+            reasoningEffortCustom = "",
+            explainReasoningEffortCustom = ""
         )
         if (preset.defaultModel.isBlank()) {
             return base
@@ -96,12 +111,19 @@ data class LlmProfileDraft(
         val maxOutput = info.maxOutputTokens
             ?.let { minOf(maxOutputTokens, it) }
             ?: maxOutputTokens
+        val unknownReasoning = LlmProviderCatalog.isReasoningUnknown(info)
+        val modelChanged = info.id != model
+        val keepCustom = unknownReasoning && !modelChanged
         return copy(
             model = info.id,
             contextWindow = info.contextWindow ?: contextWindow,
             maxOutputTokens = maxOutput.coerceAtLeast(256),
-            reasoningEffort = LlmProviderCatalog.normalizeEffort(info, reasoningEffort),
-            explainReasoningEffort = LlmProviderCatalog.normalizeEffort(info, explainReasoningEffort)
+            reasoningEffort = if (unknownReasoning) ReasoningEffort.DEFAULT
+            else LlmProviderCatalog.normalizeEffort(info, reasoningEffort),
+            explainReasoningEffort = if (unknownReasoning) ReasoningEffort.DEFAULT
+            else LlmProviderCatalog.normalizeEffort(info, explainReasoningEffort),
+            reasoningEffortCustom = if (keepCustom) reasoningEffortCustom else "",
+            explainReasoningEffortCustom = if (keepCustom) explainReasoningEffortCustom else ""
         )
     }
 
@@ -119,6 +141,15 @@ data class LlmProfileDraft(
     companion object {
         fun fromProfile(profile: LlmProfile): LlmProfileDraft {
             val provider = LlmProviderCatalog.provider(profile.providerId)
+            val unknownReasoning = LlmProviderCatalog.isReasoningUnknown(
+                LlmProviderCatalog.findModel(provider.id, profile.model)
+            )
+            val legacyReasoning = profile.reasoningEffort.takeIf {
+                unknownReasoning && it != ReasoningEffort.DEFAULT
+            }?.value.orEmpty()
+            val legacyExplain = profile.explainReasoningEffort.takeIf {
+                unknownReasoning && it != ReasoningEffort.DEFAULT
+            }?.value.orEmpty()
             return LlmProfileDraft(
                 name = if (provider.category == LlmProviderCategory.CUSTOM) profile.name else provider.name,
                 providerId = provider.id,
@@ -128,8 +159,15 @@ data class LlmProfileDraft(
                 contextWindow = profile.contextWindow.coerceAtLeast(1024),
                 chapterMaxChars = profile.chapterMaxChars,
                 maxOutputTokens = profile.maxOutputTokens,
-                reasoningEffort = profile.reasoningEffort,
-                explainReasoningEffort = profile.explainReasoningEffort,
+                reasoningEffort = if (unknownReasoning) ReasoningEffort.DEFAULT else profile.reasoningEffort,
+                explainReasoningEffort = if (unknownReasoning) ReasoningEffort.DEFAULT
+                else profile.explainReasoningEffort,
+                reasoningEffortCustom = if (unknownReasoning) {
+                    profile.reasoningEffortCustom.trim().ifEmpty { legacyReasoning }
+                } else "",
+                explainReasoningEffortCustom = if (unknownReasoning) {
+                    profile.explainReasoningEffortCustom.trim().ifEmpty { legacyExplain }
+                } else "",
                 autoTranslateNext = profile.autoTranslateNext,
                 temperature = profile.temperature,
                 topP = profile.topP
@@ -138,6 +176,15 @@ data class LlmProfileDraft(
 
         fun fromSettings(settings: LlmSettings, name: String = ""): LlmProfileDraft {
             val provider = LlmProviderCatalog.provider(settings.providerId)
+            val unknownReasoning = LlmProviderCatalog.isReasoningUnknown(
+                LlmProviderCatalog.findModel(provider.id, settings.model)
+            )
+            val legacyReasoning = settings.reasoningEffort.takeIf {
+                unknownReasoning && it != ReasoningEffort.DEFAULT
+            }?.value.orEmpty()
+            val legacyExplain = settings.explainReasoningEffort.takeIf {
+                unknownReasoning && it != ReasoningEffort.DEFAULT
+            }?.value.orEmpty()
             return LlmProfileDraft(
                 name = if (provider.category == LlmProviderCategory.CUSTOM) name else provider.name,
                 providerId = provider.id,
@@ -147,8 +194,15 @@ data class LlmProfileDraft(
                 contextWindow = settings.contextWindow.coerceAtLeast(1024),
                 chapterMaxChars = settings.chapterMaxChars,
                 maxOutputTokens = settings.maxOutputTokens,
-                reasoningEffort = settings.reasoningEffort,
-                explainReasoningEffort = settings.explainReasoningEffort,
+                reasoningEffort = if (unknownReasoning) ReasoningEffort.DEFAULT else settings.reasoningEffort,
+                explainReasoningEffort = if (unknownReasoning) ReasoningEffort.DEFAULT
+                else settings.explainReasoningEffort,
+                reasoningEffortCustom = if (unknownReasoning) {
+                    settings.reasoningEffortCustom.trim().ifEmpty { legacyReasoning }
+                } else "",
+                explainReasoningEffortCustom = if (unknownReasoning) {
+                    settings.explainReasoningEffortCustom.trim().ifEmpty { legacyExplain }
+                } else "",
                 autoTranslateNext = settings.autoTranslateNext,
                 temperature = settings.temperature,
                 topP = settings.topP

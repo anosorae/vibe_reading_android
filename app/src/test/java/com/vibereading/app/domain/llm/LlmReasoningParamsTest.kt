@@ -187,10 +187,42 @@ class LlmReasoningParamsTest {
     }
 
     @Test
-    fun `openai style maps ON to high for unknown models`() {
+    fun `manual custom effort strings map by provider style for unknown models`() {
+        // 已知枚举词按原语义映射；未知词按方言原样下发
         assertEquals(
             mapOf("reasoning_effort" to "high"),
-            LlmReasoningParams.fieldsFor(preset("opencode-go"), "unknown-model", null, ReasoningEffort.ON)
+            LlmReasoningParams.fieldsFor(
+                preset("opencode-go"), "unknown-model", null, ReasoningEffort.DEFAULT, "on"
+            )
+        )
+        assertEquals(
+            mapOf("reasoning_effort" to "xhigh"),
+            LlmReasoningParams.fieldsFor(
+                preset("opencode-go"), "unknown-model", null, ReasoningEffort.DEFAULT, "xhigh"
+            )
+        )
+        assertEquals(
+            mapOf(
+                "enable_thinking" to true,
+                "chat_template_kwargs" to mapOf("enable_thinking" to true),
+                "reasoning_effort" to "ultra"
+            ),
+            LlmReasoningParams.fieldsFor(
+                preset("custom-openai"), "qwen3.6", null, ReasoningEffort.DEFAULT, "ultra"
+            )
+        )
+        assertEquals(
+            mapOf(
+                "enable_thinking" to false,
+                "chat_template_kwargs" to mapOf("enable_thinking" to false)
+            ),
+            LlmReasoningParams.fieldsFor(
+                preset("custom-openai"), "qwen3.6", null, ReasoningEffort.DEFAULT, "none"
+            )
+        )
+        assertEquals(
+            mapOf("thinking" to mapOf("type" to "adaptive"), "output_config" to mapOf("effort" to "ultra")),
+            LlmReasoningParams.anthropicFields(null, ReasoningEffort.DEFAULT, "ultra")
         )
     }
 

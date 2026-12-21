@@ -195,6 +195,10 @@ internal fun LlmSettingsDetailScreen(
             override fun updateReasoningEffort(effort: ReasoningEffort) = vm.updateEditReasoningEffort(effort)
             override fun updateExplainReasoningEffort(effort: ReasoningEffort) =
                 vm.updateEditExplainReasoningEffort(effort)
+            override fun updateReasoningEffortCustom(value: String) =
+                vm.updateEditReasoningEffortCustom(value)
+            override fun updateExplainReasoningEffortCustom(value: String) =
+                vm.updateEditExplainReasoningEffortCustom(value)
             override fun updateAutoTranslateNext(enabled: Boolean) = vm.updateEditAutoTranslateNext(enabled)
             override fun updateTemperature(value: Float) = vm.updateEditTemperature(value)
             override fun updateTopP(value: Float) = vm.updateEditTopP(value)

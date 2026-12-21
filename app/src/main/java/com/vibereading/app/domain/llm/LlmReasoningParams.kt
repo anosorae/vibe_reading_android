@@ -20,11 +20,30 @@ object LlmReasoningParams {
         preset: LlmProviderPreset,
         model: String,
         modelInfo: LlmModelInfo?,
-        effort: ReasoningEffort
+        effort: ReasoningEffort,
+        customEffort: String = ""
     ): Map<String, Any> {
         if (preset.protocol == LlmProtocol.ANTHROPIC_MESSAGES) return emptyMap()
+        val rawCustom = customEffort.trim()
+        if (rawCustom.isNotEmpty()) {
+            val known = reasoningOf(rawCustom)
+            return if (known != null) {
+                fieldsForEffective(preset, model, modelInfo, known)
+            } else {
+                fieldsForRawCustom(preset, model, modelInfo, rawCustom)
+            }
+        }
         val effective = LlmProviderCatalog.normalizeEffort(modelInfo, effort)
         if (effective == ReasoningEffort.DEFAULT) return emptyMap()
+        return fieldsForEffective(preset, model, modelInfo, effective)
+    }
+
+    private fun fieldsForEffective(
+        preset: LlmProviderPreset,
+        model: String,
+        modelInfo: LlmModelInfo?,
+        effective: ReasoningEffort
+    ): Map<String, Any> {
         // GLM-5.3 系列强制思考，关闭时省略 thinking 字段；发 thinking.type=disabled 会被服务端拒绝。
         if (effective == ReasoningEffort.OFF && isAlwaysThinkingGlm(modelInfo?.id ?: model)) {
             return emptyMap()
@@ -69,9 +88,35 @@ object LlmReasoningParams {
     }
 
     /** Anthropic Messages 原生协议的推理字段（thinking + output_config.effort）。 */
-    fun anthropicFields(modelInfo: LlmModelInfo?, effort: ReasoningEffort): Map<String, Any> {
+    fun anthropicFields(
+        modelInfo: LlmModelInfo?,
+        effort: ReasoningEffort,
+        customEffort: String = ""
+    ): Map<String, Any> {
+        val rawCustom = customEffort.trim()
+        if (rawCustom.isNotEmpty()) {
+            val known = reasoningOf(rawCustom)
+            if (known != null) return anthropicFieldsKnown(known)
+            val lower = rawCustom.lowercase()
+            if (lower == "default") return emptyMap()
+            val enabled = !isDisabledValue(lower)
+            return if (!enabled) {
+                mapOf("thinking" to mapOf("type" to "disabled"))
+            } else if (isEnabledOnlyValue(lower)) {
+                mapOf("thinking" to mapOf("type" to "adaptive"))
+            } else {
+                mapOf(
+                    "thinking" to mapOf("type" to "adaptive"),
+                    "output_config" to mapOf("effort" to rawCustom)
+                )
+            }
+        }
         val effective = LlmProviderCatalog.normalizeEffort(modelInfo, effort)
-        return when (effective) {
+        return anthropicFieldsKnown(effective)
+    }
+
+    private fun anthropicFieldsKnown(effective: ReasoningEffort): Map<String, Any> =
+        when (effective) {
             ReasoningEffort.DEFAULT -> emptyMap()
             ReasoningEffort.OFF -> mapOf("thinking" to mapOf("type" to "disabled"))
             ReasoningEffort.ON -> mapOf("thinking" to mapOf("type" to "adaptive"))
@@ -80,7 +125,56 @@ object LlmReasoningParams {
                 "output_config" to mapOf("effort" to effective.value)
             )
         }
+
+    /** 手动填写的非标准档位字符串：按方言原样下发（none/off/disabled 视为关闭）。 */
+    private fun fieldsForRawCustom(
+        preset: LlmProviderPreset,
+        model: String,
+        modelInfo: LlmModelInfo?,
+        rawValue: String
+    ): Map<String, Any> {
+        val lower = rawValue.lowercase()
+        if (lower == "default") return emptyMap()
+        val enabled = !isDisabledValue(lower)
+        return when (resolveStyle(preset, model, modelInfo)) {
+            LlmReasoningStyle.OPENAI_EFFORT ->
+                mapOf("reasoning_effort" to if (!enabled) "none" else rawValue)
+            LlmReasoningStyle.OPENROUTER -> if (!enabled) {
+                mapOf("reasoning" to mapOf("enabled" to false))
+            } else if (isEnabledOnlyValue(lower)) {
+                mapOf("reasoning" to mapOf("enabled" to true))
+            } else {
+                mapOf("reasoning" to mapOf("effort" to rawValue))
+            }
+            LlmReasoningStyle.THINKING_EFFORT -> buildMap {
+                put("thinking", mapOf("type" to if (enabled) "enabled" else "disabled"))
+                if (enabled && !isEnabledOnlyValue(lower)) {
+                    put("reasoning_effort", rawValue)
+                }
+            }
+            LlmReasoningStyle.QWEN -> buildMap {
+                put("enable_thinking", enabled)
+                put("chat_template_kwargs", mapOf("enable_thinking" to enabled))
+                if (enabled && !isEnabledOnlyValue(lower)) {
+                    put("reasoning_effort", rawValue)
+                }
+            }
+            LlmReasoningStyle.AUTO, LlmReasoningStyle.ANTHROPIC -> emptyMap()
+        }
     }
+
+    private fun reasoningOf(raw: String): ReasoningEffort? {
+        val normalized = raw.trim().lowercase()
+        return ReasoningEffort.entries.firstOrNull {
+            it.value == normalized || it.name.lowercase() == normalized
+        }
+    }
+
+    private fun isDisabledValue(lower: String): Boolean =
+        lower == "none" || lower == "off" || lower == "disabled" || lower == "false"
+
+    private fun isEnabledOnlyValue(lower: String): Boolean =
+        lower == "on" || lower == "enabled" || lower == "true"
 
     private fun isAlwaysThinkingGlm(modelId: String): Boolean =
         modelId.trim().lowercase().startsWith("glm-5.3")

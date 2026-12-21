@@ -257,7 +257,8 @@ class LlmApiService(
         topP: Float,
         maxTokens: Int,
         stream: Boolean,
-        effort: ReasoningEffort
+        effort: ReasoningEffort,
+        customEffort: String
     ): Request {
         return when (preset.protocol) {
             LlmProtocol.OPENAI_COMPATIBLE -> {
@@ -279,7 +280,9 @@ class LlmApiService(
                 if (LlmProviderCatalog.supportsTopP(modelInfo)) {
                     body["top_p"] = topP.coerceIn(0f, 1f)
                 }
-                body.putAll(LlmReasoningParams.fieldsFor(preset, settings.model, modelInfo, effort))
+                body.putAll(
+                    LlmReasoningParams.fieldsFor(preset, settings.model, modelInfo, effort, customEffort)
+                )
                 Request.Builder()
                     .url(chatCompletionsUrl(settings.apiBase))
                     .apply { applyChatHeaders(this, settings, preset, stream) }
@@ -300,7 +303,7 @@ class LlmApiService(
                 if (LlmProviderCatalog.supportsTopP(modelInfo)) {
                     body["top_p"] = topP.coerceIn(0f, 1f)
                 }
-                body.putAll(LlmReasoningParams.anthropicFields(modelInfo, effort))
+                body.putAll(LlmReasoningParams.anthropicFields(modelInfo, effort, customEffort))
                 Request.Builder()
                     .url(anthropicMessagesUrl(settings.apiBase))
                     .apply { applyChatHeaders(this, settings, preset, stream) }
@@ -339,6 +342,7 @@ class LlmApiService(
         topP: Float,
         requestedMaxTokens: Int,
         effort: ReasoningEffort,
+        customEffort: String,
         tag: String,
         fallbackMessage: String,
         allowReasoningFallback: Boolean = false
@@ -366,7 +370,8 @@ class LlmApiService(
                     topP = topP,
                     maxTokens = budget.maxOutputTokens,
                     stream = false,
-                    effort = effort
+                    effort = effort,
+                    customEffort = customEffort
                 )
                 client.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) {
@@ -461,7 +466,8 @@ class LlmApiService(
                 topP = settings.topP,
                 maxTokens = budget.maxOutputTokens,
                 stream = true,
-                effort = settings.reasoningEffort
+                effort = settings.reasoningEffort,
+                customEffort = settings.reasoningEffortCustom
             )
 
             call = client.newCall(request)
@@ -618,6 +624,7 @@ class LlmApiService(
             topP = settings.topP,
             requestedMaxTokens = CONNECTION_TEST_MAX_TOKENS,
             effort = settings.reasoningEffort,
+            customEffort = settings.reasoningEffortCustom,
             tag = "连接测试",
             fallbackMessage = "请求配置无效"
         ).map { it.ifBlank { "连接成功" } }
@@ -641,6 +648,7 @@ class LlmApiService(
             topP = EXPLAIN_TOP_P,
             requestedMaxTokens = EXPLAIN_MAX_TOKENS,
             effort = settings.explainReasoningEffort,
+            customEffort = settings.explainReasoningEffortCustom,
             tag = "单词解释",
             fallbackMessage = "解释请求失败",
             allowReasoningFallback = true

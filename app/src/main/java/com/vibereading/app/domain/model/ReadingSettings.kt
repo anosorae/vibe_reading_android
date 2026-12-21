@@ -43,6 +43,9 @@ data class LlmSettings(
     val maxOutputTokens: Int = LlmDefaults.MAX_OUTPUT_TOKENS,
     val reasoningEffort: ReasoningEffort = LlmDefaults.DEFAULT_REASONING_EFFORT,
     val explainReasoningEffort: ReasoningEffort = LlmDefaults.DEFAULT_REASONING_EFFORT,
+    /** 未知模型手动填写的推理强度原值（空 = 默认；已知模型由枚举档位决定，此字段为空）。 */
+    val reasoningEffortCustom: String = "",
+    val explainReasoningEffortCustom: String = "",
     val autoTranslateNext: Boolean = LlmDefaults.AUTO_TRANSLATE_NEXT, // 英文阅读时预译下一章
     val temperature: Float = LlmDefaults.TEMPERATURE,
     val topP: Float = LlmDefaults.TOP_P

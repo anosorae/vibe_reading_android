@@ -108,6 +108,9 @@ interface LlmEditorActions {
     fun updateMaxOutputTokens(value: Int)
     fun updateReasoningEffort(effort: ReasoningEffort)
     fun updateExplainReasoningEffort(effort: ReasoningEffort)
+    /** 未知模型手动填写推理强度字符串（空 = 默认）。 */
+    fun updateReasoningEffortCustom(value: String) {}
+    fun updateExplainReasoningEffortCustom(value: String) {}
     fun updateAutoTranslateNext(enabled: Boolean)
     fun updateTemperature(value: Float)
     fun updateTopP(value: Float)
@@ -460,6 +463,7 @@ fun LlmProfileEditor(
     // 新建配置页只负责连接服务商并选择初始模型；翻译行为与高级参数属于运行时翻译设置，
     // 不在首次添加服务商时打扰用户（编辑已有配置时才展示；测试连接落库后仍保持隐藏）。
     val showTranslationBehavior = !state.isNewProfile && !state.startedAsNew
+    val reasoningUnknown = LlmProviderCatalog.isReasoningUnknown(modelInfo)
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -548,7 +552,23 @@ fun LlmProfileEditor(
         // ── 翻译行为（仅编辑已有配置时展示；新建配置页不出现） ──
         if (showTranslationBehavior) {
             LlmGroupSection(title = "翻译行为") {
-                if (reasoningChoices.size > 1) {
+                if (reasoningUnknown) {
+                    // 无法确定模型支持的档位时不猜测，允许手动填写推理强度原值
+                    LlmManualReasoningField(
+                        label = "推理强度",
+                        value = draft.reasoningEffortCustom,
+                        onValueChange = actions::updateReasoningEffortCustom
+                    )
+                    LlmRowDivider()
+                    LlmManualReasoningField(
+                        label = "解释推理强度",
+                        value = draft.explainReasoningEffortCustom,
+                        onValueChange = actions::updateExplainReasoningEffortCustom
+                    )
+                    if (showAutoTranslateNext) {
+                        LlmRowDivider()
+                    }
+                } else if (reasoningChoices.size > 1) {
                     LlmChoiceRow(
                         title = "推理强度",
                         choices = reasoningChoices,
@@ -582,6 +602,11 @@ fun LlmProfileEditor(
                 } else {
                     LlmValueRow(
                         title = "推理强度",
+                        value = if (modelInfo?.reasoningSupported == false) "当前模型不支持" else "当前模型固定"
+                    )
+                    LlmRowDivider()
+                    LlmValueRow(
+                        title = "解释推理强度",
                         value = if (modelInfo?.reasoningSupported == false) "当前模型不支持" else "当前模型固定"
                     )
                     if (showAutoTranslateNext) {
@@ -794,9 +819,30 @@ private fun LlmNavInfoRow(
     }
 }
 
+/** 未知模型的推理强度手动输入行：留空表示默认，不猜测模型档位。 */
+@Composable
+fun LlmManualReasoningField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LlmFieldRow(
+        label = label,
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        placeholder = "留空为默认，可填 low / high / max",
+        keyboardOptions = KeyboardOptions(
+            autoCorrectEnabled = false,
+            imeAction = ImeAction.Next
+        )
+    )
+}
+
 /** 分组内联输入行：小标签 + 16sp 输入值 + 可选尾部 48dp 图标/动态错误行（无描边输入框）。 */
 @Composable
-private fun LlmFieldRow(
+fun LlmFieldRow(
     label: String,
     value: String,
     onValueChange: (String) -> Unit,

@@ -22,11 +22,11 @@ import com.vibereading.app.data.local.entity.LlmProviderModelEntity
 import com.vibereading.app.data.local.entity.ReadingTimeEntity
 
 /**
- * 本地库（Room v20：LLM 配置支持服务商、推理强度与上下文窗口；按服务商记忆 API Key，
- * 并缓存各服务商拉取到的模型列表）。
+ * 本地库（Room v21：LLM 配置支持服务商、推理强度与上下文窗口；按服务商记忆 API Key，
+ * 缓存各服务商拉取到的模型列表，并为未知模型保留手动推理强度原值）。
  *
  * 不再兼容旧版本 App：v2→v17 的迁移链已删除，后续 schema 变更从 v17 起
- * 重新累积 `MIGRATION_17_18` / `MIGRATION_18_19` / `MIGRATION_19_20`…。
+ * 重新累积 `MIGRATION_17_18` / `MIGRATION_18_19` / `MIGRATION_19_20` / `MIGRATION_20_21`…。
  * 旧版本数据库将被 Room 按版本不匹配拒绝打开。
  */
 @Database(
@@ -39,7 +39,7 @@ import com.vibereading.app.data.local.entity.ReadingTimeEntity
         LlmCredentialEntity::class,
         LlmProviderModelEntity::class
     ],
-    version = 20,
+    version = 21,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -198,6 +198,20 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v20 → v21：未知模型可手动填写推理强度原值，新增两个自定义推理强度列。
+         */
+        val MIGRATION_20_21: Migration = object : Migration(20, 21) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `llm_profiles` ADD COLUMN `reasoningEffortCustom` TEXT NOT NULL DEFAULT ''"
+                )
+                db.execSQL(
+                    "ALTER TABLE `llm_profiles` ADD COLUMN `explainReasoningEffortCustom` TEXT NOT NULL DEFAULT ''"
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -205,7 +219,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "vibe_reading"
                 )
-                    .addMigrations(MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20)
+                    .addMigrations(MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21)
                     .build()
                 INSTANCE = instance
                 instance

@@ -227,6 +227,12 @@ class SettingsViewModel(
     fun updateEditExplainReasoningEffort(effort: ReasoningEffort) =
         llmEdit.updateExplainReasoningEffort(effort)
 
+    fun updateEditReasoningEffortCustom(value: String) =
+        llmEdit.updateReasoningEffortCustom(value)
+
+    fun updateEditExplainReasoningEffortCustom(value: String) =
+        llmEdit.updateExplainReasoningEffortCustom(value)
+
     fun updateEditAutoTranslateNext(enabled: Boolean) = llmEdit.updateAutoTranslateNext(enabled)
 
     fun updateEditTemperature(value: Float) = llmEdit.updateTemperature(value)
@@ -292,6 +298,20 @@ class SettingsViewModel(
         updateActiveProfile(
             optimistic = { it.copy(explainReasoningEffort = effort) },
             transform = { it.copy(explainReasoningEffort = effort) }
+        )
+    }
+
+    fun updateReasoningEffortCustom(value: String) {
+        updateActiveProfile(
+            optimistic = { it.copy(reasoningEffortCustom = value) },
+            transform = { it.copy(reasoningEffortCustom = value) }
+        )
+    }
+
+    fun updateExplainReasoningEffortCustom(value: String) {
+        updateActiveProfile(
+            optimistic = { it.copy(explainReasoningEffortCustom = value) },
+            transform = { it.copy(explainReasoningEffortCustom = value) }
         )
     }
 

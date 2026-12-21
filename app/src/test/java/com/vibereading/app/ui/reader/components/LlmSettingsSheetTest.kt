@@ -1,6 +1,7 @@
 package com.vibereading.app.ui.reader.components
 
 import androidx.compose.material3.Text
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -108,6 +109,40 @@ class LlmSettingsSheetTest {
     }
 
     @Test
+    fun `unknown model sheet exposes manual reasoning fields`() {
+        val actions = RecordingSheetActions()
+        val settingsState = mutableStateOf(
+            LlmSettings(
+                providerId = "custom-openai",
+                apiBase = "https://example.com/v1",
+                model = "Qwen3.6",
+                reasoningEffortCustom = "high",
+                explainReasoningEffortCustom = "none"
+            )
+        )
+        actions.onCustomReasoning = { settingsState.value = settingsState.value.copy(reasoningEffortCustom = it) }
+        actions.onCustomExplain = { settingsState.value = settingsState.value.copy(explainReasoningEffortCustom = it) }
+        compose.setContent {
+            ReaderSheetTheme(isDark = false) {
+                LlmSettingsSheet(
+                    state = sheetState().copy(llmSettings = settingsState.value),
+                    actions = actions,
+                    isDark = false
+                )
+            }
+        }
+
+        compose.onNodeWithText("推理强度").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("解释推理强度").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("推理强度").performScrollTo()
+            .performTextReplacement("max")
+        compose.onNodeWithContentDescription("解释推理强度").performScrollTo()
+            .performTextReplacement("low")
+        assertEquals(listOf("max"), actions.customReasoningEfforts)
+        assertEquals(listOf("low"), actions.customExplainEfforts)
+    }
+
+    @Test
     fun `active model row opens all provider models and switches directly without adding config`() {
         val actions = RecordingSheetActions()
         val models = listOf(
@@ -178,13 +213,13 @@ class LlmSettingsSheetTest {
 
         compose.onNodeWithText("推理强度").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("低").performScrollTo().performClick()
+        compose.onNodeWithText("Low").performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals(listOf(ReasoningEffort.LOW), actions.reasoningEfforts)
 
         compose.onNodeWithText("解释推理强度").performScrollTo().performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("最大").performScrollTo().performClick()
+        compose.onNodeWithText("Max").performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals(listOf(ReasoningEffort.MAX), actions.explainReasoningEfforts)
     }
@@ -313,6 +348,10 @@ class LlmSettingsSheetTest {
         val autoTranslateNextValues = mutableListOf<Boolean>()
         val reasoningEfforts = mutableListOf<ReasoningEffort>()
         val explainReasoningEfforts = mutableListOf<ReasoningEffort>()
+        val customReasoningEfforts = mutableListOf<String>()
+        val customExplainEfforts = mutableListOf<String>()
+        var onCustomReasoning: (String) -> Unit = {}
+        var onCustomExplain: (String) -> Unit = {}
         var cancelCount = 0
         override val editor = RecordingEditorActions()
 
@@ -327,6 +366,14 @@ class LlmSettingsSheetTest {
         override fun updateActiveReasoningEffort(effort: ReasoningEffort) { reasoningEfforts += effort }
         override fun updateActiveExplainReasoningEffort(effort: ReasoningEffort) {
             explainReasoningEfforts += effort
+        }
+        override fun updateActiveReasoningEffortCustom(value: String) {
+            customReasoningEfforts += value
+            onCustomReasoning(value)
+        }
+        override fun updateActiveExplainReasoningEffortCustom(value: String) {
+            customExplainEfforts += value
+            onCustomExplain(value)
         }
         override fun updateActiveAutoTranslateNext(enabled: Boolean) { autoTranslateNextValues += enabled }
         override fun updateActiveContextWindow(value: Int) = Unit

@@ -86,13 +86,57 @@ class LlmProviderCatalogTest {
     }
 
     @Test
+    fun `reasoning effort levels keep canonical english labels`() {
+        assertEquals("默认", ReasoningEffort.DEFAULT.label)
+        assertEquals("关闭", ReasoningEffort.OFF.label)
+        assertEquals("开启", ReasoningEffort.ON.label)
+        assertEquals("Minimal", ReasoningEffort.MINIMAL.label)
+        assertEquals("Low", ReasoningEffort.LOW.label)
+        assertEquals("Medium", ReasoningEffort.MEDIUM.label)
+        assertEquals("High", ReasoningEffort.HIGH.label)
+        assertEquals("XHigh", ReasoningEffort.XHIGH.label)
+        assertEquals("Max", ReasoningEffort.MAX.label)
+    }
+
+    @Test
+    fun `unknown model reasoning uses manual custom value and known model clears it`() {
+        val draft = LlmProfileDraft(
+            providerId = "custom-openai",
+            apiBase = "https://api.example.com/v1",
+            model = "Qwen3.6",
+            reasoningEffort = ReasoningEffort.HIGH,
+            explainReasoningEffort = ReasoningEffort.OFF,
+            reasoningEffortCustom = " High ",
+            explainReasoningEffortCustom = "None"
+        )
+        val profile = draft.toProfile()
+        assertEquals("未知模型不保留猜测的枚举档位", ReasoningEffort.DEFAULT, profile.reasoningEffort)
+        assertEquals(ReasoningEffort.DEFAULT, profile.explainReasoningEffort)
+        assertEquals("high", profile.reasoningEffortCustom)
+        assertEquals("none", profile.explainReasoningEffortCustom)
+        assertEquals("high", profile.toLlmSettings().reasoningEffortCustom)
+        assertEquals("none", profile.toLlmSettings().explainReasoningEffortCustom)
+
+        val known = draft.selectModel(LlmProviderCatalog.findModel("deepseek", "deepseek-v4-flash")!!)
+        assertEquals("", known.reasoningEffortCustom)
+        assertEquals("", known.explainReasoningEffortCustom)
+    }
+
+    @Test
     fun `reasoningChoices follows model metadata`() {
-        val generic = LlmProviderCatalog.reasoningChoices(null)
-        assertTrue(generic.containsAll(listOf(
-            ReasoningEffort.DEFAULT, ReasoningEffort.OFF, ReasoningEffort.ON,
-            ReasoningEffort.LOW, ReasoningEffort.MEDIUM, ReasoningEffort.HIGH,
-            ReasoningEffort.XHIGH, ReasoningEffort.MAX
-        )))
+        // 未知模型 / 推理支持未知：不猜测档位，交给用户手动填写
+        assertTrue(LlmProviderCatalog.isReasoningUnknown(null))
+        assertTrue(
+            LlmProviderCatalog.isReasoningUnknown(
+                LlmModelInfo(id = "x", reasoningSupported = null)
+            )
+        )
+        assertTrue(LlmProviderCatalog.reasoningChoices(null).isEmpty())
+        assertTrue(
+            LlmProviderCatalog.reasoningChoices(
+                LlmModelInfo(id = "x", reasoningSupported = null)
+            ).isEmpty()
+        )
 
         assertEquals(
             listOf(ReasoningEffort.DEFAULT),
@@ -109,11 +153,11 @@ class LlmProviderCatalogTest {
             LlmProviderCatalog.reasoningChoices(deepseek)
         )
 
-        // GLM-5.3：有可调档位，关闭选项可见（请求层对强制思考模型省略关闭字段）
+        // GLM-5.3：强制思考，不提供关闭档位
         val glm = LlmProviderCatalog.findModel("opencode-go", "glm-5.3")!!
         assertEquals(
             listOf(
-                ReasoningEffort.DEFAULT, ReasoningEffort.OFF,
+                ReasoningEffort.DEFAULT,
                 ReasoningEffort.LOW, ReasoningEffort.HIGH, ReasoningEffort.MAX
             ),
             LlmProviderCatalog.reasoningChoices(glm)
@@ -185,7 +229,7 @@ class LlmProviderCatalogTest {
         assertEquals("glm-5.3", switched.model)
         assertEquals("切换服务商清空旧 Key", "", switched.apiKey)
         assertEquals(1_000_000, switched.contextWindow)
-        assertEquals(ReasoningEffort.OFF, switched.reasoningEffort)
+        assertEquals(ReasoningEffort.DEFAULT, switched.reasoningEffort)
 
         val same = switched.copy(apiKey = "sk-new").selectProvider(LlmProviderCatalog.provider("opencode-go"))
         assertEquals("同一服务商保留 Key", "sk-new", same.apiKey)
@@ -261,10 +305,10 @@ class LlmProviderCatalogTest {
         assertEquals("切换模型保留 API Key", "sk-keep", keyed.selectModel(info).apiKey)
         assertEquals("手改模型保留 API Key", "sk-keep", keyed.withModelText("custom-model").apiKey)
 
-        // GLM-5.3 关闭档位可见：explain 的 OFF 保持；MAX 仍为合法档位
+        // GLM-5.3 强制思考无关闭档位：explain 的 OFF 回退默认；MAX 仍为合法档位
         val glmDraft = next.selectModel(LlmProviderCatalog.findModel("opencode-go", "glm-5.3")!!)
         assertEquals(ReasoningEffort.MAX, glmDraft.reasoningEffort)
-        assertEquals(ReasoningEffort.OFF, glmDraft.explainReasoningEffort)
+        assertEquals(ReasoningEffort.DEFAULT, glmDraft.explainReasoningEffort)
         assertEquals(1_000_000, glmDraft.contextWindow)
     }
 

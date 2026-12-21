@@ -86,6 +86,8 @@ fun SettingsScreen(
                 state = state,
                 onOpenLlmSettings = onOpenLlmSettings,
                 onOpenTranslationParams = onOpenTranslationParams,
+                onUpdateReasoningEffort = vm::updateReasoningEffort,
+                onUpdateExplainReasoningEffort = vm::updateExplainReasoningEffort,
                 onToggleAutoTranslateNext = vm::updateAutoTranslateNext
             )
             ReadingToolsSection(

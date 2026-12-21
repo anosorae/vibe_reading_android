@@ -88,6 +88,8 @@ class SettingsSectionsTest {
                     ),
                     onOpenLlmSettings = {},
                     onOpenTranslationParams = {},
+                    onUpdateReasoningEffort = {},
+                    onUpdateExplainReasoningEffort = {},
                     onToggleAutoTranslateNext = {}
                 )
             }
@@ -108,6 +110,51 @@ class SettingsSectionsTest {
         compose.onAllNodesWithText("配置 AI 模型与翻译行为").assertCountEquals(0)
         compose.onAllNodesWithText("允许模型输出思考过程").assertCountEquals(0)
         compose.onAllNodesWithText("单章字符上限、最大输出 Token、采样温度等").assertCountEquals(0)
+    }
+
+    @Test
+    fun `overview reasoning rows expand inline and update active effort`() {
+        var updatedTranslate: ReasoningEffort? = null
+        var updatedExplain: ReasoningEffort? = null
+        var openedLlmConfig = 0
+        compose.setContent {
+            MaterialTheme {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    LlmOverviewSection(
+                        state = SettingsUiState(
+                            profiles = emptyList(),
+                            llmSettings = LlmSettings(
+                                providerId = "deepseek",
+                                model = "deepseek-v4-flash",
+                                reasoningEffort = ReasoningEffort.HIGH,
+                                explainReasoningEffort = ReasoningEffort.OFF
+                            )
+                        ),
+                        onOpenLlmSettings = { openedLlmConfig++ },
+                        onOpenTranslationParams = {},
+                        onUpdateReasoningEffort = { updatedTranslate = it },
+                        onUpdateExplainReasoningEffort = { updatedExplain = it },
+                        onToggleAutoTranslateNext = {}
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithText("翻译推理强度").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("低").performScrollTo().performClick()
+        assertEquals(ReasoningEffort.LOW, updatedTranslate)
+        assertEquals(0, openedLlmConfig)
+
+        compose.onNodeWithText("解释推理强度").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("最大").performScrollTo().performClick()
+        assertEquals(ReasoningEffort.MAX, updatedExplain)
+        assertEquals(0, openedLlmConfig)
     }
 
     @Test
@@ -138,8 +185,9 @@ class SettingsSectionsTest {
         }
 
         // 分组卡片字段行：不再有 M3 描边输入框，标签与值直接落在卡片行里
-        // 内置服务商直接用服务商名，不显示配置名称输入
+        // 内置服务商直接用服务商名，不显示名称输入行
         compose.onAllNodesWithText("配置名称").assertCountEquals(0)
+        compose.onAllNodesWithText("服务商名称").assertCountEquals(0)
         compose.onNodeWithText("服务商").assertIsDisplayed()
         compose.onNodeWithText("DeepSeek").assertIsDisplayed()
         compose.onNodeWithText("模型").assertIsDisplayed()
@@ -180,6 +228,7 @@ class SettingsSectionsTest {
         val explainEfforts = mutableListOf<ReasoningEffort>()
         val autoNext = mutableListOf<Boolean>()
         val contextValues = mutableListOf<Int>()
+        var providerPickerOpens = 0
         val actions = object : LlmEditorActions {
             override fun updateName(value: String) { names += value }
             override fun updateApiKey(value: String) { apiKeys += value }
@@ -217,16 +266,21 @@ class SettingsSectionsTest {
                             )
                         ),
                         actions = actions,
-                        onOpenProviderPicker = {},
+                        onOpenProviderPicker = { providerPickerOpens++ },
                         onOpenModelPicker = {}
                     )
                 }
             }
         }
 
-        compose.onNodeWithContentDescription("配置名称").performClick()
-        compose.onNodeWithContentDescription("配置名称").performTextInput("我的配置")
+        // 自定义服务商没有单独的配置名称行，直接修改服务商名称
+        compose.onAllNodesWithText("配置名称").assertCountEquals(0)
+        compose.onNodeWithText("服务商名称").assertIsDisplayed()
+        compose.onNodeWithContentDescription("服务商名称").performClick()
+        compose.onNodeWithContentDescription("服务商名称").performTextInput("我的配置")
         assertEquals(listOf("我的配置"), names)
+        compose.onNodeWithText("更换").performClick()
+        assertEquals(1, providerPickerOpens)
 
         compose.onNodeWithContentDescription("API Key").performScrollTo().performClick()
         compose.onNodeWithContentDescription("API Key").performTextInput("sk-123456")

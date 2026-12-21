@@ -465,25 +465,30 @@ fun LlmProfileEditor(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // ── 配置：仅自定义服务商可编辑配置名称，内置服务商直接用服务商名 ──
+        // ── 配置：内置服务商直接用服务商名；自定义服务商可直接修改服务商名称 ──
         LlmGroupCard {
             if (showName && preset.category == LlmProviderCategory.CUSTOM) {
                 LlmFieldRow(
-                    label = "配置名称",
+                    label = "服务商名称",
                     value = draft.name,
                     onValueChange = actions::updateName,
-                    placeholder = "未命名配置",
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
+                    placeholder = "自定义服务商名称",
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    trailingIcon = {
+                        LlmHeaderTextAction(label = "更换", onClick = onOpenProviderPicker)
+                    },
+                    supporting = providerSupporting
+                )
+                LlmRowDivider()
+            } else {
+                LlmNavInfoRow(
+                    label = "服务商",
+                    value = preset.name,
+                    supporting = providerSupporting,
+                    onClick = onOpenProviderPicker
                 )
                 LlmRowDivider()
             }
-            LlmNavInfoRow(
-                label = "服务商",
-                value = preset.name,
-                supporting = providerSupporting,
-                onClick = onOpenProviderPicker
-            )
-            LlmRowDivider()
             LlmNavInfoRow(
                 label = "模型",
                 value = modelName.ifEmpty { "未选择" },
@@ -800,6 +805,7 @@ private fun LlmFieldRow(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
     trailingIcon: (@Composable () -> Unit)? = null,
+    supporting: String? = null,
     error: String? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -855,6 +861,17 @@ private fun LlmFieldRow(
                 )
             }
             trailingIcon?.invoke()
+        }
+        if (!supporting.isNullOrBlank()) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                supporting,
+                fontSize = 12.5.sp,
+                lineHeight = 17.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
         if (!error.isNullOrBlank()) {
             Spacer(Modifier.height(4.dp))

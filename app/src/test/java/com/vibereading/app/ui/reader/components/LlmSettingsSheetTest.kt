@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import com.vibereading.app.domain.model.LlmModelInfo
 import com.vibereading.app.domain.model.LlmProfile
 import com.vibereading.app.domain.model.LlmProfileDraft
@@ -211,8 +212,9 @@ class LlmSettingsSheetTest {
         compose.onNodeWithText("编辑服务商").assertIsDisplayed()
         compose.onNodeWithText("返回").assertIsDisplayed()
         compose.onNodeWithText("保存").assertIsDisplayed()
-        // 内置服务商不显示配置名称输入
+        // 内置服务商不显示名称输入，直接用服务商名
         compose.onAllNodesWithText("配置名称").assertCountEquals(0)
+        compose.onAllNodesWithText("服务商名称").assertCountEquals(0)
         compose.onNodeWithText("API Key").assertIsDisplayed()
         compose.onNodeWithText("服务商").assertIsDisplayed()
         compose.onNodeWithText("模型").assertIsDisplayed()
@@ -255,14 +257,51 @@ class LlmSettingsSheetTest {
         }
         compose.onNodeWithText("新建服务商").assertIsDisplayed()
         compose.onNodeWithText("保存").assertIsDisplayed()
-        // 内置服务商不显示配置名称输入，直接用服务商名
+        // 内置服务商不显示名称输入，直接用服务商名
         compose.onAllNodesWithText("配置名称").assertCountEquals(0)
+        compose.onAllNodesWithText("服务商名称").assertCountEquals(0)
         compose.onNodeWithText("服务商").assertIsDisplayed()
         // 新建服务商页不出现翻译行为与高级参数
         compose.onAllNodesWithText("翻译行为").assertCountEquals(0)
         compose.onAllNodesWithText("翻译推理强度").assertCountEquals(0)
         compose.onAllNodesWithText("提前翻译下一章").assertCountEquals(0)
         compose.onAllNodesWithText("高级参数").assertCountEquals(0)
+    }
+
+    @Test
+    fun `custom provider editing sheet edits provider name directly without config name row`() {
+        val actions = RecordingSheetActions()
+        val edit = LlmEditState(
+            sessionId = 12L,
+            editingProfileId = 1L,
+            isNewProfile = false,
+            draft = LlmProfileDraft.forNewProfile().copy(
+                providerId = "custom-openai",
+                apiBase = "https://api.openai.com/v1",
+                model = "glm-5.3",
+                name = "我的中转"
+            )
+        )
+        compose.setContent {
+            ReaderSheetTheme(isDark = false) {
+                LlmSettingsSheet(
+                    state = sheetState(edit),
+                    actions = actions,
+                    isDark = false
+                )
+            }
+        }
+
+        compose.onNodeWithText("编辑服务商").assertIsDisplayed()
+        compose.onAllNodesWithText("配置名称").assertCountEquals(0)
+        compose.onNodeWithText("服务商名称").assertIsDisplayed()
+        compose.onNodeWithText("我的中转").assertIsDisplayed()
+        compose.onNodeWithContentDescription("服务商名称").performTextReplacement("新中转")
+        assertEquals(listOf("新中转"), actions.editor.names)
+        compose.onNodeWithText("更换").performClick()
+        compose.onNodeWithText("选择服务商").assertIsDisplayed()
+        compose.onNodeWithText("OpenCode Go").performScrollTo().performClick()
+        assertEquals(listOf("opencode-go"), actions.editor.providers)
     }
 
     private class RecordingSheetActions : LlmSettingsSheetActions {
@@ -300,6 +339,8 @@ class LlmSettingsSheetTest {
     private class RecordingEditorActions : LlmEditorActions {
         var saves = 0
         val providers = mutableListOf<String>()
+        val names = mutableListOf<String>()
+        override fun updateName(value: String) { names += value }
         override fun updateApiKey(value: String) = Unit
         override fun updateApiBase(value: String) = Unit
         override fun updateModel(value: String) = Unit

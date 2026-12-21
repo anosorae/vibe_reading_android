@@ -112,7 +112,7 @@ object LlmProviderCatalog {
 
     fun provider(id: String?): LlmProviderPreset = byId[id] ?: custom
 
-    /** 是否自定义服务商（只有自定义服务商需要手填配置名称，内置服务商直接用服务商名）。 */
+    /** 是否自定义服务商（只有自定义服务商可修改服务商名称，内置服务商直接用服务商名）。 */
     fun isCustomProvider(id: String?): Boolean =
         provider(id).category == LlmProviderCategory.CUSTOM
 

@@ -27,7 +27,7 @@
 
 ## 二级页（设置各子页 / 日志 / 关于）
 
-必须用 `DetailPageHeader`（38dp 玻璃圆形返回钮 + 22sp 行内标题，即 iOS 从大标题页 push 后的 inline title），不挂副标题；`DetailPageHeader` 固定在顶部不随内容滚动，标题栏 `actions` 槽放页级动作（新建/保存文字动作，48dp 触控）；内容用 `SettingsDetailScaffold`（长列表用 `SettingsDetailLazyScaffold` 惰性列表）+ `SettingsSection`（可带 `AppSectionCaption` 标题的白色卡片）与一级页同一套行高、字体、开关、输入框圆角（`AppControlShape`）与分隔线；表单/二级页加 `imePadding`；禁止重写一套大标题落地页头部或旧版 `OutlinedButton`/原始 `DropdownMenu`/粗描边卡片。LLM 配置的共享分组控件（`LlmGroupSection`/`LlmGroupCard`/`LlmFieldRow`/`LlmChoiceRow`/`LlmActiveModelRow`/`LlmProviderPickerPanel`/`LlmModelPickerPanel`/`LlmActiveModelPickerPanel`）统一在 `LlmPanels.kt`，阅读器弹层经 `LocalLlmCardStyle` 套暖纸哑光卡，不复制第二套表单；新建服务商页只保留服务商/模型/连接凭证/上下文与输出/测试连接，不渲染翻译行为与高级参数；配置名称输入仅对自定义服务商显示，内置服务商直接用服务商名。
+必须用 `DetailPageHeader`（38dp 玻璃圆形返回钮 + 22sp 行内标题，即 iOS 从大标题页 push 后的 inline title），不挂副标题；`DetailPageHeader` 固定在顶部不随内容滚动，标题栏 `actions` 槽放页级动作（新建/保存文字动作，48dp 触控）；内容用 `SettingsDetailScaffold`（长列表用 `SettingsDetailLazyScaffold` 惰性列表）+ `SettingsSection`（可带 `AppSectionCaption` 标题的白色卡片）与一级页同一套行高、字体、开关、输入框圆角（`AppControlShape`）与分隔线；表单/二级页加 `imePadding`；禁止重写一套大标题落地页头部或旧版 `OutlinedButton`/原始 `DropdownMenu`/粗描边卡片。LLM 配置的共享分组控件（`LlmGroupSection`/`LlmGroupCard`/`LlmFieldRow`/`LlmChoiceRow`/`LlmActiveModelRow`/`LlmProviderPickerPanel`/`LlmModelPickerPanel`/`LlmActiveModelPickerPanel`）统一在 `LlmPanels.kt`，阅读器弹层经 `LocalLlmCardStyle` 套暖纸哑光卡，不复制第二套表单；新建服务商页只保留服务商/模型/连接凭证/上下文与输出/测试连接，不渲染翻译行为与高级参数；内置服务商直接用服务商名；自定义服务商在「服务商名称」输入行直接改名（行尾「更换」仍打开服务商选择页），不存在单独的「配置名称」行。
 
 ## 底部弹层
 

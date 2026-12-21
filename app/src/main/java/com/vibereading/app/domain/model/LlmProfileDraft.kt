@@ -107,7 +107,7 @@ data class LlmProfileDraft(
 
     fun withModelText(modelText: String): LlmProfileDraft = copy(model = modelText)
 
-    /** 修改配置名称：内置服务商固定为服务商名，仅自定义服务商接受用户输入。 */
+    /** 修改服务商名称：内置服务商固定为服务商名，仅自定义服务商接受用户输入。 */
     fun withName(value: String): LlmProfileDraft = if (LlmProviderCatalog.isCustomProvider(providerId)) {
         copy(name = value)
     } else {

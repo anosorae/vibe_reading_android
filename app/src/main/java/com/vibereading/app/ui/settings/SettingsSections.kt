@@ -33,6 +33,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,7 +50,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vibereading.app.domain.model.AppAccent
+import com.vibereading.app.domain.model.LlmProviderCatalog
 import com.vibereading.app.domain.model.LlmSettings
+import com.vibereading.app.domain.model.ReasoningEffort
 import com.vibereading.app.domain.model.ThemeMode
 import com.vibereading.app.domain.model.ThemeSettings
 import com.vibereading.app.ui.components.AppLayout
@@ -54,8 +60,10 @@ import com.vibereading.app.ui.components.AppSectionCaption
 import com.vibereading.app.ui.components.AppSegmentedControl
 import com.vibereading.app.ui.components.AppSwitch
 import com.vibereading.app.ui.components.LlmAdvancedParams
+import com.vibereading.app.ui.components.LlmChoiceRow
 import com.vibereading.app.ui.components.LlmContextOutputParams
 import com.vibereading.app.ui.components.LlmGroupSection
+import com.vibereading.app.ui.components.LlmValueRow
 import com.vibereading.app.ui.components.SoftCard
 import com.vibereading.app.ui.theme.IndigoColors
 import com.vibereading.app.ui.theme.InkColors
@@ -160,8 +168,23 @@ internal fun LlmOverviewSection(
     state: SettingsUiState,
     onOpenLlmSettings: () -> Unit,
     onOpenTranslationParams: () -> Unit,
+    onUpdateReasoningEffort: (ReasoningEffort) -> Unit,
+    onUpdateExplainReasoningEffort: (ReasoningEffort) -> Unit,
     onToggleAutoTranslateNext: (Boolean) -> Unit
 ) {
+    // 推理强度在概览里直接展开选择（与阅读器弹层/编辑表单同一套 LlmChoiceRow），
+    // 不再跳去 LLM 配置页——那里没有修改活跃推理强度的入口。
+    val modelInfo = LlmProviderCatalog.findModel(
+        state.llmSettings.providerId,
+        state.llmSettings.model
+    )
+    val reasoningChoices = LlmProviderCatalog.reasoningChoices(modelInfo)
+    var expandedKind by remember { mutableStateOf<String?>(null) }
+    val translateEffort = state.llmSettings.reasoningEffort
+        .takeIf { it in reasoningChoices } ?: ReasoningEffort.DEFAULT
+    val explainEffort = state.llmSettings.explainReasoningEffort
+        .takeIf { it in reasoningChoices } ?: ReasoningEffort.DEFAULT
+
     SettingsSection(title = "翻译与 AI") {
         SettingsNavigationRow(
             title = "LLM 配置",
@@ -175,17 +198,44 @@ internal fun LlmOverviewSection(
             onClick = onOpenTranslationParams
         )
         SectionDivider()
-        SettingsNavigationRow(
-            title = "翻译推理强度",
-            value = state.llmSettings.reasoningEffort.label,
-            onClick = onOpenLlmSettings
-        )
-        SectionDivider()
-        SettingsNavigationRow(
-            title = "解释推理强度",
-            value = state.llmSettings.explainReasoningEffort.label,
-            onClick = onOpenLlmSettings
-        )
+        if (reasoningChoices.size > 1) {
+            LlmChoiceRow(
+                title = "翻译推理强度",
+                choices = reasoningChoices,
+                selected = translateEffort,
+                expanded = expandedKind == "translate",
+                onExpandedChange = { open ->
+                    expandedKind = if (open) "translate" else null
+                },
+                onSelect = { effort ->
+                    onUpdateReasoningEffort(effort)
+                    expandedKind = null
+                }
+            )
+            SectionDivider()
+            LlmChoiceRow(
+                title = "解释推理强度",
+                choices = reasoningChoices,
+                selected = explainEffort,
+                expanded = expandedKind == "explain",
+                onExpandedChange = { open ->
+                    expandedKind = if (open) "explain" else null
+                },
+                onSelect = { effort ->
+                    onUpdateExplainReasoningEffort(effort)
+                    expandedKind = null
+                }
+            )
+        } else {
+            val fixedLabel = if (modelInfo?.reasoningSupported == false) {
+                "当前模型不支持"
+            } else {
+                "当前模型固定"
+            }
+            LlmValueRow(title = "翻译推理强度", value = fixedLabel)
+            SectionDivider()
+            LlmValueRow(title = "解释推理强度", value = fixedLabel)
+        }
         SectionDivider()
         SettingsSwitchRow(
             title = "提前翻译下一章",

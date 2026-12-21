@@ -74,7 +74,7 @@ class LlmProfileRepositoryTest {
         repo.ensureDefaultProfile()
         val created = repo.activeProfile.first()
         assertNotNull("空表应创建默认档案", created)
-        assertEquals("默认配置", created!!.name)
+        assertEquals("DeepSeek", created!!.name)
         assertEquals("deepseek", created.providerId)
         assertEquals("deepseek-v4-flash", created.model)
         assertEquals(1_048_576, created.contextWindow)
@@ -202,7 +202,7 @@ class LlmProfileRepositoryTest {
         repo.rememberApiKey("deepseek", "https://api.deepseek.com", "sk-default")
         repo.ensureDefaultProfile()
         val created = repo.activeProfile.first()!!
-        assertEquals("默认配置", created.name)
+        assertEquals("DeepSeek", created.name)
         assertEquals("sk-default", created.apiKey)
         assertEquals("sk-default", repo.savedApiKey("deepseek", "https://api.deepseek.com"))
     }
@@ -312,7 +312,7 @@ class LlmProfileRepositoryTest {
         assertEquals("sk-keep", updated.apiKey)
         assertEquals("deepseek", updated.providerId)
         assertEquals("https://api.deepseek.com", updated.apiBase)
-        assertEquals("DeepSeek 主配置", updated.name)
+        assertEquals("DeepSeek", updated.name)
         assertEquals("模型上下文回填", 1_048_576, updated.contextWindow)
         assertEquals("最大输出按新模型上限夹取", 65_536, updated.maxOutputTokens)
         assertEquals("不支持的 MEDIUM 回退默认", ReasoningEffort.DEFAULT, updated.reasoningEffort)

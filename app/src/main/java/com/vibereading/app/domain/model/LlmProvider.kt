@@ -112,6 +112,23 @@ object LlmProviderCatalog {
 
     fun provider(id: String?): LlmProviderPreset = byId[id] ?: custom
 
+    /** 是否自定义服务商（只有自定义服务商需要手填配置名称，内置服务商直接用服务商名）。 */
+    fun isCustomProvider(id: String?): Boolean =
+        provider(id).category == LlmProviderCategory.CUSTOM
+
+    /**
+     * 配置在界面上的展示名：内置服务商固定用服务商名（忽略历史自定义名称），
+     * 自定义服务商保留用户填写的名称，空时回退服务商预设名。
+     */
+    fun profileDisplayName(providerId: String?, storedName: String): String {
+        val preset = provider(providerId)
+        return if (preset.category == LlmProviderCategory.CUSTOM) {
+            storedName.trim().ifEmpty { preset.name }
+        } else {
+            preset.name
+        }
+    }
+
     fun providerOrNull(id: String?): LlmProviderPreset? = byId[id]
 
     fun providersIn(category: LlmProviderCategory): List<LlmProviderPreset> =

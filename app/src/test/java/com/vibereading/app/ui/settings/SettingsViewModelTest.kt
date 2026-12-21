@@ -170,7 +170,7 @@ class SettingsViewModelTest {
         }
 
         val stored = repo.profiles.first().single()
-        assertEquals("我的配置", stored.name)
+        assertEquals("DeepSeek", stored.name)
         assertEquals("deepseek", stored.providerId)
         assertEquals("sk-new-key", stored.apiKey)
         assertEquals("deepseek-v4-flash", stored.model)

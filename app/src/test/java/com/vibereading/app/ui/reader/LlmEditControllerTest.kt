@@ -173,7 +173,7 @@ class LlmEditControllerTest {
         assertTrue("编辑非活跃档案保存不应更新活跃运行时", host.updates.isEmpty())
         assertEquals(activeBefore, host.currentLlmSettings)
         val stored = repo.getProfile(bId)!!
-        assertEquals("备用B2", stored.name)
+        assertEquals("DeepSeek", stored.name)
         assertEquals("deepseek", stored.providerId)
         assertEquals("key-b-new", stored.apiKey)
         assertEquals("https://new.example.com", stored.apiBase)
@@ -1004,10 +1004,10 @@ class LlmEditControllerTest {
         controller.save()
         val saved = awaitState(controller) { !it.isSaving && !it.isEditing }
 
-        assertEquals("智谱订阅", saved.draft.name)
+        assertEquals("智谱 Coding Plan", saved.draft.name)
         assertEquals("zhipu-key", saved.draft.apiKey)
         val stored = repo.profiles.first().single()
-        assertEquals("智谱订阅", stored.name)
+        assertEquals("智谱 Coding Plan", stored.name)
         assertEquals("zhipu-coding-plan", stored.providerId)
         assertEquals("https://open.bigmodel.cn/api/coding/paas/v4", stored.apiBase)
         assertEquals("glm-5.3", stored.model)

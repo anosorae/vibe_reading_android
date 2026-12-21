@@ -81,8 +81,8 @@ class LlmSettingsSheetTest {
         compose.onNodeWithText("翻译设置").assertIsDisplayed()
         compose.onNodeWithText("添加").assertIsDisplayed()
         compose.onNodeWithText("服务商").assertIsDisplayed()
-        compose.onNodeWithText("DeepSeek 默认").assertIsDisplayed()
-        compose.onNodeWithText("DeepSeek · deepseek-v4-flash").assertIsDisplayed()
+        compose.onNodeWithText("DeepSeek").assertIsDisplayed()
+        compose.onNodeWithText("deepseek-v4-flash").assertIsDisplayed()
         compose.onNodeWithText("翻译模型").assertIsDisplayed()
         compose.onNodeWithText("当前模型").assertIsDisplayed()
         compose.onNodeWithText("翻译行为").assertIsDisplayed()
@@ -211,7 +211,8 @@ class LlmSettingsSheetTest {
         compose.onNodeWithText("编辑服务商").assertIsDisplayed()
         compose.onNodeWithText("返回").assertIsDisplayed()
         compose.onNodeWithText("保存").assertIsDisplayed()
-        compose.onNodeWithText("配置名称").assertIsDisplayed()
+        // 内置服务商不显示配置名称输入
+        compose.onAllNodesWithText("配置名称").assertCountEquals(0)
         compose.onNodeWithText("API Key").assertIsDisplayed()
         compose.onNodeWithText("服务商").assertIsDisplayed()
         compose.onNodeWithText("模型").assertIsDisplayed()
@@ -254,7 +255,8 @@ class LlmSettingsSheetTest {
         }
         compose.onNodeWithText("新建服务商").assertIsDisplayed()
         compose.onNodeWithText("保存").assertIsDisplayed()
-        compose.onNodeWithText("配置名称").assertIsDisplayed()
+        // 内置服务商不显示配置名称输入，直接用服务商名
+        compose.onAllNodesWithText("配置名称").assertCountEquals(0)
         compose.onNodeWithText("服务商").assertIsDisplayed()
         // 新建服务商页不出现翻译行为与高级参数
         compose.onAllNodesWithText("翻译行为").assertCountEquals(0)

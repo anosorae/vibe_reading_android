@@ -320,6 +320,8 @@ fun LlmProfileList(
             }
             val isActive = profile.id == activeProfileId
             val provider = LlmProviderCatalog.provider(profile.providerId)
+            val isCustomProvider = provider.category == LlmProviderCategory.CUSTOM
+            val displayName = LlmProviderCatalog.profileDisplayName(profile.providerId, profile.name)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -336,7 +338,7 @@ fun LlmProfileList(
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        profile.name.ifEmpty { "未命名" },
+                        displayName,
                         fontSize = 16.sp,
                         lineHeight = 21.sp,
                         fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
@@ -346,7 +348,12 @@ fun LlmProfileList(
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        if (profile.model.isBlank()) provider.name else "${provider.name} · ${profile.model}",
+                        when {
+                            isCustomProvider && profile.model.isNotBlank() -> "${provider.name} · ${profile.model}"
+                            isCustomProvider -> provider.name
+                            profile.model.isBlank() -> provider.name
+                            else -> profile.model
+                        },
                         fontSize = 12.5.sp,
                         lineHeight = 17.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -382,7 +389,7 @@ fun LlmProfileList(
     }
 
     pendingDelete?.let { profile ->
-        val displayName = profile.name.ifEmpty { "未命名" }
+        val displayName = LlmProviderCatalog.profileDisplayName(profile.providerId, profile.name)
         val message = if (profile.id == activeProfileId) {
             "确定删除「$displayName」吗？它是当前使用的服务商，删除后会自动切换到其他服务商。"
         } else {
@@ -458,9 +465,9 @@ fun LlmProfileEditor(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // ── 配置 ──
+        // ── 配置：仅自定义服务商可编辑配置名称，内置服务商直接用服务商名 ──
         LlmGroupCard {
-            if (showName) {
+            if (showName && preset.category == LlmProviderCategory.CUSTOM) {
                 LlmFieldRow(
                     label = "配置名称",
                     value = draft.name,

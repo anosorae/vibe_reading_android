@@ -645,7 +645,7 @@ class LlmEditController(
         }
     }
 
-    fun updateName(value: String) = updateDraft { it.copy(name = value) }
+    fun updateName(value: String) = updateDraft { it.withName(value) }
 
     fun updateApiKey(value: String) {
         cancelCredentialLoad()

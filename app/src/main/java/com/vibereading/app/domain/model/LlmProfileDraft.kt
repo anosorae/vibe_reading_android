@@ -30,9 +30,14 @@ data class LlmProfileDraft(
             val limit = info?.maxOutputTokens
             if (limit != null) minOf(value, limit) else value
         }
+        val profileName = if (LlmProviderCatalog.isCustomProvider(provider.id)) {
+            name.trim().ifEmpty { fallbackName }
+        } else {
+            provider.name
+        }
         return LlmProfile(
             id = id,
-            name = name.trim().ifEmpty { fallbackName },
+            name = profileName,
             providerId = provider.id,
             apiKey = apiKey.trim(),
             apiBase = apiBase.trim().trimEnd('/').ifEmpty { provider.defaultApiBase },
@@ -72,6 +77,8 @@ data class LlmProfileDraft(
         if (preset.id == providerId) return this
         val base = copy(
             providerId = preset.id,
+            // 内置服务商直接用服务商名；切到自定义服务商时清空旧名称供用户填写
+            name = if (preset.category == LlmProviderCategory.CUSTOM) "" else preset.name,
             apiBase = preset.defaultApiBase,
             apiKey = rememberedApiKey.trim()
         )
@@ -100,47 +107,60 @@ data class LlmProfileDraft(
 
     fun withModelText(modelText: String): LlmProfileDraft = copy(model = modelText)
 
+    /** 修改配置名称：内置服务商固定为服务商名，仅自定义服务商接受用户输入。 */
+    fun withName(value: String): LlmProfileDraft = if (LlmProviderCatalog.isCustomProvider(providerId)) {
+        copy(name = value)
+    } else {
+        copy(name = LlmProviderCatalog.provider(providerId).name)
+    }
+
     fun toLlmSettings(): LlmSettings = toProfile(id = 0).toLlmSettings()
 
     companion object {
-        fun fromProfile(profile: LlmProfile): LlmProfileDraft = LlmProfileDraft(
-            name = profile.name,
-            providerId = LlmProviderCatalog.provider(profile.providerId).id,
-            apiKey = profile.apiKey,
-            apiBase = profile.apiBase,
-            model = profile.model,
-            contextWindow = profile.contextWindow.coerceAtLeast(1024),
-            chapterMaxChars = profile.chapterMaxChars,
-            maxOutputTokens = profile.maxOutputTokens,
-            reasoningEffort = profile.reasoningEffort,
-            explainReasoningEffort = profile.explainReasoningEffort,
-            autoTranslateNext = profile.autoTranslateNext,
-            temperature = profile.temperature,
-            topP = profile.topP
-        )
+        fun fromProfile(profile: LlmProfile): LlmProfileDraft {
+            val provider = LlmProviderCatalog.provider(profile.providerId)
+            return LlmProfileDraft(
+                name = if (provider.category == LlmProviderCategory.CUSTOM) profile.name else provider.name,
+                providerId = provider.id,
+                apiKey = profile.apiKey,
+                apiBase = profile.apiBase,
+                model = profile.model,
+                contextWindow = profile.contextWindow.coerceAtLeast(1024),
+                chapterMaxChars = profile.chapterMaxChars,
+                maxOutputTokens = profile.maxOutputTokens,
+                reasoningEffort = profile.reasoningEffort,
+                explainReasoningEffort = profile.explainReasoningEffort,
+                autoTranslateNext = profile.autoTranslateNext,
+                temperature = profile.temperature,
+                topP = profile.topP
+            )
+        }
 
-        fun fromSettings(settings: LlmSettings, name: String = ""): LlmProfileDraft = LlmProfileDraft(
-            name = name,
-            providerId = LlmProviderCatalog.provider(settings.providerId).id,
-            apiKey = settings.apiKey,
-            apiBase = settings.apiBase,
-            model = settings.model,
-            contextWindow = settings.contextWindow.coerceAtLeast(1024),
-            chapterMaxChars = settings.chapterMaxChars,
-            maxOutputTokens = settings.maxOutputTokens,
-            reasoningEffort = settings.reasoningEffort,
-            explainReasoningEffort = settings.explainReasoningEffort,
-            autoTranslateNext = settings.autoTranslateNext,
-            temperature = settings.temperature,
-            topP = settings.topP
-        )
+        fun fromSettings(settings: LlmSettings, name: String = ""): LlmProfileDraft {
+            val provider = LlmProviderCatalog.provider(settings.providerId)
+            return LlmProfileDraft(
+                name = if (provider.category == LlmProviderCategory.CUSTOM) name else provider.name,
+                providerId = provider.id,
+                apiKey = settings.apiKey,
+                apiBase = settings.apiBase,
+                model = settings.model,
+                contextWindow = settings.contextWindow.coerceAtLeast(1024),
+                chapterMaxChars = settings.chapterMaxChars,
+                maxOutputTokens = settings.maxOutputTokens,
+                reasoningEffort = settings.reasoningEffort,
+                explainReasoningEffort = settings.explainReasoningEffort,
+                autoTranslateNext = settings.autoTranslateNext,
+                temperature = settings.temperature,
+                topP = settings.topP
+            )
+        }
 
         /** 新建配置默认草稿：默认服务商（DeepSeek）预设 + 默认模型元数据。 */
         fun forNewProfile(): LlmProfileDraft {
             val preset = LlmProviderCatalog.provider(LlmDefaults.PROVIDER_ID)
             val info = LlmProviderCatalog.defaultModelInfo(preset)
             return LlmProfileDraft(
-                name = "",
+                name = preset.name,
                 providerId = preset.id,
                 apiKey = "",
                 apiBase = preset.defaultApiBase,

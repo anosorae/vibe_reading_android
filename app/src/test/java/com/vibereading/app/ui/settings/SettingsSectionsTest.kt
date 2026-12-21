@@ -138,7 +138,8 @@ class SettingsSectionsTest {
         }
 
         // 分组卡片字段行：不再有 M3 描边输入框，标签与值直接落在卡片行里
-        compose.onNodeWithText("配置名称").assertIsDisplayed()
+        // 内置服务商直接用服务商名，不显示配置名称输入
+        compose.onAllNodesWithText("配置名称").assertCountEquals(0)
         compose.onNodeWithText("服务商").assertIsDisplayed()
         compose.onNodeWithText("DeepSeek").assertIsDisplayed()
         compose.onNodeWithText("模型").assertIsDisplayed()
@@ -208,7 +209,12 @@ class SettingsSectionsTest {
                     LlmProfileEditor(
                         state = LlmEditState(
                             editingProfileId = 1L,
-                            draft = LlmProfileDraft.forNewProfile()
+                            draft = LlmProfileDraft.forNewProfile().copy(
+                                providerId = "custom-openai",
+                                apiBase = "https://api.openai.com/v1",
+                                model = "glm-5.3",
+                                name = ""
+                            )
                         ),
                         actions = actions,
                         onOpenProviderPicker = {},
@@ -518,20 +524,21 @@ class SettingsSectionsTest {
             }
         }
 
-        compose.onNodeWithText("DeepSeek 默认").assertIsDisplayed()
-        compose.onNodeWithText("DeepSeek · deepseek-v4-flash").assertIsDisplayed()
-        compose.onNodeWithText("OpenCode Go · glm-5.3").assertIsDisplayed()
+        compose.onNodeWithText("DeepSeek").assertIsDisplayed()
+        compose.onNodeWithText("deepseek-v4-flash").assertIsDisplayed()
+        compose.onNodeWithText("OpenCode Go").assertIsDisplayed()
+        compose.onNodeWithText("glm-5.3").assertIsDisplayed()
         compose.onAllNodesWithContentDescription("当前使用").assertCountEquals(1)
         compose.onAllNodesWithContentDescription("编辑").assertCountEquals(2)
         compose.onAllNodesWithContentDescription("删除").assertCountEquals(2)
 
         compose.onAllNodesWithContentDescription("编辑")[1].performClick()
         assertEquals(2L, edited)
-        compose.onNodeWithText("Go 订阅").performClick()
+        compose.onNodeWithText("OpenCode Go").performClick()
         assertEquals(2L, selected)
 
         compose.onAllNodesWithContentDescription("删除")[1].performClick()
-        compose.onNodeWithText("确定删除「Go 订阅」吗？删除后无法恢复。").assertIsDisplayed()
+        compose.onNodeWithText("确定删除「OpenCode Go」吗？删除后无法恢复。").assertIsDisplayed()
         compose.onNodeWithText("删除").performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
         assertEquals(listOf(2L), deleted)

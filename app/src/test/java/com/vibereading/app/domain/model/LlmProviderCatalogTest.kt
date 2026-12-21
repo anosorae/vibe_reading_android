@@ -165,6 +165,7 @@ class LlmProviderCatalogTest {
     @Test
     fun `draft forNewProfile uses default provider and model metadata`() {
         val draft = LlmProfileDraft.forNewProfile()
+        assertEquals("内置服务商默认使用服务商名", "DeepSeek", draft.name)
         assertEquals("deepseek", draft.providerId)
         assertEquals("https://api.deepseek.com", draft.apiBase)
         assertEquals("deepseek-v4-flash", draft.model)
@@ -179,6 +180,7 @@ class LlmProviderCatalogTest {
         val original = LlmProfileDraft.forNewProfile().copy(apiKey = "sk-old")
         val switched = original.selectProvider(LlmProviderCatalog.provider("opencode-go"))
         assertEquals("opencode-go", switched.providerId)
+        assertEquals("OpenCode Go", switched.name)
         assertEquals("https://opencode.ai/inference/go/openai/v1", switched.apiBase)
         assertEquals("glm-5.3", switched.model)
         assertEquals("切换服务商清空旧 Key", "", switched.apiKey)
@@ -188,6 +190,7 @@ class LlmProviderCatalogTest {
         val same = switched.copy(apiKey = "sk-new").selectProvider(LlmProviderCatalog.provider("opencode-go"))
         assertEquals("同一服务商保留 Key", "sk-new", same.apiKey)
         assertEquals("glm-5.3", same.model)
+        assertEquals("OpenCode Go", same.name)
 
         // 切换服务商可回填该服务商已记住的 Key（controller 传入）
         val withRemembered = original.selectProvider(
@@ -198,11 +201,41 @@ class LlmProviderCatalogTest {
         assertEquals("opencode-go", withRemembered.providerId)
 
         // 切到自定义服务商保留当前模型与 Key 清除规则（自定义 defaultModel 为空）
-        val custom = switched.copy(apiKey = "sk-x").selectProvider(LlmProviderCatalog.provider("custom-openai"))
+        val custom = switched.copy(apiKey = "sk-x", name = "旧名称").selectProvider(
+            LlmProviderCatalog.provider("custom-openai")
+        )
         assertEquals("custom-openai", custom.providerId)
+        assertEquals("自定义服务商允许自定义名称，切入时清空旧名称", "", custom.name)
         assertEquals("https://api.openai.com/v1", custom.apiBase)
         assertEquals("glm-5.3", custom.model)
         assertEquals("", custom.apiKey)
+    }
+
+    @Test
+    fun `built-in provider profile name is always provider name while custom provider keeps custom name`() {
+        val builtIn = LlmProfileDraft(
+            name = "我的 DeepSeek",
+            providerId = "deepseek",
+            apiBase = "https://api.deepseek.com",
+            model = "deepseek-v4-flash"
+        )
+        assertEquals("DeepSeek", builtIn.toProfile().name)
+        assertEquals("DeepSeek", builtIn.withName("再改一次").name)
+        assertEquals("DeepSeek", builtIn.toProfile(fallbackName = "自定义回退").name)
+        assertEquals("DeepSeek", LlmProviderCatalog.profileDisplayName("deepseek", "旧名称"))
+
+        val custom = builtIn.copy(providerId = "custom-openai", name = " 我的中转 ")
+        assertEquals("我的中转", custom.toProfile().name)
+        assertEquals("我的中转", custom.withName("我的中转").name)
+        assertEquals("我的中转", LlmProviderCatalog.profileDisplayName("custom-openai", " 我的中转 "))
+        assertEquals(
+            "未命名",
+            custom.copy(name = "  ").toProfile(fallbackName = "未命名").name
+        )
+        assertEquals(
+            "自定义（OpenAI 兼容）",
+            LlmProviderCatalog.profileDisplayName("custom-openai", " ")
+        )
     }
 
     @Test

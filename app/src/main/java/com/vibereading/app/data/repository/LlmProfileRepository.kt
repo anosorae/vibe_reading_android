@@ -91,7 +91,7 @@ class LlmProfileRepository(
         if (dao.count() > 0) return
         val baseDraft = LlmProfileDraft.forNewProfile()
         val rememberedKey = savedApiKey(baseDraft.providerId, baseDraft.apiBase)
-        val draft = baseDraft.copy(name = "默认配置", apiKey = rememberedKey)
+        val draft = baseDraft.copy(apiKey = rememberedKey)
         dao.insert(draft.toProfile().toEntity(isActive = true))
     }
 

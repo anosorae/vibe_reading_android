@@ -5,9 +5,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,8 +24,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vibereading.app.domain.model.Chapter
@@ -37,7 +49,8 @@ import java.util.Locale
  * 阅读页页眉/页脚（视觉覆盖层，对齐 Legado view_book_page 的 ll_header / ll_footer）：
  * - 页眉（左上）：章节号 · 章节名
  * - 页脚（左下）：当前页 / 本章总页（对齐 Legado page 提示：index+1/pageSize）
- * - 页脚（右下）：时间 + 电量（对齐 Legado timeBatteryPercentage：HH:mm 电量%）
+ * - 页脚（右下）：时间 + 电量图标（系统电池长方形：外框 + 正极头 + 按比例填充，
+ *   不显示百分比数字，避免与阅读进度混淆）
  *
  * 只叠在分页 pager 之上、不参与排版测量、不缩排版内容区（与原文气泡/弹窗一致），
  * 显示在用户边距条带内；卷页位图不渲染页眉/页脚（对齐 Legado 位图只有正文）。
@@ -143,18 +156,75 @@ fun PageInfoOverlays(
                 )
         )
 
-        // ── 页脚（右下）：时间 + 电量 ──
-        Text(
-            text = "${timeFormat.format(Date(now))} $battery%",
-            fontSize = 12.sp,
-            color = tipColor,
+        // ── 页脚（右下）：时间 + 电量图标 ──
+        Row(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(
                     bottom = footerOffsetDp,
                     end = maxOf(layout.paddingH.dp, cutoutRightDp)
-                )
+                ),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = timeFormat.format(Date(now)),
+                fontSize = 12.sp,
+                color = tipColor
+            )
+            Spacer(Modifier.width(6.dp))
+            BatteryIcon(level = battery, color = tipColor)
+        }
+    }
+}
+
+/** 页脚电量图标：系统状态栏电池的长方形样式（外框 + 正极头 + 按 0..100% 比例填充）。 */
+@Composable
+private fun BatteryIcon(
+    level: Int,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    val clamped = level.coerceIn(0, 100)
+    Canvas(
+        modifier = modifier
+            .size(width = 22.dp, height = 12.dp)
+            .semantics { contentDescription = "电量 $clamped%" }
+    ) {
+        val strokePx = 1.2.dp.toPx()
+        val nubWidthPx = 2.dp.toPx()
+        val bodyWidthPx = size.width - nubWidthPx
+        val cornerPx = 2.5.dp.toPx()
+        // 电池主体外框（圆角长方形描边）
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(strokePx / 2f, strokePx / 2f),
+            size = Size(bodyWidthPx - strokePx, size.height - strokePx),
+            cornerRadius = CornerRadius(cornerPx),
+            style = Stroke(width = strokePx)
         )
+        // 右侧正极头
+        val nubHeightPx = 5.dp.toPx()
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(bodyWidthPx - strokePx / 2f, (size.height - nubHeightPx) / 2f),
+            size = Size(nubWidthPx + strokePx / 2f, nubHeightPx),
+            cornerRadius = CornerRadius(1.dp.toPx())
+        )
+        // 内部电量填充：始终保留外框内边距，低电量时至少可见一条细填充
+        val padPx = strokePx + 1.1.dp.toPx()
+        val innerMaxWidth = (bodyWidthPx - 2f * padPx).coerceAtLeast(0f)
+        val innerHeight = (size.height - 2f * padPx).coerceAtLeast(0f)
+        if (clamped > 0 && innerMaxWidth > 0f && innerHeight > 0f) {
+            val fillWidth = (innerMaxWidth * clamped / 100f)
+                .coerceAtLeast(1.5.dp.toPx())
+                .coerceAtMost(innerMaxWidth)
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(padPx, padPx),
+                size = Size(fillWidth, innerHeight),
+                cornerRadius = CornerRadius(0.8.dp.toPx())
+            )
+        }
     }
 }
 

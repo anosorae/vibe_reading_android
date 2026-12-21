@@ -898,8 +898,8 @@ class LlmEditControllerTest {
         assertEquals("glm-5.3", draft.model)
         assertEquals("切换服务商必须清空旧 Key，避免发往新主机", "", draft.apiKey)
         assertEquals(1_000_000, draft.contextWindow)
-        // glm-5.3 不支持关闭推理，原 OFF 档位被校准为默认；HIGH 仍在可选档位内
-        assertEquals(ReasoningEffort.DEFAULT, draft.reasoningEffort)
+        // glm-5.3 有可调档位并显示关闭档位，原 OFF 档位保持；HIGH 仍在可选档位内
+        assertEquals(ReasoningEffort.OFF, draft.reasoningEffort)
         assertEquals(ReasoningEffort.HIGH, draft.explainReasoningEffort)
     }
 

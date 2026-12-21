@@ -313,7 +313,7 @@ fun LlmSettingsSheet(
                                 val choices = LlmProviderCatalog.reasoningChoices(activeInfo)
                                 if (choices.size > 1) {
                                     LlmChoiceRow(
-                                        title = "翻译推理强度",
+                                        title = "推理强度",
                                         choices = choices,
                                         selected = choiceOrDefault(choices, state.llmSettings.reasoningEffort),
                                         expanded = expandedReasoning == "translate",

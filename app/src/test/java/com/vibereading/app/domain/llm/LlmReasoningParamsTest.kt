@@ -69,10 +69,15 @@ class LlmReasoningParamsTest {
             mapOf("thinking" to mapOf("type" to "enabled"), "reasoning_effort" to "low"),
             LlmReasoningParams.fieldsFor(preset("zhipu-coding-plan"), "glm-5.3", glmInfo, ReasoningEffort.LOW)
         )
-        // GLM-5.3 无关闭档位：OFF 被归一为默认，不下发字段
+        // GLM-5.3 强制思考：关闭时不发 thinking.type=disabled（避免服务端报错）
         assertTrue(
             LlmReasoningParams.fieldsFor(preset("zhipu-coding-plan"), "glm-5.3", glmInfo, ReasoningEffort.OFF)
                 .isEmpty()
+        )
+        assertTrue(
+            LlmReasoningParams.fieldsFor(
+                preset("zhipu-coding-plan"), "glm-5.3-flash", model("zhipu-coding-plan", "glm-5.3-flash"), ReasoningEffort.OFF
+            ).isEmpty()
         )
     }
 

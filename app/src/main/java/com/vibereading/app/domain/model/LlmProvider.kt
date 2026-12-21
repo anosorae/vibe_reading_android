@@ -169,24 +169,28 @@ object LlmProviderCatalog {
     /**
      * 当前模型可选推理强度档位（按固定顺序）：
      * - 模型明确不支持推理：仅「默认」；
-     * - 有具体档位：默认 + 各档位（可关闭时补「关闭」）；
+     * - 有具体档位：默认 + 关闭 + 各档位；
      * - 仅支持开关：默认 + 关闭 + 开启；
      * - 未知模型：提供通用档位，交给服务端按默认语义处理。
+     * 有可调档位的模型一律提供「关闭」；强制思考模型在请求层不下发关闭字段。
      */
     fun reasoningChoices(info: LlmModelInfo?): List<ReasoningEffort> {
         if (info == null) return GENERIC_CHOICES
         if (info.reasoningSupported == false) return listOf(ReasoningEffort.DEFAULT)
         if (info.reasoningSupported == null) return GENERIC_CHOICES
-        val choices = mutableListOf(ReasoningEffort.DEFAULT)
-        val hasOff = info.reasoningToggle || info.efforts.any { it == ReasoningEffort.OFF }
-        if (hasOff) choices.add(ReasoningEffort.OFF)
         val explicit = info.efforts
             .filter { it != ReasoningEffort.DEFAULT && it != ReasoningEffort.OFF && it != ReasoningEffort.ON }
             .distinct()
             .sortedBy { it.ordinal }
+        val hasOff = info.reasoningToggle ||
+            info.efforts.any { it == ReasoningEffort.OFF } ||
+            explicit.isNotEmpty()
+        val choices = mutableListOf(ReasoningEffort.DEFAULT)
+        if (hasOff) choices.add(ReasoningEffort.OFF)
         when {
             explicit.isNotEmpty() -> choices.addAll(explicit)
             info.reasoningToggle -> choices.add(ReasoningEffort.ON)
+            info.efforts.any { it == ReasoningEffort.OFF } -> Unit
             // 明确支持推理但目录没有可调档位（如恒定思考模型）：只保留「默认」
             else -> return listOf(ReasoningEffort.DEFAULT)
         }

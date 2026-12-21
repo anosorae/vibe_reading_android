@@ -25,6 +25,10 @@ object LlmReasoningParams {
         if (preset.protocol == LlmProtocol.ANTHROPIC_MESSAGES) return emptyMap()
         val effective = LlmProviderCatalog.normalizeEffort(modelInfo, effort)
         if (effective == ReasoningEffort.DEFAULT) return emptyMap()
+        // GLM-5.3 系列强制思考，关闭时省略 thinking 字段；发 thinking.type=disabled 会被服务端拒绝。
+        if (effective == ReasoningEffort.OFF && isAlwaysThinkingGlm(modelInfo?.id ?: model)) {
+            return emptyMap()
+        }
         val style = resolveStyle(preset, model, modelInfo)
         return when (style) {
             LlmReasoningStyle.OPENAI_EFFORT -> mapOf(
@@ -77,6 +81,9 @@ object LlmReasoningParams {
             )
         }
     }
+
+    private fun isAlwaysThinkingGlm(modelId: String): Boolean =
+        modelId.trim().lowercase().startsWith("glm-5.3")
 
     private fun resolveStyle(
         preset: LlmProviderPreset,

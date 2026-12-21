@@ -200,7 +200,7 @@ internal fun LlmOverviewSection(
         SectionDivider()
         if (reasoningChoices.size > 1) {
             LlmChoiceRow(
-                title = "翻译推理强度",
+                title = "推理强度",
                 choices = reasoningChoices,
                 selected = translateEffort,
                 expanded = expandedKind == "translate",
@@ -232,7 +232,7 @@ internal fun LlmOverviewSection(
             } else {
                 "当前模型固定"
             }
-            LlmValueRow(title = "翻译推理强度", value = fixedLabel)
+            LlmValueRow(title = "推理强度", value = fixedLabel)
             SectionDivider()
             LlmValueRow(title = "解释推理强度", value = fixedLabel)
         }

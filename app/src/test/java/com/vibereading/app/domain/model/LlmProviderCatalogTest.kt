@@ -109,11 +109,11 @@ class LlmProviderCatalogTest {
             LlmProviderCatalog.reasoningChoices(deepseek)
         )
 
-        // GLM-5.3：不支持关闭，档位 low/high/max
+        // GLM-5.3：有可调档位，关闭选项可见（请求层对强制思考模型省略关闭字段）
         val glm = LlmProviderCatalog.findModel("opencode-go", "glm-5.3")!!
         assertEquals(
             listOf(
-                ReasoningEffort.DEFAULT,
+                ReasoningEffort.DEFAULT, ReasoningEffort.OFF,
                 ReasoningEffort.LOW, ReasoningEffort.HIGH, ReasoningEffort.MAX
             ),
             LlmProviderCatalog.reasoningChoices(glm)
@@ -185,7 +185,7 @@ class LlmProviderCatalogTest {
         assertEquals("glm-5.3", switched.model)
         assertEquals("切换服务商清空旧 Key", "", switched.apiKey)
         assertEquals(1_000_000, switched.contextWindow)
-        assertEquals(ReasoningEffort.DEFAULT, switched.reasoningEffort)
+        assertEquals(ReasoningEffort.OFF, switched.reasoningEffort)
 
         val same = switched.copy(apiKey = "sk-new").selectProvider(LlmProviderCatalog.provider("opencode-go"))
         assertEquals("同一服务商保留 Key", "sk-new", same.apiKey)
@@ -261,10 +261,10 @@ class LlmProviderCatalogTest {
         assertEquals("切换模型保留 API Key", "sk-keep", keyed.selectModel(info).apiKey)
         assertEquals("手改模型保留 API Key", "sk-keep", keyed.withModelText("custom-model").apiKey)
 
-        // GLM-5.3 不支持关闭：explain 的 OFF 回退默认；MAX 仍为合法档位
+        // GLM-5.3 关闭档位可见：explain 的 OFF 保持；MAX 仍为合法档位
         val glmDraft = next.selectModel(LlmProviderCatalog.findModel("opencode-go", "glm-5.3")!!)
         assertEquals(ReasoningEffort.MAX, glmDraft.reasoningEffort)
-        assertEquals(ReasoningEffort.DEFAULT, glmDraft.explainReasoningEffort)
+        assertEquals(ReasoningEffort.OFF, glmDraft.explainReasoningEffort)
         assertEquals(1_000_000, glmDraft.contextWindow)
     }
 

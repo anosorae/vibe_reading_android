@@ -550,7 +550,7 @@ fun LlmProfileEditor(
             LlmGroupSection(title = "翻译行为") {
                 if (reasoningChoices.size > 1) {
                     LlmChoiceRow(
-                        title = "翻译推理强度",
+                        title = "推理强度",
                         choices = reasoningChoices,
                         selected = normalizedChoice(reasoningChoices, draft.reasoningEffort),
                         expanded = expandedReasoning == ReasoningKind.TRANSLATE,

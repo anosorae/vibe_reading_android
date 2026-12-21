@@ -99,7 +99,7 @@ class SettingsSectionsTest {
         compose.onNodeWithText("LLM 配置").assertIsDisplayed()
         compose.onNodeWithText("Qwen3.6").assertIsDisplayed()
         compose.onNodeWithText("翻译参数").assertIsDisplayed()
-        compose.onNodeWithText("翻译推理强度").assertIsDisplayed()
+        compose.onNodeWithText("推理强度").assertIsDisplayed()
         compose.onNodeWithText("解释推理强度").assertIsDisplayed()
         compose.onNodeWithText("提前翻译下一章").assertIsDisplayed()
         compose.onAllNodesWithText("关于").assertCountEquals(0)
@@ -144,7 +144,7 @@ class SettingsSectionsTest {
             }
         }
 
-        compose.onNodeWithText("翻译推理强度").performScrollTo().performClick()
+        compose.onNodeWithText("推理强度").performScrollTo().performClick()
         compose.waitForIdle()
         compose.onNodeWithText("低").performScrollTo().performClick()
         assertEquals(ReasoningEffort.LOW, updatedTranslate)
@@ -199,7 +199,7 @@ class SettingsSectionsTest {
         compose.onNodeWithText("最大输出 Token").assertExists()
         // 新建服务商页只做服务商连接与初始模型选择：不出现翻译行为与高级参数
         compose.onAllNodesWithText("翻译行为").assertCountEquals(0)
-        compose.onAllNodesWithText("翻译推理强度").assertCountEquals(0)
+        compose.onAllNodesWithText("推理强度").assertCountEquals(0)
         compose.onAllNodesWithText("解释推理强度").assertCountEquals(0)
         compose.onAllNodesWithText("提前翻译下一章").assertCountEquals(0)
         compose.onAllNodesWithText("高级参数").assertCountEquals(0)
@@ -290,7 +290,7 @@ class SettingsSectionsTest {
         compose.onNodeWithContentDescription("API Base URL").performTextReplacement("https://proxy.example.com/v1")
         assertEquals(listOf("https://proxy.example.com/v1"), bases)
 
-        compose.onNodeWithText("翻译推理强度").performScrollTo().performClick()
+        compose.onNodeWithText("推理强度").performScrollTo().performClick()
         compose.waitForIdle()
         compose.onNodeWithText("高").performScrollTo().performClick()
         assertEquals(listOf(ReasoningEffort.HIGH), efforts)

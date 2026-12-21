@@ -462,7 +462,9 @@ fun LlmProfileEditor(
     }.joinToString(" · ")
     // 新建配置页只负责连接服务商并选择初始模型；翻译行为与高级参数属于运行时翻译设置，
     // 不在首次添加服务商时打扰用户（编辑已有配置时才展示；测试连接落库后仍保持隐藏）。
-    val showTranslationBehavior = !state.isNewProfile && !state.startedAsNew
+    // 例外：模型推理元数据无法确定时，新建页也允许手动填写推理强度原值。
+    val newProfileSession = state.isNewProfile || state.startedAsNew
+    val showTranslationBehavior = !newProfileSession
     val reasoningUnknown = LlmProviderCatalog.isReasoningUnknown(modelInfo)
 
     Column(
@@ -555,7 +557,7 @@ fun LlmProfileEditor(
                 if (reasoningUnknown) {
                     // 无法确定模型支持的档位时不猜测，允许手动填写推理强度原值
                     LlmManualReasoningField(
-                        label = "推理强度",
+                        label = "翻译推理强度",
                         value = draft.reasoningEffortCustom,
                         onValueChange = actions::updateReasoningEffortCustom
                     )
@@ -570,7 +572,7 @@ fun LlmProfileEditor(
                     }
                 } else if (reasoningChoices.size > 1) {
                     LlmChoiceRow(
-                        title = "推理强度",
+                        title = "翻译推理强度",
                         choices = reasoningChoices,
                         selected = normalizedChoice(reasoningChoices, draft.reasoningEffort),
                         expanded = expandedReasoning == ReasoningKind.TRANSLATE,
@@ -601,7 +603,7 @@ fun LlmProfileEditor(
                     }
                 } else {
                     LlmValueRow(
-                        title = "推理强度",
+                        title = "翻译推理强度",
                         value = if (modelInfo?.reasoningSupported == false) "当前模型不支持" else "当前模型固定"
                     )
                     LlmRowDivider()
@@ -620,6 +622,23 @@ fun LlmProfileEditor(
                         onCheckedChange = actions::updateAutoTranslateNext
                     )
                 }
+            }
+        }
+
+        if (newProfileSession && reasoningUnknown) {
+            // 新建服务商且模型推理元数据无法确定：允许在添加时手动填写推理强度原值
+            LlmGroupSection(title = "翻译行为") {
+                LlmManualReasoningField(
+                    label = "翻译推理强度",
+                    value = draft.reasoningEffortCustom,
+                    onValueChange = actions::updateReasoningEffortCustom
+                )
+                LlmRowDivider()
+                LlmManualReasoningField(
+                    label = "解释推理强度",
+                    value = draft.explainReasoningEffortCustom,
+                    onValueChange = actions::updateExplainReasoningEffortCustom
+                )
             }
         }
 

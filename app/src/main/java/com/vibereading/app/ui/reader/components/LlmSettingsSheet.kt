@@ -318,7 +318,7 @@ fun LlmSettingsSheet(
                                 val choices = LlmProviderCatalog.reasoningChoices(activeInfo)
                                 if (unknownReasoning) {
                                     LlmManualReasoningField(
-                                        label = "推理强度",
+                                        label = "翻译推理强度",
                                         value = state.llmSettings.reasoningEffortCustom,
                                         onValueChange = actions::updateActiveReasoningEffortCustom
                                     )
@@ -330,7 +330,7 @@ fun LlmSettingsSheet(
                                     )
                                 } else if (choices.size > 1) {
                                     LlmChoiceRow(
-                                        title = "推理强度",
+                                        title = "翻译推理强度",
                                         choices = choices,
                                         selected = choiceOrDefault(choices, state.llmSettings.reasoningEffort),
                                         expanded = expandedReasoning == "translate",
@@ -358,7 +358,7 @@ fun LlmSettingsSheet(
                                     )
                                 } else {
                                     LlmValueRow(
-                                        title = "推理强度",
+                                        title = "翻译推理强度",
                                         value = if (activeInfo?.reasoningSupported == false) "当前模型不支持"
                                         else "当前模型固定"
                                     )

@@ -205,7 +205,7 @@ internal fun LlmOverviewSection(
         if (reasoningUnknown) {
             // 无法确定模型档位：不猜测，允许手动填写推理强度原值
             LlmManualReasoningField(
-                label = "推理强度",
+                label = "翻译推理强度",
                 value = state.llmSettings.reasoningEffortCustom,
                 onValueChange = onUpdateReasoningEffortCustom
             )
@@ -217,7 +217,7 @@ internal fun LlmOverviewSection(
             )
         } else if (reasoningChoices.size > 1) {
             LlmChoiceRow(
-                title = "推理强度",
+                title = "翻译推理强度",
                 choices = reasoningChoices,
                 selected = translateEffort,
                 expanded = expandedKind == "translate",
@@ -249,7 +249,7 @@ internal fun LlmOverviewSection(
             } else {
                 "当前模型固定"
             }
-            LlmValueRow(title = "推理强度", value = fixedLabel)
+            LlmValueRow(title = "翻译推理强度", value = fixedLabel)
             SectionDivider()
             LlmValueRow(title = "解释推理强度", value = fixedLabel)
         }

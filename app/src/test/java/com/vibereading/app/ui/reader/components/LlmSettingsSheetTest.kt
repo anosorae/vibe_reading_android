@@ -88,7 +88,7 @@ class LlmSettingsSheetTest {
         compose.onNodeWithText("翻译模型").assertIsDisplayed()
         compose.onNodeWithText("当前模型").assertIsDisplayed()
         compose.onNodeWithText("翻译行为").assertIsDisplayed()
-        compose.onNodeWithText("推理强度").assertIsDisplayed()
+        compose.onNodeWithText("翻译推理强度").assertIsDisplayed()
         compose.onNodeWithText("解释推理强度").assertIsDisplayed()
         compose.onNodeWithText("提前翻译下一章").assertIsDisplayed()
         compose.onNodeWithText("翻译参数").performScrollTo().assertIsDisplayed()
@@ -132,9 +132,9 @@ class LlmSettingsSheetTest {
             }
         }
 
-        compose.onNodeWithText("推理强度").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("翻译推理强度").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("解释推理强度").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithContentDescription("推理强度").performScrollTo()
+        compose.onNodeWithContentDescription("翻译推理强度").performScrollTo()
             .performTextReplacement("max")
         compose.onNodeWithContentDescription("解释推理强度").performScrollTo()
             .performTextReplacement("low")
@@ -211,7 +211,7 @@ class LlmSettingsSheetTest {
             }
         }
 
-        compose.onNodeWithText("推理强度").performClick()
+        compose.onNodeWithText("翻译推理强度").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Low").performScrollTo().performClick()
         compose.waitForIdle()
@@ -298,7 +298,7 @@ class LlmSettingsSheetTest {
         compose.onNodeWithText("服务商").assertIsDisplayed()
         // 新建服务商页不出现翻译行为与高级参数
         compose.onAllNodesWithText("翻译行为").assertCountEquals(0)
-        compose.onAllNodesWithText("推理强度").assertCountEquals(0)
+        compose.onAllNodesWithText("翻译推理强度").assertCountEquals(0)
         compose.onAllNodesWithText("提前翻译下一章").assertCountEquals(0)
         compose.onAllNodesWithText("高级参数").assertCountEquals(0)
     }

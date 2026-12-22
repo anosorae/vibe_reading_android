@@ -132,8 +132,9 @@ class BookshelfViewModelTest {
     }
 
     @Test
-    fun `deleteBook removes book with its chapters`() = runTest {
+    fun `deleteBook removes book with its chapters but keeps reading time`() = runTest {
         seedBookAndChapters(db, bookId = 1L, chapterCount = 2)
+        db.readingTimeDao().addSeconds(1L, 100L, 60L)
         val viewModel = newVm()
         awaitReal { viewModel.uiState.first { it.items.isNotEmpty() } }
 
@@ -142,6 +143,10 @@ class BookshelfViewModelTest {
 
         assertTrue(bookRepo.getShelfItems().first().isEmpty())
         assertTrue(db.chapterDao().getChaptersByBookList(1L).isEmpty())
+        assertEquals(
+            listOf(60L),
+            db.readingTimeDao().observeDailyTotals().first().map { it.seconds }
+        )
     }
 
     @Test

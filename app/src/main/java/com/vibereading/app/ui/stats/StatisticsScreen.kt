@@ -89,6 +89,7 @@ internal fun StatisticsScreen(
         contentWindowInsets = stableInsets
     ) { padding ->
         val stats = state.stats
+        val hasReadingHistory = stats.totalSeconds > 0L
         when {
             state.isLoading -> Column(
                 modifier = Modifier
@@ -105,7 +106,8 @@ internal fun StatisticsScreen(
                     CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                 }
             }
-            stats.bookCount == 0 -> StatsEmptyContent(Modifier.fillMaxSize().padding(padding))
+            stats.bookCount == 0 && !hasReadingHistory ->
+                StatsEmptyContent(Modifier.fillMaxSize().padding(padding))
             else -> Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -117,8 +119,11 @@ internal fun StatisticsScreen(
                 AppPageTitle("统计")
                 Spacer(Modifier.height(14.dp))
                 ReadingTimeCard(stats)
-                SectionTitle("书库")
-                OverviewGridCard(stats)
+                // 删空书架后只保留历史阅读时长，书库概览与最近阅读不再展示空壳
+                if (stats.bookCount > 0) {
+                    SectionTitle("书库")
+                    OverviewGridCard(stats)
+                }
                 if (stats.recent.isNotEmpty()) {
                     SectionTitle("最近阅读")
                     RecentReadingCard(stats, onOpenBook)

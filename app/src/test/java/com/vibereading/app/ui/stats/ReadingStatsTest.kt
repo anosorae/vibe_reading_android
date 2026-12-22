@@ -249,6 +249,24 @@ class ReadingStatsTest {
         assertEquals(listOf(2L), stats.recent.map { it.bookId })
     }
 
+    @Test
+    fun `已删除书的历史时长计入总时长但不进入最近阅读`() {
+        val today = LocalDate.of(2026, 9, 21).toEpochDay()
+        val stats = readingStatsOf(
+            items = listOf(item(id = 2L, progress = 0.5f, lastReadAt = 500L)),
+            time = ReadingTimeSnapshot(
+                dailyTotals = mapOf(today to 300L),
+                bookTotals = mapOf(1L to 999L, 2L to 60L),
+                todayEpochDay = today
+            )
+        )
+        assertEquals(1, stats.bookCount)
+        assertEquals(300L, stats.totalSeconds)
+        assertEquals(300L, stats.todaySeconds)
+        assertEquals(listOf(2L), stats.recent.map { it.bookId })
+        assertEquals(60L, stats.recent.single().seconds)
+    }
+
     // ── 格式化 ──
 
     @Test

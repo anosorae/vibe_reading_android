@@ -14,7 +14,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * v21 基线 schema 回归测试（不再兼容旧版本：v17 → v18 → v19 → v20 → v21 迁移链见 AppDatabaseMigrationTest）。
+ * v22 基线 schema 回归测试（不再兼容旧版本：v17 → v18 → v19 → v20 → v21 → v22 迁移链见 AppDatabaseMigrationTest）。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -70,7 +70,11 @@ class AppDatabaseTest {
                 ),
                 columns(sqlite, "llm_provider_models")
             )
-            assertEquals(21, sqlite.version)
+            // 阅读时长与 books 解耦：无外键，删书不会级联清历史
+            sqlite.query("PRAGMA foreign_key_list(reading_time_daily)").use { c ->
+                assertEquals(0, c.count)
+            }
+            assertEquals(22, sqlite.version)
             assertNoForeignKeyViolations(sqlite)
         } finally {
             db.close()

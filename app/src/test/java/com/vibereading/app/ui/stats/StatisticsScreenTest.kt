@@ -50,6 +50,33 @@ class StatisticsScreenTest {
     }
 
     @Test
+    fun `删空书库后仍显示历史阅读时长且不显示书库概览`() {
+        runBlocking {
+            val db = newInMemoryDb()
+            try {
+                seedBookAndChapters(db, bookId = 1L, chapterCount = 1)
+                db.readingTimeDao().addSeconds(1L, LocalDate.now().toEpochDay(), 120L)
+                db.bookDao().deleteById(1L)
+                val vm = StatisticsViewModel(BookRepository(db.bookDao()), ReadingTimeRepository(db.readingTimeDao()))
+                compose.setContent {
+                    VibeReadingTheme { StatisticsScreen(vm = vm, onOpenBook = {}) }
+                }
+                compose.waitUntil(5_000) {
+                    compose.onAllNodesWithText("本周阅读").fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.onNodeWithText("本周阅读").assertIsDisplayed()
+                compose.onNodeWithContentDescription("本周阅读时长柱状图，总计 2 分").assertExists()
+                compose.onAllNodesWithText("2 分").assertCountEquals(4) // 头牌 + 今日/累计/日均
+                compose.onAllNodesWithText("书库").assertCountEquals(0)
+                compose.onAllNodesWithText("最近阅读").assertCountEquals(0)
+                compose.onAllNodesWithText("还没有可统计的内容").assertCountEquals(0)
+            } finally {
+                db.close()
+            }
+        }
+    }
+
+    @Test
     fun `有书时显示时长卡与概览磁贴`() {
         runBlocking {
             val db = newInMemoryDb()

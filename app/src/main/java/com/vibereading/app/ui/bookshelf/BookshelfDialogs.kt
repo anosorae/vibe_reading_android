@@ -243,7 +243,7 @@ internal fun DeleteBookDialog(
     item ?: return
     AppAlertDialog(
         title = "删除书籍",
-        message = "确定要删除《${item.book.title}》吗？此操作不可恢复。",
+        message = "确定要删除《${item.book.title}》吗？书籍内容、译文、进度和封面插图将被移除且不可恢复；已累计的阅读时长会保留在统计中。",
         confirmText = "删除",
         onConfirm = { onConfirm(item) },
         onDismissRequest = onDismiss,

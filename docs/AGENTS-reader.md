@@ -56,4 +56,4 @@
 - `ReadingTimeTracker` 是阅读时长口径唯一数据源：在阅读器前台且最近 2 分钟内有任意交互时计时，满 60 秒心跳落库一次增量，`ON_STOP`/退出落盘余量，崩溃最多丢一个心跳（空闲阈值与心跳周期是其伴生常量，不要另建判定）。
 - 增量写 `reading_time_daily` 走 `ReadingTimeDao` 的「INSERT OR IGNORE 建行 + UPDATE 累加」两步事务，不要改成 `ON CONFLICT ... DO UPDATE` 一句 upsert（Robolectric 内置 SQLite 版本过旧不支持，单测会挂）；`ReadingTimeRepository` 写失败只落 `AppLog` 不抛出。
 - 交互信号 = `ReaderScreen` 根级 Initial 隧道指针观察 + `updateProgress`/`navigateTo`；弹层是独立窗口、其内部触摸不经根观察，由打开按钮的触摸与章节跳转兜底重置。
-- 只统计 App 内阅读（Web 伴读无上报通道，刻意不做）；删书随外键 CASCADE 清掉该书时长。统计页展示格式用 `formatReadingDuration`/`formatStatsStartDate`；口径细节见 `CONTEXT.md`「阅读时长」。
+- 只统计 App 内阅读（Web 伴读无上报通道，刻意不做）；删书保留历史时长并继续计入按天/累计统计，不进入书库计数与最近阅读。统计页展示格式用 `formatReadingDuration`/`formatStatsStartDate`；口径细节见 `CONTEXT.md`「阅读时长」。

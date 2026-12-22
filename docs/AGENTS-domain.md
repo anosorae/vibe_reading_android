@@ -57,7 +57,7 @@
 ## 封面与图片文件
 
 - `BookImageStore` 负责 EPUB 插图/封面落盘（`files/books/{id}/images` 与 `files/covers`）、用户上传封面降采样 + EXIF 旋正、删书清理；封面解码统一走 `BookImageStore.loadCover(path, targetWidth)`（内存 LRU + 按目标宽降采样），`BookCover` 不再直接 `decodeFile`；统计页缩略图同样复用。
-- 删除书籍时 `BookImageStore.deleteBookFiles` 同步清理 `files/books/{bookId}` 与 `files/covers/` 下 `{bookId}_` 前缀文件（内嵌 `{id}_embedded.jpg`、用户 `{id}_{哈希}.jpg` 及残留 `.tmp`）；书架封面 `coverPath` 为空回退程序化渐变占位。
+- 删除书籍时 `BookImageStore.deleteBookFiles` 同步清理 `files/books/{bookId}` 与 `files/covers/` 下 `{bookId}_` 前缀文件（内嵌 `{id}_embedded.jpg`、用户 `{id}_{哈希}.jpg` 及残留 `.tmp`）；书架封面 `coverPath` 为空回退程序化渐变占位。删书保留 `reading_time_daily` 历史行（统计仍计入累计/按天，书架计数与最近阅读只看现存书），不要加回级联外键或删时长逻辑。
 - 封面来源与命名：EPUB 内嵌封面落 `{id}_embedded.jpg` 且导入后不改写，充当「恢复原封面」的备份；用户上传封面（书架长按菜单，SAF `image/*`，零权限）经最长边 1600 降采样 + EXIF 旋正后落 `{id}_{内容哈希}.jpg`。**文件名带哈希是刻意的**：书架 `BookCover` 的 `produceState` 以 path 为 key，同名覆盖不会重新解码；也因此 `deleteBookFiles` 必须按全名前缀（而非 `nameWithoutExtension` 相等）匹配。
 - 「恢复原封面 / 移除封面」的唯一判据是 `BookImageStore.canRestoreEmbeddedCover`（当前是用户封面且备份存在），UI 与 ViewModel 共用。
 

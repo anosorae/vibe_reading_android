@@ -57,8 +57,8 @@
 | **已读章节数 (Read Chapter Count)** | 书架卡片与统计页共用的已读章节序号 `N`（「已读 N / M 章」「N/M 章」）：最后阅读章节的 1-based 序号；有阅读进度即至少 1，与 `M` 同为章节粒度（不是页数） | 已译章节数 |
 | **书架进度摘要 (Shelf Progress Summary)** | 书架卡片上的次要色进度小字（`gridProgressLabel` / `listProgressLabel`）：网格单行显示 `N/M 章` / `共 M 章` / `已读完` / `尚未开始`，列表补上百分比与总章数；与统计页共用 `readChapters` 口径 | 运行时页码、书架进度条（已移除） |
 | **App 底栏 (App Bottom Bar)** | 书架 / 统计 / 设置 三个 Tab 的液态玻璃悬浮胶囊导航条（Liquid Glass 风格）：真实背景模糊 + 半透明色调 + 边缘高光，选中态是滑动浅蓝胶囊；加号按钮为同材质蓝色玻璃（真实折射未实现，采用近似方案） | 阅读器底栏 |
-| **统计页 (Statistics Tab)** | 「统计」Tab 的书库全景：本周阅读头牌卡（大数字 + 7/30 天分段 + 柱状图 + 今日/累计/日均三列；本周=周一至今天、7 天柱状图为周一至周日自然周，切到 30 天联动「近 30 天阅读」与近 30 天滚动柱状图，0 秒显示「0 分」）、书库一行四格（藏书/在读/读到末章/章节总量，轻彩圆点）、最近阅读（封面缩略图 + 标题 + 进度说明 + 主色百分比）；藏书计数与时长分别由书架条目和 `reading_time_daily` 聚合，与书架同数据源、已读章节数同口径 | 双语覆盖率头牌卡、书库构成卡、底部统计口径小字（已删除） |
-| **阅读时长 (Reading Time)** | 按天 × 按书累计的阅读秒数（Room `reading_time_daily`，主键 bookId+epochDay，增量累加）：阅读器前台且最近 2 分钟内有任意交互时计时，每满 60 秒心跳落库一次，退出/切后台落盘余量，崩溃最多丢一个心跳；只统计 App 内阅读，Web 伴读不计入；删书随外键级联清掉该书时长；2026-09 起采集，此前历史为空、不估算补造 | 虚构/估算的历史时长 |
+| **统计页 (Statistics Tab)** | 「统计」Tab 的书库全景：本周阅读头牌卡（大数字 + 7/30 天分段 + 柱状图 + 今日/累计/日均三列；本周=周一至今天、7 天柱状图为周一至周日自然周，切到 30 天联动「近 30 天阅读」与近 30 天滚动柱状图，0 秒显示「0 分」）、书库一行四格（藏书/在读/读到末章/章节总量，轻彩圆点）、最近阅读（封面缩略图 + 标题 + 进度说明 + 主色百分比）；藏书计数与时长分别由书架条目和 `reading_time_daily` 聚合，与书架同数据源、已读章节数同口径；删空书库但存在历史时长时仍展示时长头牌卡并隐藏书库概览/最近阅读，仅无书且无历史时长时显示空态 | 双语覆盖率头牌卡、书库构成卡、底部统计口径小字（已删除） |
+| **阅读时长 (Reading Time)** | 按天 × 按书累计的阅读秒数（Room `reading_time_daily`，主键 bookId+epochDay，增量累加）：阅读器前台且最近 2 分钟内有任意交互时计时，每满 60 秒心跳落库一次，退出/切后台落盘余量，崩溃最多丢一个心跳；只统计 App 内阅读，Web 伴读不计入；删书保留历史时长（表不设到 books 的外键），已删除书仍计入按天/累计统计但不进入书库计数与最近阅读；2026-09 起采集，此前历史为空、不估算补造 | 虚构/估算的历史时长 |
 | **视觉基线 (Visual Baseline)** | 当前视觉规范唯一来源是 2026-12 方案 A（`app/src/main/java/com/vibereading/app/ui/AGENTS.md`「UI 设计系统」与 `ui/components/AppDesign.kt` 等共享组件）；`docs/ADR-006` 仅作历史记录（旧密排 / 背景插画已废止） | 随手调色/字号、按旧设计稿恢复插画 |
 | **思考过程 (Thinking / Reasoning)** | SSE 中的 `reasoning_content`、`reasoning`、`thinking`、`reasoning_text` 或 `reasoning_details` 增量；是否请求与展示由配置的「推理强度」决定（默认跟随模型），不混入正式译文 | 正式回复 |
 | **正式回复 (Final Content)** | SSE `delta.content` 按顺序拼接形成的正式译文；`Done.text` 才能持久化 | 思考过程 |
@@ -113,7 +113,7 @@
 | 选择手柄 | `SelectionHandles`（双端拖拽手柄，覆盖层渲染）+ `TextSelectionState`（双端选区） |
 | 词典数据访问 | `DictDatabase`（只读 SQLite，asset 解压后打开） |
 | 单词解释 | `LlmApiService.explainWord()` → `WordExplanation`（`ReaderViewModel.explainWord` 入口） |
-| LLM 服务商配置 | `LlmProfileEntity`/`LlmProfileDao`/`LlmProfileRepository`（Room v21，v17→v18→v19→v20→v21 迁移 `MIGRATION_17_18`/`MIGRATION_18_19`/`MIGRATION_19_20`/`MIGRATION_20_21`）；`LlmSettings` 为运行时子集；`LlmProfileDraft` 为设置页/阅读器共用的编辑草稿 |
+| LLM 服务商配置 | `LlmProfileEntity`/`LlmProfileDao`/`LlmProfileRepository`（Room v22：v17→v18→v19→v20→v21 迁移 `MIGRATION_17_18`/`MIGRATION_18_19`/`MIGRATION_19_20`/`MIGRATION_20_21`，v22 `MIGRATION_21_22` 解耦阅读时长外键）；`LlmSettings` 为运行时子集；`LlmProfileDraft` 为设置页/阅读器共用的编辑草稿 |
 | API Key 记忆 | `LlmCredentialEntity`/`LlmCredentialDao`（表 `llm_credentials`，主键 `providerId + apiBase`）+ `LlmProfileRepository.savedApiKey/rememberApiKey/effectiveSettings`（Base 去空白与尾斜杠归一）；`LlmEditController` 负责切换服务商/新建/改 Base 回填、防抖写入与取消时补写 |
 | 服务商模型缓存与直接切换 | `LlmProviderModelEntity`/`LlmModelDao`（表 `llm_provider_models`，主键 `providerId + apiBase + modelId`，`sortIndex` 保序）+ `LlmProfileRepository.cachedModels/saveCachedModels/availableModels/switchActiveModel`；`LlmEditController.activeModels/fetchActiveModels/selectActiveModel` 供设置页与阅读器共享当前模型列表与快捷切换 |
 | 服务商预设与模型元数据 | `LlmProviderCatalog.kt`（查询与推理档位规则）+ `LlmProviderData.kt`（内置服务商/模型目录，远程 `/models` 元数据优先、目录兜底）；请求字段映射 `LlmReasoningParams`；上下文预算 `LlmTokenBudget`；模型响应解析 `LlmModelsParser` |
@@ -173,7 +173,7 @@
 - **EPUB 导入即转换**：导入时一次性解包并转换为「`\n\n` 分段纯文本章节」入库，与 TXT 共用同一内容契约；章节切分 TOC 优先、spine 兜底，TOC 父节点映射为卷；不保留 `.epub` 原文件，不做阅读期随机访问解压。内容全空的结构章（纯封面页产生的空卷首）导入时剔除；「卷首/书末」占位标题随书籍原文语言本地化（英文书显示 Front Matter / Back Matter）。
 - **插图是独立段落**：插图以链接形式独占一个段落嵌入原文，参与 `[N]` 编号但翻译 prompt 跳过其内容（编号出现空洞），译文缺失标记由现有兜底逻辑处理；插图块排版不可拆、不参与选词，渲染失败显示占位框。
 - **插图尺寸口径**：分页模式整图适配单页内容区（超高整体缩小，不跨页拆条带）；滚动模式按内容宽等比缩放取自然高度。点击插图进入全屏预览（双指缩放/拖动），预览是视觉叠加层不参与排版。
-- **删书清理图片**：删除书籍时同步删除其私有目录下的插图和封面文件。封面按 `{bookId}_` 全名前缀匹配清理，覆盖内嵌备份 `{id}_embedded.jpg`、用户封面 `{id}_{哈希}.jpg` 与残留 `.tmp`。
+- **删书清理图片**：删除书籍时同步删除其私有目录下的插图和封面文件；已累计阅读时长保留在统计中。封面按 `{bookId}_` 全名前缀匹配清理，覆盖内嵌备份 `{id}_embedded.jpg`、用户封面 `{id}_{哈希}.jpg` 与残留 `.tmp`。
 - **封面文件名承载来源与刷新**：`{id}_embedded.jpg` 是导入期内嵌封面且导入后不再改写，充当「恢复原封面」的备份；用户上传封面存为 `{id}_{内容哈希}.jpg`，靠路径变化触发书架 `BookCover`（以 path 为 key 的 `produceState`）重新解码——同名覆盖不会刷新。是否显示「恢复原封面」由 `BookImageStore.canRestoreEmbeddedCover` 判定（当前是用户封面且备份存在），UI 与 ViewModel 共用这一判据。封面位图统一经 `BookImageStore.loadCover` 解码（内存 LRU + 按目标宽降采样），`BookCover` 不再直接 `decodeFile`。
 
 ## 交互规则

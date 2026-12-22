@@ -24,13 +24,13 @@
 
 ## 数据层与 Room 基线
 
-- Room schema 通过 KSP 输出到 `app/schemas`；当前数据库版本为 21（基线 schema 为 17，**不再兼容旧版本 App**：v2→v17 迁移链与历史 schema JSON 已删除；v17→v18 `MIGRATION_17_18` 重建 `llm_profiles` 表并转换旧思考开关；v18→v19 `MIGRATION_18_19` 新增 `llm_credentials` 并从已有非空 Key 回填（活跃档案优先、Base 去尾斜杠、空 provider/Base/Key 跳过）；v19→v20 `MIGRATION_19_20` 新增 `llm_provider_models` 模型缓存表；v20→v21 `MIGRATION_20_21` 为 `llm_profiles` 增加 `reasoningEffortCustom` / `explainReasoningEffortCustom`，后续变更从 v21 起写 `MIGRATION_21_22`…）。
+- Room schema 通过 KSP 输出到 `app/schemas`；当前数据库版本为 22（基线 schema 为 17，**不再兼容旧版本 App**：v2→v17 迁移链与历史 schema JSON 已删除；v17→v18 `MIGRATION_17_18` 重建 `llm_profiles` 表并转换旧思考开关；v18→v19 `MIGRATION_18_19` 新增 `llm_credentials` 并从已有非空 Key 回填（活跃档案优先、Base 去尾斜杠、空 provider/Base/Key 跳过）；v19→v20 `MIGRATION_19_20` 新增 `llm_provider_models` 模型缓存表；v20→v21 `MIGRATION_20_21` 为 `llm_profiles` 增加 `reasoningEffortCustom` / `explainReasoningEffortCustom`；v21→v22 `MIGRATION_21_22` 重建 `reading_time_daily` 去掉级联外键并保留历史行，后续变更从 v22 起写 `MIGRATION_22_23`…）。
 - 七个实体：`BookEntity`/`ChapterEntity`/`LlmProfileEntity`/`ReadingTimeEntity`/`BookGroupEntity`/`LlmCredentialEntity`/`LlmProviderModelEntity`；实体模型使用 `lastReadOffset`；DAO 定义在 `data/local/AppDatabase.kt`（含 `LlmCredentialDao`/`LlmModelDao`）。
 - `chapters.translationRunId` 提供翻译任务的数据库级 stale 防护；`ChapterDao.*TranslationRun` 按 runId 匹配写入。
 - 书架「已译章节数」只能从 `chapters` 表 DONE 状态实时派生（`BookDao.getBooksWithProgress()` 子查询），`books.translatedChapters` 缓存列已移除，禁止恢复。
 - Repository：`BookRepository`/`ChapterRepository`/`LlmProfileRepository`/`ReadingTimeRepository`/`BookGroupRepository`；`SettingsRepository` 是偏好组合根（见上）。
 - 外部数据源：`data/remote/`（`TranslationService` 接口 + `LlmApiService` SSE 实现；`RuleTextSource`/`HttpRuleTextSource` 下载网络替换净化规则）；`data/dict/`（`DictDatabase` 内嵌词典只读访问）；`data/image/`（`BookImageStore`，见 `docs/AGENTS-domain.md`）。
-- `reading_time_daily` 增量写必须走「INSERT OR IGNORE 建行 + UPDATE 累加」两步事务，**不要改成 `ON CONFLICT ... DO UPDATE` 一句 upsert**（Robolectric 内置 SQLite 版本过旧不支持该语法，单测会挂）；写失败只落 `AppLog` 不抛出。
+- `reading_time_daily` 增量写必须走「INSERT OR IGNORE 建行 + UPDATE 累加」两步事务，**不要改成 `ON CONFLICT ... DO UPDATE` 一句 upsert**（Robolectric 内置 SQLite 版本过旧不支持该语法，单测会挂）；写失败只落 `AppLog` 不抛出。该表不设到 `books` 的外键：删书保留历史时长，已删除书行继续参与按天/累计统计，`bookTotals` 仅由现存书卡片按键读取。
 
 ## 阅读位置与进度写入
 

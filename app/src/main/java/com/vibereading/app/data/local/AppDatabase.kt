@@ -22,12 +22,12 @@ import com.vibereading.app.data.local.entity.LlmProviderModelEntity
 import com.vibereading.app.data.local.entity.ReadingTimeEntity
 
 /**
- * 本地库（Room v21：LLM 配置支持服务商、推理强度与上下文窗口；按服务商记忆 API Key，
- * 缓存各服务商拉取到的模型列表，并为未知模型保留手动推理强度原值）。
+ * 本地库（Room v22：阅读时长与书籍解耦，删书保留历史统计；LLM 配置支持服务商、
+ * 推理强度与上下文窗口，按服务商记忆 API Key 并缓存模型列表）。
  *
  * 不再兼容旧版本 App：v2→v17 的迁移链已删除，后续 schema 变更从 v17 起
- * 重新累积 `MIGRATION_17_18` / `MIGRATION_18_19` / `MIGRATION_19_20` / `MIGRATION_20_21`…。
- * 旧版本数据库将被 Room 按版本不匹配拒绝打开。
+ * 重新累积 `MIGRATION_17_18` / `MIGRATION_18_19` / `MIGRATION_19_20` / `MIGRATION_20_21` /
+ * `MIGRATION_21_22`…。旧版本数据库将被 Room 按版本不匹配拒绝打开。
  */
 @Database(
     entities = [
@@ -39,7 +39,7 @@ import com.vibereading.app.data.local.entity.ReadingTimeEntity
         LlmCredentialEntity::class,
         LlmProviderModelEntity::class
     ],
-    version = 21,
+    version = 22,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -212,6 +212,36 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v21 → v22：`reading_time_daily` 去掉到 `books` 的级联外键（保留全部历史行），
+         * 使删书只清内容与进度、不抹掉已累计阅读时长。
+         */
+        val MIGRATION_21_22: Migration = object : Migration(21, 22) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `reading_time_daily_new` (
+                        `bookId` INTEGER NOT NULL,
+                        `epochDay` INTEGER NOT NULL,
+                        `seconds` INTEGER NOT NULL,
+                        PRIMARY KEY(`bookId`, `epochDay`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `reading_time_daily_new` (`bookId`, `epochDay`, `seconds`)
+                    SELECT `bookId`, `epochDay`, `seconds` FROM `reading_time_daily`
+                    """.trimIndent()
+                )
+                db.execSQL("DROP TABLE `reading_time_daily`")
+                db.execSQL("ALTER TABLE `reading_time_daily_new` RENAME TO `reading_time_daily`")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_reading_time_daily_bookId` ON `reading_time_daily` (`bookId`)"
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -219,7 +249,13 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "vibe_reading"
                 )
-                    .addMigrations(MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21)
+                    .addMigrations(
+                        MIGRATION_17_18,
+                        MIGRATION_18_19,
+                        MIGRATION_19_20,
+                        MIGRATION_20_21,
+                        MIGRATION_21_22
+                    )
                     .build()
                 INSTANCE = instance
                 instance

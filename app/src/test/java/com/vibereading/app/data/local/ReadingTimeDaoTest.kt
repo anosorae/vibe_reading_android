@@ -57,12 +57,12 @@ class ReadingTimeDaoTest {
     }
 
     @Test
-    fun `删书级联清掉该书时长`() = runBlocking {
+    fun `删书保留历史时长并继续参与聚合`() = runBlocking {
         seedBookAndChapters(db, bookId = 1L, chapterCount = 1)
         val dao = db.readingTimeDao()
         dao.addSeconds(1L, 100L, 60L)
         db.bookDao().deleteById(1L)
-        assertEquals(emptyList<DailyTimeTotal>(), dao.observeDailyTotals().first())
-        assertEquals(emptyList<BookTimeTotal>(), dao.observeBookTotals().first())
+        assertEquals(listOf(DailyTimeTotal(epochDay = 100L, seconds = 60L)), dao.observeDailyTotals().first())
+        assertEquals(listOf(BookTimeTotal(bookId = 1L, seconds = 60L)), dao.observeBookTotals().first())
     }
 }

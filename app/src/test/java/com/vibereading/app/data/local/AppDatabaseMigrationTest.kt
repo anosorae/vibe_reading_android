@@ -20,8 +20,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * v17 → v18 → v19 → v20 → v21 迁移测试：用真实 SQLite 文件库构造上版本 schema（含历史行），
- * 校验新列、服务商/推理档位转换、凭据回填与模型缓存表创建。
+ * v17 → v18 → v19 → v20 → v21 → v22 迁移测试：用真实 SQLite 文件库构造上版本 schema（含历史行），
+ * 校验新列、服务商/推理档位转换、凭据回填、模型缓存表创建与阅读时长外键解耦。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -43,7 +43,7 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
-    fun `migrate 17 to 21 preserves rows converts legacy thinking flags and seeds credentials`() = runBlocking {
+    fun `migrate 17 to 22 preserves rows converts legacy thinking flags and seeds credentials`() = runBlocking {
         createV17Database()
 
         val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
@@ -51,7 +51,8 @@ class AppDatabaseMigrationTest {
                 AppDatabase.MIGRATION_17_18,
                 AppDatabase.MIGRATION_18_19,
                 AppDatabase.MIGRATION_19_20,
-                AppDatabase.MIGRATION_20_21
+                AppDatabase.MIGRATION_20_21,
+                AppDatabase.MIGRATION_21_22
             )
             .build()
         try {
@@ -98,7 +99,7 @@ class AppDatabaseMigrationTest {
             assertEquals("key-4", credentials["openai|https://api.openai.com/v1"])
             assertEquals(4, credentials.size)
 
-            // 旧列已随表重建移除，v19→v20 建好模型缓存表，数据库版本推进到 20
+            // 旧列已随表重建移除，v19→v20 建好模型缓存表，数据库版本推进到 22
             val sqlite = db.openHelper.writableDatabase
             val columns = columns(sqlite, "llm_profiles")
             assertTrue("providerId" in columns)
@@ -116,21 +117,22 @@ class AppDatabaseMigrationTest {
                 ),
                 columns(sqlite, "llm_provider_models")
             )
-            assertEquals(21, sqlite.version)
+            assertEquals(22, sqlite.version)
         } finally {
             db.close()
         }
     }
 
     @Test
-    fun `migrate 18 to 21 seeds credentials with active profile priority and normalized base`() = runBlocking {
+    fun `migrate 18 to 22 seeds credentials with active profile priority and normalized base`() = runBlocking {
         createV18Database()
 
         val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
             .addMigrations(
                 AppDatabase.MIGRATION_18_19,
                 AppDatabase.MIGRATION_19_20,
-                AppDatabase.MIGRATION_20_21
+                AppDatabase.MIGRATION_20_21,
+                AppDatabase.MIGRATION_21_22
             )
             .build()
         try {
@@ -146,7 +148,7 @@ class AppDatabaseMigrationTest {
                 ),
                 credentials
             )
-            assertEquals(21, db.openHelper.writableDatabase.version)
+            assertEquals(22, db.openHelper.writableDatabase.version)
             // 档案行保持完整
             val profiles = LlmProfileRepository(db.llmProfileDao(), db.llmCredentialDao(), db.llmModelDao()).profiles.first()
             assertEquals(8, profiles.size)
@@ -158,15 +160,19 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
-    fun `migrate 19 to 21 creates model cache table and preserves profiles and credentials`() = runBlocking {
+    fun `migrate 19 to 22 creates model cache table and preserves profiles and credentials`() = runBlocking {
         createV19Database()
 
         val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
-            .addMigrations(AppDatabase.MIGRATION_19_20, AppDatabase.MIGRATION_20_21)
+            .addMigrations(
+                AppDatabase.MIGRATION_19_20,
+                AppDatabase.MIGRATION_20_21,
+                AppDatabase.MIGRATION_21_22
+            )
             .build()
         try {
             val sqlite = db.openHelper.writableDatabase
-            assertEquals(21, sqlite.version)
+            assertEquals(22, sqlite.version)
             assertEquals(
                 setOf(
                     "providerId", "apiBase", "modelId", "name", "contextWindow",
@@ -183,6 +189,36 @@ class AppDatabaseMigrationTest {
             sqlite.query("PRAGMA foreign_key_check").use { c ->
                 assertTrue("外键约束不得违规", c.count == 0)
             }
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `migrate 21 to 22 preserves reading time rows and removes foreign key cascade`() = runBlocking {
+        createV21Database()
+
+        val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            .addMigrations(AppDatabase.MIGRATION_21_22)
+            .build()
+        try {
+            val sqlite = db.openHelper.writableDatabase
+            assertEquals(22, sqlite.version)
+            sqlite.query("PRAGMA foreign_key_list(`reading_time_daily`)").use { c ->
+                assertEquals("阅读时长表不再有到 books 的外键", 0, c.count)
+            }
+            val daily = db.readingTimeDao().observeDailyTotals().first().single()
+            assertEquals(100L, daily.epochDay)
+            assertEquals(60L, daily.seconds)
+
+            // 迁移后删书：时长行必须保留，仍参与按天/按书聚合
+            db.bookDao().deleteById(1L)
+            val afterDelete = db.readingTimeDao().observeDailyTotals().first().single()
+            assertEquals(100L, afterDelete.epochDay)
+            assertEquals(60L, afterDelete.seconds)
+            val bookTotal = db.readingTimeDao().observeBookTotals().first().single()
+            assertEquals(1L, bookTotal.bookId)
+            assertEquals(60L, bookTotal.seconds)
         } finally {
             db.close()
         }
@@ -385,6 +421,53 @@ class AppDatabaseMigrationTest {
                 apiKey = "  trim-provider-key  ", isActive = 0
             )
             db.version = 18
+        } finally {
+            db.close()
+        }
+    }
+
+    /** 构造 v21 真实 SQLite 文件库（含一本书与一条带级联外键的阅读时长），隔离验证 v21 → v22。 */
+    private fun createV21Database() {
+        val file = context.getDatabasePath(dbName)
+        file.parentFile?.let { if (!it.exists()) it.mkdirs() }
+        val db = SQLiteDatabase.openOrCreateDatabase(file, null)
+        try {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `book_groups` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `orderIndex` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL)"
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `books` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, `filePath` TEXT NOT NULL, `totalChapters` INTEGER NOT NULL, `lastReadChapterId` INTEGER, `lastReadOffset` INTEGER NOT NULL, `lastReadAt` INTEGER NOT NULL, `languageMode` TEXT NOT NULL, `sourceLanguage` TEXT NOT NULL, `format` TEXT NOT NULL, `coverPath` TEXT, `groupId` INTEGER, `createdAt` INTEGER NOT NULL, FOREIGN KEY(`groupId`) REFERENCES `book_groups`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )"
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_books_lastReadChapterId` ON `books` (`lastReadChapterId`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_books_groupId` ON `books` (`groupId`)")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `chapters` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `bookId` INTEGER NOT NULL, `title` TEXT NOT NULL, `section` TEXT, `chapterIndex` INTEGER NOT NULL, `content` TEXT NOT NULL, `translatedContent` TEXT, `status` INTEGER NOT NULL, `errorMessage` TEXT, `translationRunId` INTEGER NOT NULL, FOREIGN KEY(`bookId`) REFERENCES `books`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_chapters_bookId` ON `chapters` (`bookId`)")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `llm_profiles` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `providerId` TEXT NOT NULL, `apiKey` TEXT NOT NULL, `apiBase` TEXT NOT NULL, `model` TEXT NOT NULL, `contextWindow` INTEGER NOT NULL, `chapterMaxChars` INTEGER NOT NULL, `maxOutputTokens` INTEGER NOT NULL, `reasoningEffort` TEXT NOT NULL, `explainReasoningEffort` TEXT NOT NULL, `reasoningEffortCustom` TEXT NOT NULL DEFAULT '', `explainReasoningEffortCustom` TEXT NOT NULL DEFAULT '', `autoTranslateNext` INTEGER NOT NULL, `temperature` REAL NOT NULL, `topP` REAL NOT NULL, `isActive` INTEGER NOT NULL)"
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `reading_time_daily` (`bookId` INTEGER NOT NULL, `epochDay` INTEGER NOT NULL, `seconds` INTEGER NOT NULL, PRIMARY KEY(`bookId`, `epochDay`), FOREIGN KEY(`bookId`) REFERENCES `books`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_reading_time_daily_bookId` ON `reading_time_daily` (`bookId`)")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `llm_credentials` (`providerId` TEXT NOT NULL, `apiBase` TEXT NOT NULL, `apiKey` TEXT NOT NULL, PRIMARY KEY(`providerId`, `apiBase`))"
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `llm_provider_models` (`providerId` TEXT NOT NULL, `apiBase` TEXT NOT NULL, `modelId` TEXT NOT NULL, `name` TEXT NOT NULL, `contextWindow` INTEGER, `maxOutputTokens` INTEGER, `reasoningSupported` INTEGER, `reasoningToggle` INTEGER NOT NULL, `efforts` TEXT NOT NULL, `supportsTemperature` INTEGER, `supportsTopP` INTEGER, `sortIndex` INTEGER NOT NULL, PRIMARY KEY(`providerId`, `apiBase`, `modelId`))"
+            )
+            db.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)")
+            db.execSQL(
+                "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'ff9dbc7e9c330ab7696ac28f0b0c072a')"
+            )
+            db.execSQL(
+                "INSERT INTO `books` (`id`,`title`,`filePath`,`totalChapters`,`lastReadOffset`,`lastReadAt`,`languageMode`,`sourceLanguage`,`format`,`createdAt`) VALUES (1,'旧书','',1,0,1000,'zh','zh','txt',1000)"
+            )
+            db.execSQL(
+                "INSERT INTO `reading_time_daily` (`bookId`,`epochDay`,`seconds`) VALUES (1,100,60)"
+            )
+            db.version = 21
         } finally {
             db.close()
         }

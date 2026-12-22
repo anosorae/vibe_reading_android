@@ -23,6 +23,7 @@ import com.vibereading.app.log.AppLog
 import com.vibereading.app.ui.reader.TranslationCoordinator
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
@@ -67,6 +68,7 @@ data class BookshelfUiState(
     val pendingOpenBookId: Long? = null
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class BookshelfViewModel(
     private val bookRepo: BookRepository,
     private val chapterRepo: ChapterRepository,
@@ -82,6 +84,25 @@ class BookshelfViewModel(
 
     private val searchQuery = MutableStateFlow("")
     private var messageJob: Job? = null
+
+    /**
+     * 书架数据流是否订阅中。默认 true 兼容未接入页面生命周期的测试；
+     * 真实界面由 [onScreenActive] / [onScreenInactive] 与 AppShell 可见性对齐。
+     */
+    private val screenActive = MutableStateFlow(true)
+
+    /**
+     * 书架页可见时恢复 Room / DataStore 订阅。离开书架、切到其它 Tab、进入阅读器或
+     * App 退后台时由 [onScreenInactive] 取消订阅，避免后台因进度/译文写库反复查库与排序。
+     */
+    fun onScreenActive() {
+        screenActive.value = true
+    }
+
+    /** 书架页不可见时暂停数据订阅；已缓存的 [_uiState] 保留，返回后立即呈现并刷新。 */
+    fun onScreenInactive() {
+        screenActive.value = false
+    }
 
     // 排序方式 + 排序方向合成流
     private val sortPref = combine(settingsRepo.bookshelf.sort, settingsRepo.bookshelf.sortOrder) { sort, order -> sort to order }
@@ -112,23 +133,31 @@ class BookshelfViewModel(
 
     init {
         viewModelScope.launch {
-            combine(
-                bookRepo.getShelfItems(),
-                groupRepo.groups,
-                settingsRepo.bookshelf.groupFilter,
-                shelfPrefs
-            ) { items, groups, groupFilter, prefs ->
-                val sorted = sortItems(items, prefs.sort, prefs.sortOrder)
-                // 「全部」之外先按分组过滤，再叠加书名搜索；items 保留全量供空书架/分组计数使用
-                val inGroup = sorted.filter {
-                    ShelfGroupFilter.matches(it.book.groupId, groupFilter)
-                }
-                val filtered = if (prefs.query.isBlank()) {
-                    inGroup
+            // 只在书架页可见时订阅 Room/偏好流：阅读器进度回写与翻译落库会高频失效
+            // getShelfItems()，后台常驻收集会把每次写库都变成整本书架查询 + 排序 + 过滤。
+            screenActive.flatMapLatest { active ->
+                if (!active) {
+                    emptyFlow<ShelfSnapshot>()
                 } else {
-                    inGroup.filter { it.book.title.contains(prefs.query.trim(), ignoreCase = true) }
+                    combine(
+                        bookRepo.getShelfItems(),
+                        groupRepo.groups,
+                        settingsRepo.bookshelf.groupFilter,
+                        shelfPrefs
+                    ) { items, groups, groupFilter, prefs ->
+                        val sorted = sortItems(items, prefs.sort, prefs.sortOrder)
+                        // 「全部」之外先按分组过滤，再叠加书名搜索；items 保留全量供空书架/分组计数使用
+                        val inGroup = sorted.filter {
+                            ShelfGroupFilter.matches(it.book.groupId, groupFilter)
+                        }
+                        val filtered = if (prefs.query.isBlank()) {
+                            inGroup
+                        } else {
+                            inGroup.filter { it.book.title.contains(prefs.query.trim(), ignoreCase = true) }
+                        }
+                        ShelfSnapshot(sorted, filtered, groups, groupFilter, prefs)
+                    }
                 }
-                ShelfSnapshot(sorted, filtered, groups, groupFilter, prefs)
             }.collect { snapshot ->
                 // 只更新书架数据字段：整体替换会清掉 isLoading / shelfMessage /
                 // pendingOpenBookId 这些与列表发射无关的瞬时状态
@@ -149,8 +178,14 @@ class BookshelfViewModel(
         }
         // 选中的分组被删除后自动回退「全部」，避免持久化一个不存在的筛选
         viewModelScope.launch {
-            combine(groupRepo.groups, settingsRepo.bookshelf.groupFilter) { groups, filter ->
-                groups to filter
+            screenActive.flatMapLatest { active ->
+                if (!active) {
+                    emptyFlow<Pair<List<BookGroup>, Long>>()
+                } else {
+                    combine(groupRepo.groups, settingsRepo.bookshelf.groupFilter) { groups, filter ->
+                        groups to filter
+                    }
+                }
             }.collect { (groups, filter) ->
                 if (filter > 0 && groups.none { it.id == filter }) {
                     try {

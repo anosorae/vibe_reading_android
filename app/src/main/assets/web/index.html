@@ -763,6 +763,7 @@ const state = {
   pollTimer: null,
   pollUntil: 0,             // 宽限期内即使没有在译章节也不停表（刚触发翻译、DB 还没翻状态）
   saveTimer: null,
+  lastProgressKey: null,    // 上次成功提交的进度（bookId:chapterId:offset），用于跳过重复 POST
   hasOtherSide: false
 };
 
@@ -802,6 +803,7 @@ async function route() {
     state.view = 'shelf';
     state.book = null; state.chapters = []; state.content = null; state.chapterId = null;
     state.restoredBookId = null;   // 回到书架后再进同一本书，仍应恢复手机进度
+    state.lastProgressKey = null;  // 换书/回书架后重新允许回写同一位置
     renderShelf();
     return;
   }
@@ -1046,6 +1048,8 @@ function syncModeSeg() {
  */
 async function loadChapter(chapterId, restoreOffset) {
   state.chapterId = chapterId;
+  // 切章/原地重载后重置去重基准：否则手机端进度改到别处时，同一位置的首次回写会被误跳过
+  state.lastProgressKey = null;
   const keepY = restoreOffset === null ? window.scrollY : null;
   try {
     state.content = await api('/api/chapters/' + chapterId + '?bookId=' + state.book.id);
@@ -1217,13 +1221,26 @@ function progressPayload() {
   return { bookId: state.book.id, chapterId: state.chapterId, offset };
 }
 
+function progressKey(payload) {
+  return payload.bookId + ':' + payload.chapterId + ':' + payload.offset;
+}
+
 let progressWarned = false;
 function writeProgress() {
   const payload = progressPayload();
   if (!payload) return;
+  const key = progressKey(payload);
+  if (state.lastProgressKey === key) return;  // 同一位置已成功提交过，跳过重复写库与落盘日志
   post('/api/progress', payload)
-    .then(() => { progressWarned = false; })
+    .then(saved => {
+      // HTTP 成功但 data=false（如章节已删除）同样不算提交成功
+      if (saved === false) { state.lastProgressKey = null; return; }
+      state.lastProgressKey = key;  // 只有成功才记录；失败清空基准以便下次重试
+      progressWarned = false;
+    })
     .catch(e => {
+      // 失败不记录为已提交；清掉旧基准，避免之后回到旧位置时被去重误跳过
+      state.lastProgressKey = null;
       if (!progressWarned) {
         progressWarned = true;
         toast('阅读进度暂未同步到手机，下次滚动会重试');
@@ -1237,6 +1254,8 @@ function flushProgress() {
   const payload = progressPayload();
   if (!payload) return;
   clearTimeout(state.saveTimer);
+  // sendBeacon 没有响应回调，失败无法判定，因此这里不更新去重基准（宁可重复也不丢）
+  if (state.lastProgressKey === progressKey(payload)) return;
   const body = JSON.stringify(payload);
   try {
     if (navigator.sendBeacon && navigator.sendBeacon(withToken('/api/progress'), new Blob([body], { type: 'application/json' }))) return;
@@ -1324,6 +1343,9 @@ function openCatalog() {
   const cur = list.querySelector('.ch-row.current');
   if (cur) list.scrollTop = Math.max(0, cur.offsetTop - list.clientHeight / 2);  // 长目录里定位当前章
   $('catalog').focus();
+  // 打开目录后立即按需刷新一次状态（不依赖下一次慢速轮询），并切到 4s 快速轮询
+  schedulePolling();
+  refreshCatalogOnOpen();
 }
 function closeCatalog() {
   if (!state.catalogOpen) return;
@@ -1335,9 +1357,15 @@ function closeCatalog() {
   header.removeAttribute('aria-hidden');
   if ('inert' in main) { main.inert = false; header.inert = false; }
 }
+function closeCatalogAndSyncPolling() {
+  closeCatalog();
+  if (state.view === 'reader') schedulePolling();
+}
 function initCatalog() {
-  $('btn-catalog').onclick = () => { if (state.catalogOpen) closeCatalog(); else openCatalog(); };
-  $('catalog-mask').onclick = closeCatalog;
+  $('btn-catalog').onclick = () => {
+    if (state.catalogOpen) closeCatalogAndSyncPolling(); else openCatalog();
+  };
+  $('catalog-mask').onclick = closeCatalogAndSyncPolling;
 }
 
 async function triggerTranslate(ch) {
@@ -1357,12 +1385,32 @@ async function triggerTranslate(ch) {
 // ── 状态轮询（ADR-005）：只在有章节在译时轮询，且只查在译的那几章 ──
 // 空闲（无 IN_PROGRESS）时不产生任何请求；切回标签页时补一次全量同步，
 // 以便接住「在手机上触发的翻译」。
+// 自适应节奏：当前章在译或目录打开时 4s（状态肉眼可见，保持响应）；
+// 仅其他章在译且目录关闭时降到 15s（此时状态不在视野内，省电且不丢更新，
+// 打开目录前会立即刷新一次）；翻译触发后的宽限期仍保持快速轮询。
+const POLL_FAST_MS = 4000;
+const POLL_SLOW_MS = 15000;
+
 async function refreshChapterList() {
-  const list = await api('/api/books/' + state.book.id + '/chapters');
+  const bookId = state.book && state.book.id;
+  const list = await api('/api/books/' + bookId + '/chapters');
+  // 异步返回期间已切走书籍：丢弃旧书结果，避免覆盖当前书状态
+  if (!state.book || state.book.id !== bookId) return false;
   const changed = JSON.stringify(list.chapters) !== JSON.stringify(state.chapters);
   state.book = list.book;
   state.chapters = list.chapters;
   return changed;
+}
+
+async function refreshCatalogOnOpen() {
+  const bookId = state.book && state.book.id;
+  try {
+    const changed = await refreshChapterList();
+    if (state.view !== 'reader' || !state.book || state.book.id !== bookId) return;
+    if (state.catalogOpen && changed) refreshCatalog();  // refreshCatalog 保留 list.scrollTop，不重置读者正在翻的位置
+    await reloadCurrentIfDone();
+  } catch (e) { /* 打开目录的即时刷新失败：保留缓存列表，下个轮询周期重试 */ }
+  if (state.view === 'reader' && state.book && state.book.id === bookId) schedulePolling();
 }
 
 async function reloadCurrentIfDone() {
@@ -1376,14 +1424,13 @@ async function reloadCurrentIfDone() {
 async function pollTick() {
   if (state.view !== 'reader' || document.hidden || !state.book) return;
   const active = state.chapters.filter(c => c.status === ST.IN_PROGRESS);
-  if (!active.length) {
-    if (Date.now() >= state.pollUntil) stopPolling();
-    return;
-  }
+  if (!active.length) return;
+  const bookId = state.book.id;
   let changed = false;
   for (const c of active) {
     try {
-      const st = await api('/api/chapters/' + c.id + '/status?bookId=' + state.book.id);
+      const st = await api('/api/chapters/' + c.id + '/status?bookId=' + bookId);
+      if (!state.book || state.book.id !== bookId) return;  // 请求期间切走书籍，丢弃旧结果
       const i = state.chapters.findIndex(x => x.id === c.id);
       if (i >= 0 && (state.chapters[i].status !== st.status || state.chapters[i].errorMessage !== st.errorMessage)) {
         state.chapters[i] = st;
@@ -1395,29 +1442,61 @@ async function pollTick() {
     if (state.catalogOpen) refreshCatalog();
     await reloadCurrentIfDone();
   }
-  if (!state.chapters.some(c => c.status === ST.IN_PROGRESS) && Date.now() >= state.pollUntil) stopPolling();
+}
+
+/** 下一次轮询的延迟；null 表示当前无需轮询。 */
+function pollDelayMs() {
+  // 以目录状态为准（pollTick 也只查询 IN_PROGRESS 章节）；不参考可能过期的 state.content.status，
+  // 否则当前章翻译失败后 content 仍是 IN_PROGRESS，会无限轮询。
+  const anyInProgress = state.chapters.some(c => c.status === ST.IN_PROGRESS);
+  const currentInProgress = state.chapters.some(c => c.id === state.chapterId && c.status === ST.IN_PROGRESS);
+  const inGrace = Date.now() < state.pollUntil;
+  if (!anyInProgress && !inGrace) return null;
+  if (currentInProgress || state.catalogOpen) return POLL_FAST_MS;
+  // 仅其他章在译且目录关闭：降频；若宽限期内尚未出现 IN_PROGRESS 则先按快节奏接住状态翻转
+  return anyInProgress ? POLL_SLOW_MS : POLL_FAST_MS;
+}
+
+function schedulePolling() {
+  if (state.pollTimer) { clearTimeout(state.pollTimer); state.pollTimer = null; }
+  if (state.view !== 'reader' || !state.book || document.hidden) return;
+  const delay = pollDelayMs();
+  if (delay == null) return;
+  state.pollTimer = setTimeout(runPoll, delay);
+}
+
+async function runPoll() {
+  state.pollTimer = null;
+  try {
+    await pollTick();
+  } finally {
+    schedulePolling();
+  }
 }
 
 function startPolling(graceMs) {
   if (graceMs) state.pollUntil = Date.now() + graceMs;
-  if (!state.pollTimer) state.pollTimer = setInterval(pollTick, 4000);
+  schedulePolling();
 }
 function stopPolling() {
-  if (state.pollTimer) { clearInterval(state.pollTimer); state.pollTimer = null; }
+  if (state.pollTimer) { clearTimeout(state.pollTimer); state.pollTimer = null; }
 }
-/** 只有确实有章节在译时才开表；空闲的阅读页不产生任何轮询流量。 */
+/** 只有确实有章节在译（或处于刚触发翻译的宽限期）时才开表；空闲的阅读页不产生任何轮询流量。 */
 function ensurePolling() {
-  const active = state.chapters.some(c => c.status === ST.IN_PROGRESS)
-    || !!(state.content && state.content.status === ST.IN_PROGRESS);
-  if (active) startPolling();
-  else if (Date.now() >= state.pollUntil) stopPolling();
+  schedulePolling();
 }
 /** 切回标签页：全量同步一次（接住手机端触发的翻译），再按需恢复轮询。 */
 async function resumeFromHidden() {
   if (state.view !== 'reader' || !state.book) return;
-  try { await refreshChapterList(); } catch (e) { return; }
-  if (state.catalogOpen) refreshCatalog();
-  await reloadCurrentIfDone();
+  try {
+    const changed = await refreshChapterList();
+    if (state.catalogOpen && changed) refreshCatalog();
+    await reloadCurrentIfDone();
+  } catch (e) {
+    // 同步失败也要恢复轮询：本地若仍有在译章节，下一拍会继续重试
+    ensurePolling();
+    return;
+  }
   ensurePolling();
 }
 
@@ -1441,7 +1520,7 @@ document.querySelectorAll('#mode-seg button').forEach(btn => {
 
 document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape') {
-    if (state.catalogOpen) { closeCatalog(); $('btn-catalog').focus(); return; }
+    if (state.catalogOpen) { closeCatalogAndSyncPolling(); $('btn-catalog').focus(); return; }
     if (settingsOpen) { closeSettings(); return; }
   }
   const tag = ev.target && ev.target.tagName;

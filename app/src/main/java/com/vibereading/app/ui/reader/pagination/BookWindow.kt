@@ -7,10 +7,11 @@ import androidx.compose.ui.text.TextMeasurer
 import com.vibereading.app.domain.model.Chapter
 import com.vibereading.app.domain.parser.TextPurifier
 import com.vibereading.app.ui.reader.content.ReadingContent
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** 分页器索引空间内的一个页面：定位到（章, 章内页）。 */
 data class WindowPage(val chapterId: Long, val pageInChapter: Int)
@@ -50,6 +51,8 @@ class BookWindow(
     private val lock = Any()
     // 正在后台排版的章节 id（lock 保护）：并发请求同一章时单飞行去重，避免重复排版
     private val buildingIds = HashSet<Long>()
+    // 在飞排版完成信号（lock 保护）：等待方挂起等待，替代 delay(40) 轮询唤醒
+    private val inFlightBuilds = HashMap<Long, CompletableDeferred<Unit>>()
 
     /** 窗口中心章 id（最近一次 recenter 的目标）。 */
     var centerChapterId: Long? by mutableStateOf(null)
@@ -170,7 +173,18 @@ class BookWindow(
         while (true) {
             val existing = synchronized(lock) { paginators[chapterId] }
             if (existing != null && (existing.layoutComplete || existing.coversOffset(minCoverOffset))) break
-            val claimed = synchronized(lock) { buildingIds.add(chapterId) }
+            var waiter: CompletableDeferred<Unit>? = null
+            val claimed = synchronized(lock) {
+                if (buildingIds.add(chapterId)) {
+                    inFlightBuilds[chapterId] = CompletableDeferred()
+                    true
+                } else {
+                    waiter = inFlightBuilds[chapterId] ?: CompletableDeferred<Unit>().also {
+                        inFlightBuilds[chapterId] = it
+                    }
+                    false
+                }
+            }
             if (claimed) {
                 try {
                     val paginator = synchronized(lock) { paginators[chapterId] }
@@ -180,12 +194,17 @@ class BookWindow(
                         }
                     paginator.layoutUntil(minCoverOffset)
                 } finally {
-                    synchronized(lock) { buildingIds.remove(chapterId) }
+                    val done = synchronized(lock) {
+                        buildingIds.remove(chapterId)
+                        inFlightBuilds.remove(chapterId)
+                    }
+                    done?.complete(Unit)
                 }
-            } else if (System.currentTimeMillis() > deadline) {
-                break // 排版任务异常滞留：放弃等待，调用方 recenterSync 会同步兜底
             } else {
-                delay(40)
+                val remaining = deadline - System.currentTimeMillis()
+                if (remaining <= 0L) break // 排版任务异常滞留：放弃等待，调用方 recenterSync 会同步兜底
+                val finished = withTimeoutOrNull(remaining) { waiter?.await() }
+                if (finished == null) break
             }
         }
     }

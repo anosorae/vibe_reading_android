@@ -7,12 +7,15 @@ import com.vibereading.app.data.repository.BookRepository
 import com.vibereading.app.data.repository.ReadingTimeRepository
 import java.time.Duration
 import java.time.ZonedDateTime
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -23,6 +26,7 @@ data class StatisticsUiState(
 )
 
 /** 统计页：与书架共用 `BookRepository.getShelfItems()` 数据源，时长来自 `reading_time_daily` 聚合。 */
+@OptIn(ExperimentalCoroutinesApi::class)
 class StatisticsViewModel(
     bookRepo: BookRepository,
     readingTimeRepo: ReadingTimeRepository,
@@ -34,22 +38,34 @@ class StatisticsViewModel(
     private val today = MutableStateFlow(now().toLocalDate())
     private var dateUpdateJob: Job? = null
 
+    /**
+     * 统计页是否可见。默认 true：ViewModel 单元测试不依赖页面生命周期即可等待首帧；
+     * 页面不可见时由 [onBackground] 置 false，取消 Room 聚合流订阅，避免后台随写库反复聚合。
+     */
+    private val screenActive = MutableStateFlow(true)
+
     init {
         viewModelScope.launch {
-            combine(
-                bookRepo.getShelfItems(),
-                readingTimeRepo.observeDailyTotals(),
-                readingTimeRepo.observeBookTotals(),
-                today
-            ) { items, daily, bookTotals, date ->
-                readingStatsOf(
-                    items,
-                    ReadingTimeSnapshot(
-                        dailyTotals = daily.associate { it.epochDay to it.seconds },
-                        bookTotals = bookTotals.associate { it.bookId to it.seconds },
-                        todayEpochDay = date.toEpochDay()
-                    )
-                )
+            screenActive.flatMapLatest { active ->
+                if (!active) {
+                    emptyFlow<ReadingStats>()
+                } else {
+                    combine(
+                        bookRepo.getShelfItems(),
+                        readingTimeRepo.observeDailyTotals(),
+                        readingTimeRepo.observeBookTotals(),
+                        today
+                    ) { items, daily, bookTotals, date ->
+                        readingStatsOf(
+                            items,
+                            ReadingTimeSnapshot(
+                                dailyTotals = daily.associate { it.epochDay to it.seconds },
+                                bookTotals = bookTotals.associate { it.bookId to it.seconds },
+                                todayEpochDay = date.toEpochDay()
+                            )
+                        )
+                    }
+                }
             }.collect { stats ->
                 _uiState.update { StatisticsUiState(isLoading = false, stats = stats) }
             }
@@ -63,6 +79,7 @@ class StatisticsViewModel(
      */
     fun onForeground() {
         today.value = now().toLocalDate()
+        screenActive.value = true
         dateUpdateJob?.cancel()
         dateUpdateJob = viewModelScope.launch {
             while (isActive) {
@@ -77,6 +94,7 @@ class StatisticsViewModel(
     }
 
     fun onBackground() {
+        screenActive.value = false
         dateUpdateJob?.cancel()
         dateUpdateJob = null
     }

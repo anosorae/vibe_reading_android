@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -31,12 +32,15 @@ import com.vibereading.app.domain.model.ReadingSettings
 import com.vibereading.app.domain.parser.TextPurifier
 import com.vibereading.app.ui.reader.components.CatalogGroup
 import com.vibereading.app.ui.reader.components.LlmSettingsSheetActions
+import com.vibereading.app.ui.reader.components.LocalParagraphTextMeasurer
 import com.vibereading.app.ui.reader.components.TextSelectionState
 import com.vibereading.app.ui.reader.pagination.BookWindow
 import com.vibereading.app.ui.reader.pagination.PageStyle
 import com.vibereading.app.ui.reader.pagination.ReaderFonts
 import com.vibereading.app.ui.reader.pagination.SimFlipState
 import com.vibereading.app.ui.theme.ReaderBgPresets
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 @Composable
 fun ReaderScreen(
@@ -61,7 +65,18 @@ private fun ReaderScreenContent(
     viewportSize: IntSize,
     onOpenTextReplaceRules: () -> Unit
 ) {
-    val state by vm.uiState.collectAsState()
+    // 高频流式正文字段从主界面状态中剥离：翻译 streaming 期间每个 chunk 只触发
+    // TranslationStatusPanel 内部重组，ReaderScreen / 正文 / 覆盖层不整屏重组。
+    val stableStateFlow = remember(vm) {
+        vm.uiState.map { it.withoutStreamingText() }.distinctUntilChanged()
+    }
+    val stableInitial = remember(vm) { vm.uiState.value.withoutStreamingText() }
+    val state by stableStateFlow.collectAsState(initial = stableInitial)
+    val streamingTextFlow = remember(vm) {
+        vm.uiState.map { ReaderStreamingTextState.from(it) }.distinctUntilChanged()
+    }
+    val streamingInitial = remember(vm) { ReaderStreamingTextState.from(vm.uiState.value) }
+    val streamingTextState = streamingTextFlow.collectAsState(initial = streamingInitial)
     val llmEdit by vm.llmEditState.collectAsState()
     val llmModels by vm.llmModelsState.collectAsState()
     val bookSearch by vm.bookSearchState.collectAsState()
@@ -298,11 +313,15 @@ private fun ReaderScreenContent(
                 curlController, gestureState, screenActions, gestureKey
             )
     ) {
-        ReaderContentSurface(
-            state, isPagerMode, window, pagerState, scrollSession, layout,
-            contentInteractions, simFlip, background, accent, isDark
+        CompositionLocalProvider(LocalParagraphTextMeasurer provides measurer) {
+            ReaderContentSurface(
+                state, isPagerMode, window, pagerState, scrollSession, layout,
+                contentInteractions, simFlip, background, accent, isDark
+            )
+        }
+        ReaderContentOverlays(
+            overlayModel, overlayRuntime, selectionState, density, screenActions, streamingTextState
         )
-        ReaderContentOverlays(overlayModel, overlayRuntime, selectionState, density, screenActions)
     }
     ReaderModalOverlays(overlayModel, screenActions)
 }

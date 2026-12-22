@@ -49,6 +49,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -466,6 +467,7 @@ private fun ModeButton(
 @Composable
 fun BoxScope.TranslationStatusPanel(
     state: ReaderUiState,
+    streamingTextState: State<ReaderStreamingTextState>,
     pageStyle: PageStyle,
     isDark: Boolean,
     bottomBarHeightDp: Float,
@@ -492,6 +494,8 @@ fun BoxScope.TranslationStatusPanel(
     ) {
         if (state.isStreaming) {
             // ── 流式翻译进度 ──
+            // 只在本面板内读取高频流式字段，重组范围限制在状态面板子树。
+            val streaming = streamingTextState.value
             val scrollState = rememberScrollState()
             LaunchedEffect(scrollState) {
                 // 等布局产生新高度再跟随，避免逐 token 重启任务并读到上一帧高度。
@@ -514,7 +518,7 @@ fun BoxScope.TranslationStatusPanel(
                         TranslationPhase.PREPARING -> "准备翻译…"
                         TranslationPhase.WAITING_FIRST_TOKEN -> "等待模型响应…"
                         TranslationPhase.THINKING -> "模型思考中…"
-                        TranslationPhase.STREAMING -> "翻译中… (${state.streamingCharCount}字)"
+                        TranslationPhase.STREAMING -> "翻译中… (${streaming.streamingCharCount}字)"
                         TranslationPhase.FAILED -> "翻译失败"
                         TranslationPhase.CANCELLED -> "翻译已取消"
                         TranslationPhase.IDLE -> "翻译中…"
@@ -535,7 +539,7 @@ fun BoxScope.TranslationStatusPanel(
                         .heightIn(max = 260.dp)
                         .verticalScroll(scrollState)
                 ) {
-                    if (state.thinkingText.isNotBlank()) {
+                    if (streaming.thinkingText.isNotBlank()) {
                         Text(
                             "思考过程",
                             fontSize = 11.sp,
@@ -543,16 +547,16 @@ fun BoxScope.TranslationStatusPanel(
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            state.thinkingText,
+                            streaming.thinkingText,
                             style = pageStyle.body.copy(fontSize = 12.sp),
                             color = if (isDark) VibeColors.Stone else VibeColors.WarmGray,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
-                    if (state.thinkingText.isNotBlank() && state.streamingText.isNotBlank()) {
+                    if (streaming.thinkingText.isNotBlank() && streaming.streamingText.isNotBlank()) {
                         Spacer(Modifier.height(10.dp))
                     }
-                    if (state.streamingText.isNotBlank()) {
+                    if (streaming.streamingText.isNotBlank()) {
                         Text(
                             "正式回复",
                             fontSize = 11.sp,
@@ -560,7 +564,7 @@ fun BoxScope.TranslationStatusPanel(
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            state.streamingText,
+                            streaming.streamingText,
                             style = pageStyle.body.copy(fontSize = 13.sp),
                             color = if (isDark) VibeColors.Cream.copy(alpha = 0.85f) else VibeColors.Charcoal.copy(alpha = 0.7f),
                             modifier = Modifier.fillMaxWidth()

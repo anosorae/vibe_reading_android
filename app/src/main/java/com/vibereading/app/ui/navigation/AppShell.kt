@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import com.vibereading.app.ui.bookshelf.ShelfMetrics
 import com.vibereading.app.ui.bookshelf.BookshelfScreen
 import com.vibereading.app.ui.bookshelf.BookshelfViewModel
@@ -98,6 +99,30 @@ internal fun AppShell(
         selectedTab = tab
         scope.launch { pagerState.animateScrollToPage(tab.ordinal) }
     }
+
+    // 数据订阅跟随宿主生命周期与当前 Tab：进入阅读器 / 二级设置页、App 退后台或滑到其它 Tab 时
+    // 暂停书架与统计的 Room 流，避免后台随进度/译文写库反复执行整本书架查询、排序与统计聚合。
+    LifecycleStartEffect(selectedTab) {
+        when (selectedTab) {
+            AppTab.BOOKSHELF -> {
+                bookshelfVm.onScreenActive()
+                statsVm.onBackground()
+            }
+            AppTab.STATISTICS -> {
+                bookshelfVm.onScreenInactive()
+                statsVm.onForeground()
+            }
+            AppTab.SETTINGS -> {
+                bookshelfVm.onScreenInactive()
+                statsVm.onBackground()
+            }
+        }
+        onStopOrDispose {
+            bookshelfVm.onScreenInactive()
+            statsVm.onBackground()
+        }
+    }
+
     val isDark = LocalIsDarkTheme.current
     val stableInsets = LocalStableSystemBarInsets.current
 

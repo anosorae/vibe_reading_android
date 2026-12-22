@@ -32,8 +32,18 @@ object LogUtils {
 
     private var fileHandler: FileHandler? = null
 
+    /** 文件日志在单线程后台执行器上逐条格式化，按线程复用解析器避免每条日志都新建 SimpleDateFormat。 */
+    private val logDateFormats = object : ThreadLocal<SimpleDateFormat>() {
+        override fun initialValue(): SimpleDateFormat = SimpleDateFormat(TIME_PATTERN)
+    }
+
     fun init(context: Context) {
-        fileHandler = createFileHandler(context)?.also { logger.addHandler(it) }
+        fileHandler = createFileHandler(context)?.also {
+            logger.addHandler(it)
+            // 只由异步文件 handler 落盘；关闭向根 logger（同步 ConsoleHandler/slog）的传播，
+            // 避免每条日志在调用线程再输出一遍、占用主线程/IO 线程与锁。
+            logger.useParentHandlers = false
+        }
     }
 
     @JvmStatic
@@ -126,5 +136,9 @@ object LogUtils {
 
     @Synchronized
     fun getCurrentDateStr(pattern: String): String =
-        SimpleDateFormat(pattern).format(Date())
+        if (pattern == TIME_PATTERN) {
+            logDateFormats.get()!!.format(Date())
+        } else {
+            SimpleDateFormat(pattern).format(Date())
+        }
 }

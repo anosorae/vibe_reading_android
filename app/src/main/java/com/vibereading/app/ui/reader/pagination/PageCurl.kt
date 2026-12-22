@@ -49,11 +49,13 @@ class PageCurl(
     private val mBezierStart1 = PointF()
     private val mBezierControl1 = PointF()
     private val mBezierVertex1 = PointF()
-    private var mBezierEnd1 = PointF()
+    private val mBezierEnd1 = PointF()
     private val mBezierStart2 = PointF()
     private val mBezierControl2 = PointF()
     private val mBezierVertex2 = PointF()
-    private var mBezierEnd2 = PointF()
+    private val mBezierEnd2 = PointF()
+    // 逐帧复用的交点输入点，避免卷页动画每帧分配 PointF
+    private val mTouchPoint = PointF()
 
     private var mMiddleX = 0f
     private var mMiddleY = 0f
@@ -438,14 +440,9 @@ class PageCurl(
             (mTouchY - mCornerY).toDouble()
         ).toFloat()
 
-        mBezierEnd1 = getCross(
-            PointF(mTouchX, mTouchY), mBezierControl1, mBezierStart1,
-            mBezierStart2
-        )
-        mBezierEnd2 = getCross(
-            PointF(mTouchX, mTouchY), mBezierControl2, mBezierStart1,
-            mBezierStart2
-        )
+        mTouchPoint.set(mTouchX, mTouchY)
+        getCross(mTouchPoint, mBezierControl1, mBezierStart1, mBezierStart2, mBezierEnd1)
+        getCross(mTouchPoint, mBezierControl2, mBezierStart1, mBezierStart2, mBezierEnd2)
 
         mBezierVertex1.x = (mBezierStart1.x + 2 * mBezierControl1.x + mBezierEnd1.x) / 4
         mBezierVertex1.y = (2 * mBezierControl1.y + mBezierStart1.y + mBezierEnd1.y) / 4
@@ -458,8 +455,7 @@ class PageCurl(
      * - 垂直线（dx==0）：单独处理，避免 Infinity
      * - 平行线（a1==a2）：无交点，返回四点中心，避免 NaN
      */
-    private fun getCross(P1: PointF, P2: PointF, P3: PointF, P4: PointF): PointF {
-        val crossP = PointF()
+    private fun getCross(P1: PointF, P2: PointF, P3: PointF, P4: PointF, out: PointF) {
         val dx1 = P2.x - P1.x
         val dy1 = P2.y - P1.y
         val dx2 = P4.x - P3.x
@@ -467,25 +463,25 @@ class PageCurl(
 
         // 两条都是垂直线：平行无交点，取 X 中点
         if (dx1 == 0f && dx2 == 0f) {
-            crossP.x = P1.x
-            crossP.y = (P1.y + P2.y + P3.y + P4.y) / 4f
-            return crossP
+            out.x = P1.x
+            out.y = (P1.y + P2.y + P3.y + P4.y) / 4f
+            return
         }
         // P1P2 垂直：x 固定，代入 P3P4 方程求 y
         if (dx1 == 0f) {
-            crossP.x = P1.x
+            out.x = P1.x
             val a2 = dy2 / dx2
             val b2 = P3.y - a2 * P3.x
-            crossP.y = a2 * crossP.x + b2
-            return crossP
+            out.y = a2 * out.x + b2
+            return
         }
         // P3P4 垂直：x 固定，代入 P1P2 方程求 y
         if (dx2 == 0f) {
-            crossP.x = P3.x
+            out.x = P3.x
             val a1 = dy1 / dx1
             val b1 = P1.y - a1 * P1.x
-            crossP.y = a1 * crossP.x + b1
-            return crossP
+            out.y = a1 * out.x + b1
+            return
         }
 
         // 一般情况：y = ax + b
@@ -496,13 +492,12 @@ class PageCurl(
 
         // 平行线：无交点，取四点中心，避免 NaN
         if (a1 == a2) {
-            crossP.x = (P1.x + P2.x + P3.x + P4.x) / 4f
-            crossP.y = (P1.y + P2.y + P3.y + P4.y) / 4f
-            return crossP
+            out.x = (P1.x + P2.x + P3.x + P4.x) / 4f
+            out.y = (P1.y + P2.y + P3.y + P4.y) / 4f
+            return
         }
 
-        crossP.x = (b2 - b1) / (a1 - a2)
-        crossP.y = a1 * crossP.x + b1
-        return crossP
+        out.x = (b2 - b1) / (a1 - a2)
+        out.y = a1 * out.x + b1
     }
 }

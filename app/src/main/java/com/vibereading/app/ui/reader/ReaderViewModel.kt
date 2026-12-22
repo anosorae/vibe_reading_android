@@ -28,6 +28,7 @@ import com.vibereading.app.domain.parser.SourceLanguageDetector
 import com.vibereading.app.log.AppLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -73,6 +74,29 @@ data class ReaderUiState(
     val explainError: String? = null
 )
 
+/**
+ * 流式翻译正文等高频字段的投影：ReaderScreen 主界面不订阅这些字段，
+ * 只由翻译状态面板单独订阅，避免每个流式 chunk 触发整屏重组。
+ */
+data class ReaderStreamingTextState(
+    val streamingText: String = "",
+    val thinkingText: String = "",
+    val streamingCharCount: Int = 0
+) {
+    companion object {
+        fun from(state: ReaderUiState): ReaderStreamingTextState = ReaderStreamingTextState(
+            streamingText = state.streamingText,
+            thinkingText = state.thinkingText,
+            streamingCharCount = state.streamingCharCount
+        )
+    }
+}
+
+/** 去掉高频流式字段后的界面状态视图：这些字段变化不参与主界面状态的相等判定。 */
+internal fun ReaderUiState.withoutStreamingText(): ReaderUiState =
+    if (streamingText.isEmpty() && thinkingText.isEmpty() && streamingCharCount == 0) this
+    else copy(streamingText = "", thinkingText = "", streamingCharCount = 0)
+
 class ReaderViewModel(
     private val bookId: Long,
     private val bookRepo: BookRepository,
@@ -108,6 +132,7 @@ class ReaderViewModel(
     private val translationCoordinator = coordinator ?: TranslationCoordinatorProvider.get(appContext)
     private val progressMutex = Mutex()
     private var pendingPosition: ReadingPosition? = null
+    private var progressWriterJob: Job? = null
     private var restoreCompleted = false
 
     // Main.immediate 下，缓存设置的 first() 可能在构造期间直接返回。
@@ -359,15 +384,26 @@ class ReaderViewModel(
         enqueueProgress(position)
     }
 
+    /**
+     * 合并写入阅读进度：只保留最新待写位置，单一写协程串行落库。
+     * 快速滚动/翻页期间在途写库尚未完成时，多次 updateProgress 合并为下一次写最新的
+     * 位置，避免每个可见项变化都启动一个协程串行 UPDATE books 表；写入仍经
+     * [progressMutex] 与 [flushProgress] 串行，旧位置不会覆盖新位置。
+     */
     private fun enqueueProgress(position: ReadingPosition) {
         pendingPosition = position
-        viewModelScope.launch {
-            progressMutex.withLock {
-                val latest = pendingPosition ?: return@withLock
-                pendingPosition = null
-                if (latest.chapterId != null) {
-                    bookRepo.updateLastReadProgress(bookId, latest.chapterId, latest.offset)
+        if (progressWriterJob?.isActive == true) return
+        progressWriterJob = viewModelScope.launch {
+            while (true) {
+                val wrote = progressMutex.withLock {
+                    val latest = pendingPosition ?: return@withLock false
+                    pendingPosition = null
+                    if (latest.chapterId != null) {
+                        bookRepo.updateLastReadProgress(bookId, latest.chapterId, latest.offset)
+                    }
+                    true
                 }
+                if (!wrote || pendingPosition == null) break
             }
         }
     }

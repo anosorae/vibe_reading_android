@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -129,7 +130,8 @@ fun BoxScope.ReaderContentOverlays(
     runtime: ReaderOverlayRuntime,
     selectionState: TextSelectionState,
     density: Density,
-    actions: ReaderOverlayActions
+    actions: ReaderOverlayActions,
+    streamingTextState: State<ReaderStreamingTextState>
 ) {
     val state = model.state
     val clipboard = LocalClipboardManager.current
@@ -217,7 +219,7 @@ fun BoxScope.ReaderContentOverlays(
             !model.bookSearch.barVisible
         )
     TranslationStatusPanel(
-        state, model.layout.pageStyle, model.isDark, runtime.bottomBarHeightDp,
+        state, streamingTextState, model.layout.pageStyle, model.isDark, runtime.bottomBarHeightDp,
         model.layout.geometry.navBarPx, showStatusPanel
     )
     if (selectionState.isSelecting && selectionState.showToolbar) {

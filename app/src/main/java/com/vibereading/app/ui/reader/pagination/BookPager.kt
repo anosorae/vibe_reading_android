@@ -235,10 +235,9 @@ fun ReaderPager(
             contentPadding = PaddingValues(0.dp)
         ) { page ->
             val units = window.pageUnits(page)
-            // 该页相对当前页的偏移（-1..1）：向左滑（翻下一页）时 fraction ∈ [-1,0]
-            val offset = page - pagerState.currentPage + pagerState.currentPageOffsetFraction
+            // 覆盖翻页的页偏移在 graphicsLayer 块内读取，避免拖动期间每帧触发页面子树重组
             val modifier = when (flipMode) {
-                ReadingSettings.FLIP_COVER -> Modifier.coverPageEffect(offset)
+                ReadingSettings.FLIP_COVER -> Modifier.coverPageEffect(page, pagerState)
                 else -> Modifier
             }
             Box(modifier = modifier.fillMaxSize()) {
@@ -264,7 +263,10 @@ fun ReaderPager(
 //   当前页   offset ∈ [-1,0] → 静止
 //   下一页   offset ∈ [0,1]  → 从右覆盖滑入
 //   更远的页 offset 超出邻域 → 按 settled 距离归位
-private fun Modifier.coverPageEffect(offset: Float): Modifier = graphicsLayer {
+// 注意：pagerState 的读取放在 graphicsLayer 块内（布局阶段快照观察），
+// 拖动期每帧只更新 layer 属性，不重组页面内容。
+private fun Modifier.coverPageEffect(page: Int, pagerState: PagerState): Modifier = graphicsLayer {
+    val offset = page - pagerState.currentPage + pagerState.currentPageOffsetFraction
     when {
         offset < -1f || offset > 1f -> translationX = offset * size.width
         offset < 0f -> translationX = 0f          // 当前页静止（被覆盖）

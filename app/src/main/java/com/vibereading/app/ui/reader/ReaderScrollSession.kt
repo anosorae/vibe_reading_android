@@ -27,14 +27,35 @@ class ReaderScrollSession internal constructor(val listState: LazyListState) {
     var pendingJumpOffset by mutableStateOf(0)
         private set
 
+    /** 最近一次由滚动可见项上报回 VM 的（章, offset）；用于区分「用户滚动回写」与外部定位。 */
+    internal var lastTrackedChapterId: Long? = null
+        private set
+    internal var lastTrackedOffset: Int = -1
+        private set
+
     fun jumpTo(id: Long, offset: Int = 0, navigate: (Long, Int) -> Unit) {
         pendingJumpChapter = id
         pendingJumpOffset = offset
+        clearTrackedPosition()
         navigate(id, offset)
     }
 
     internal fun finishJump() {
         pendingJumpChapter = null
+    }
+
+    internal fun recordTrackedPosition(chapterId: Long, offset: Int) {
+        lastTrackedChapterId = chapterId
+        lastTrackedOffset = offset
+    }
+
+    internal fun isTrackedPosition(chapterId: Long?, offset: Int?): Boolean =
+        chapterId != null && offset != null &&
+            lastTrackedChapterId == chapterId && lastTrackedOffset == offset
+
+    internal fun clearTrackedPosition() {
+        lastTrackedChapterId = null
+        lastTrackedOffset = -1
     }
 }
 
@@ -54,6 +75,7 @@ fun rememberReaderScrollSession(
 
     LaunchedEffect(titleMode, ruleFingerprint) {
         session.chunks = emptyList()
+        session.clearTrackedPosition()
     }
     LaunchedEffect(!isPagerMode, state.chapters, titleMode, ruleFingerprint) {
         if (!isPagerMode && state.chapters.isNotEmpty()) {
@@ -61,11 +83,16 @@ fun rememberReaderScrollSession(
             if (updated != session.chunks) {
                 session.suppressTracking = true
                 session.chunks = updated
+                session.clearTrackedPosition()
             }
         }
     }
     LaunchedEffect(session.chunks, !isPagerMode, state.activeChapterId, state.position?.offset) {
         if (isPagerMode || session.chunks.isEmpty() || !state.restoreReady) return@LaunchedEffect
+        // 滚动可见项上报会同步回写 state.position，从而重启本 effect；若当前位置正是
+        // 刚上报的跟踪位置，说明不是外部恢复/跳转，跳过 scrollToItem——否则快速滑动时
+        // 会被反复拉回旧项，并反复进入 300ms 抑制窗口导致进度停更与卡顿。
+        if (session.isTrackedPosition(state.activeChapterId, state.position?.offset)) return@LaunchedEffect
         val index = session.chunks.indexInChunks(state.activeChapterId, state.position?.offset ?: 0)
             ?: return@LaunchedEffect
         session.suppressTracking = true
@@ -79,6 +106,7 @@ fun rememberReaderScrollSession(
             listState.layoutInfo.visibleItemsInfo.firstOrNull()?.index?.let { session.chunks.getOrNull(it) }
         }.collect { visibleItem ->
             if (session.suppressTracking || session.pendingJumpChapter != null || visibleItem == null) return@collect
+            session.recordTrackedPosition(visibleItem.chapterId, visibleItem.sourceStartOffset)
             updateProgress(visibleItem.chapterId, visibleItem.sourceStartOffset)
         }
     }

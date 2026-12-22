@@ -65,4 +65,36 @@ class CompanionServerTest {
         assertNull(CompanionServer.cookieToken(null))
         assertNull(CompanionServer.cookieToken(""))
     }
+
+    // ── gzip 协商与缓存条件头 ──
+
+    @Test
+    fun `Accept-Encoding 含 gzip 才压缩且尊重 q=0`() {
+        assertTrue(CompanionServer.acceptsGzip("gzip"))
+        assertTrue(CompanionServer.acceptsGzip("deflate, gzip;q=0.8"))
+        assertFalse(CompanionServer.acceptsGzip("br, deflate"))
+        assertFalse(CompanionServer.acceptsGzip("gzip;q=0"))
+        assertFalse(CompanionServer.acceptsGzip("gzip; q=0.0"))
+        assertFalse(CompanionServer.acceptsGzip(null))
+        assertFalse(CompanionServer.acceptsGzip(""))
+    }
+
+    @Test
+    fun `If-None-Match 支持单值、多值、弱校验与通配`() {
+        assertTrue(CompanionServer.etagMatches("\"a-1-2\"", "\"a-1-2\""))
+        assertTrue(CompanionServer.etagMatches("\"other\", \"a-1-2\"", "\"a-1-2\""))
+        assertTrue(CompanionServer.etagMatches("W/\"a-1-2\"", "\"a-1-2\""))
+        assertTrue(CompanionServer.etagMatches("*", "\"a-1-2\""))
+        assertFalse(CompanionServer.etagMatches("\"a-1-2-gz\"", "\"a-1-2\""))
+        assertFalse(CompanionServer.etagMatches(null, "\"a-1-2\""))
+    }
+
+    @Test
+    fun `HTTP 日期格式与解析互逆且非法输入按未携带处理`() {
+        val ms = 1_800_000_000_000L
+        val text = CompanionServer.formatHttpDate(ms)
+        assertEquals(ms, CompanionServer.parseHttpDate(text)!!)
+        assertNull(CompanionServer.parseHttpDate("not a date"))
+        assertNull(CompanionServer.parseHttpDate(null))
+    }
 }

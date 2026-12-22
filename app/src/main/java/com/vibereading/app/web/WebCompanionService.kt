@@ -10,8 +10,11 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
 import android.net.wifi.WifiManager
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import com.vibereading.app.MainActivity
@@ -26,10 +29,12 @@ import com.vibereading.app.log.createQuietNotificationChannel
 import com.vibereading.app.log.startForegroundDataSync
 import com.vibereading.app.log.startForegroundServiceLogged
 import com.vibereading.app.ui.reader.TranslationCoordinatorProvider
+import com.vibereading.app.ui.reader.TranslationPhase
 import java.net.InetAddress
 import java.net.NetworkInterface
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,14 +42,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 /**
  * Web 伴读前台服务（ADR-005）：托管内嵌 HTTP 服务器，让同一 WiFi 下的电脑浏览器
  * 阅读手机库中的书籍。参照 legado `WebService` 与本项目 `TranslationForegroundService`
- * 的 dataSync 前台服务模式：通知栏展示含 Token 的服务地址，持 WakeLock/WifiLock，
- * App 退后台/息屏后服务存活。
+ * 的 dataSync 前台服务模式：通知栏展示含 Token 的服务地址，让 App 退后台/息屏后服务存活。
+ * 保活锁不再无超时常驻：由 [CompanionPowerPolicy] 按「伴读请求活跃 / 翻译任务活跃」驱动，
+ * 空闲约 2 分钟无访问且无运行中翻译任务时释放 WakeLock/WifiLock，新请求到达立即恢复。
  *
  * Token 持久化在 DataStore（`web_companion_token`）：首次开启生成后跨服务/进程重启
  * 保持不变，直到用户手动「重新生成 Token」；运行中轮换由服务热更新，不重启服务器。
@@ -55,6 +62,9 @@ class WebCompanionService : Service() {
     private var wifiLock: WifiManager.WifiLock? = null
     private var server: CompanionServer? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    @Volatile
+    private var powerPolicy: CompanionPowerPolicy? = null
+    private var translationObserverJob: Job? = null
 
     /** 服务自身协程作用域：观察持久化 Token 变化并热更新，onDestroy 统一取消。 */
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -81,14 +91,16 @@ class WebCompanionService : Service() {
         // START_STICKY 系统重启（intent=null）也会走到这里，保持 isRunning 与真实状态一致
         isRunning = true
         TranslationCoordinatorProvider.notifyCompanionServiceStateChanged()
+        // 先建策略再启动服务器：startServer 内挂上的请求回调可能在服务器开始监听后立即触发
+        val policy = ensurePowerPolicy()
         val started = startServer(token)
         startForegroundCompat(started)
         if (started) {
-            acquireWakeLock()
-            acquireWifiLock()
+            policy.onServiceStarted()
             registerNetworkCallback()
             publishUrl()
             observeTokenChanges(token)
+            observeTranslationActivity()
         } else {
             // 端口被占等情况：服务无法提供功能，自行结束避免留下空前台通知
             stopSelf()
@@ -151,6 +163,8 @@ class WebCompanionService : Service() {
         )
         return try {
             val s = CompanionServer(DEFAULT_PORT, token, api, assets)
+            // 每个通过 Token 校验的请求入口都会调用：刷新空闲计时并在空闲释放后重新获取锁。
+            s.onRequestActivity = { powerPolicy?.onRequestActivity() }
             s.start(SERVER_START_TIMEOUT_MS)
             server = s
             currentToken = token
@@ -288,27 +302,110 @@ class WebCompanionService : Service() {
         _urlFlow.value = currentUrl()
     }
 
+    /** 创建保活策略：时钟用单调 elapsedRealtime，定时器挂在主线程 Looper；服务存续期内复用同一实例。 */
+    private fun ensurePowerPolicy(): CompanionPowerPolicy {
+        powerPolicy?.let { return it }
+        val policy = CompanionPowerPolicy(
+            clockMs = { SystemClock.elapsedRealtime() },
+            scheduler = MainHandlerTimeoutScheduler(Looper.getMainLooper()),
+            hasRunningTranslations = {
+                TranslationCoordinatorProvider.get(applicationContext).runningKeys().isNotEmpty()
+            },
+            acquireLocks = {
+                acquireWakeLock()
+                acquireWifiLock()
+            },
+            releaseLocks = {
+                releaseWakeLock()
+                releaseWifiLock()
+            },
+            renewLocks = {
+                renewWakeLock()
+                acquireWifiLock()
+            },
+            idleTimeoutMs = CompanionPowerPolicy.DEFAULT_IDLE_TIMEOUT_MS,
+            leaseRenewIntervalMs = CompanionPowerPolicy.DEFAULT_LEASE_RENEW_INTERVAL_MS,
+            log = { AppLog.put(it) }
+        )
+        powerPolicy = policy
+        return policy
+    }
+
+    /**
+     * 观察共享翻译协调器：有任意章节任务在运行（准备/等待首 token/思考/流式）时保持锁，
+     * 全部结束后重新开始空闲计时。`states` 保留 FAILED 条目用于 App 展示失败原因，
+     * 不能把非空状态表直接当作「仍在运行」，这里按活跃相位筛选。
+     */
+    private fun observeTranslationActivity() {
+        if (translationObserverJob != null) return
+        val coordinator = TranslationCoordinatorProvider.get(applicationContext)
+        translationObserverJob = serviceScope.launch {
+            coordinator.states
+                .map { states -> states.values.any { it.phase in ACTIVE_TRANSLATION_PHASES } }
+                .distinctUntilChanged()
+                .collect { active -> powerPolicy?.onTranslationActivity(active) }
+        }
+    }
+
     private fun acquireWakeLock() {
         if (wakeLock?.isHeld == true) return
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "vibereading:companion").apply {
             setReferenceCounted(false)
+            // 带超时租赁而非无超时 acquire：超时作为系统兜底自动释放防泄漏；
+            // 策略在持锁期间按续租间隔调用 renewWakeLock() 刷新，活跃会话不会到期失锁。
+            acquire(WAKE_LOCK_TIMEOUT_MS)
+        }
+    }
+
+    /** 刷新 WakeLock 租约：先释放再以同一超时重新获取（锁仅在策略仍判定持有时调用）。 */
+    private fun renewWakeLock() {
+        val existing = wakeLock
+        if (existing == null) {
+            acquireWakeLock()
+            return
+        }
+        if (existing.isHeld) existing.release()
+        existing.acquire(WAKE_LOCK_TIMEOUT_MS)
+    }
+
+    private fun releaseWakeLock() {
+        wakeLock?.takeIf { it.isHeld }?.release()
+        wakeLock = null
+    }
+
+    /**
+     * WiFi 锁防止锁屏后系统按「WiFi 休眠策略」关闭 WiFi；伴读场景手机息屏后 PC 仍需访问。
+     *
+     * 选用 [WifiManager.WIFI_MODE_FULL] 而非高功耗/低延迟模式：
+     * - `WIFI_MODE_FULL_HIGH_PERF` 面向低延迟音视频/游戏保活，满性能射频常驻功耗明显更高，
+     *   网页伴读是秒级轮询与章节按需加载，不需要此档位；
+     * - `WIFI_MODE_FULL_LOW_LATENCY` 仅 API 29+ 且主要面向亮屏低延迟交互，不能作为
+     *   minSdk 26 以上的统一息屏保活依据；
+     * - `WIFI_MODE_FULL` 自 API 1 可用，持锁期间保持 WiFi 关联不被休眠策略断开，足以让
+     *   息屏后的电脑请求正常到达（首个请求延迟略高可接受），且锁只在活跃状态期间存在，
+     *   空闲 2 分钟后由策略释放，不再全天候耗电。
+     */
+    private fun acquireWifiLock() {
+        if (wifiLock?.isHeld == true) return
+        val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return
+        wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL, "vibereading:companion").apply {
+            setReferenceCounted(false)
+            // WifiLock 没有带超时的 acquire 重载；锁的生命周期由 CompanionPowerPolicy
+            // 的空闲释放与销毁清理统一约束，不会无超时常驻。
             acquire()
         }
     }
 
-    /** WiFi 锁防止锁屏后系统关闭 WiFi；伴读场景手机息屏后 PC 仍需访问。 */
-    private fun acquireWifiLock() {
-        if (wifiLock?.isHeld == true) return
-        val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return
-        wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "vibereading:companion").apply {
-            setReferenceCounted(false)
-            acquire()
-        }
+    private fun releaseWifiLock() {
+        wifiLock?.takeIf { it.isHeld }?.release()
+        wifiLock = null
     }
 
     override fun onDestroy() {
         serviceScope.cancel()
+        translationObserverJob = null
+        server?.let { it.onRequestActivity = null }
         runCatching { server?.stop() }.onFailure { AppLog.put("伴读服务器停止异常", it) }
         server = null
         unregisterNetworkCallback()
@@ -316,10 +413,11 @@ class WebCompanionService : Service() {
         isRunning = false
         TranslationCoordinatorProvider.notifyCompanionServiceStateChanged()
         _urlFlow.value = null
-        wakeLock?.takeIf { it.isHeld }?.release()
-        wakeLock = null
-        wifiLock?.takeIf { it.isHeld }?.release()
-        wifiLock = null
+        // 先让策略统一取消定时器并释放锁；随后再兜底清一次字段，覆盖策略未创建/异常路径。
+        powerPolicy?.onDestroyed()
+        powerPolicy = null
+        releaseWakeLock()
+        releaseWifiLock()
         AppLog.put("Web 伴读服务已停止")
         super.onDestroy()
     }
@@ -333,6 +431,17 @@ class WebCompanionService : Service() {
         private const val TIMEOUT_NOTIFICATION_ID = 1003
         private const val SERVER_START_TIMEOUT_MS = 5000
         private const val EXTRA_TOKEN = "extra_token"
+
+        /** WakeLock 带超时兜底（系统租约）；策略持锁期间按续租间隔刷新，防止活跃期间被系统释放。 */
+        private const val WAKE_LOCK_TIMEOUT_MS = 10 * 60 * 1000L
+
+        /** 协调器 states 中仍代表网络任务在跑（占用保活锁）的相位。 */
+        private val ACTIVE_TRANSLATION_PHASES = setOf(
+            TranslationPhase.PREPARING,
+            TranslationPhase.WAITING_FIRST_TOKEN,
+            TranslationPhase.THINKING,
+            TranslationPhase.STREAMING
+        )
 
         /** 通知栏「停止服务」动作。 */
         private const val ACTION_STOP = "com.vibereading.app.web.action.STOP"
@@ -440,5 +549,35 @@ class WebCompanionService : Service() {
         /** 接口优先级：WiFi（wlan*，含部分机型热点 swlan*）为 0，其余（蜂窝 rmnet、VPN 等）为 1。 */
         internal fun wifiInterfacePriority(name: String): Int =
             if (name.startsWith("wlan") || name.startsWith("swlan")) 0 else 1
+    }
+}
+
+/** 主线程单一定时器：供 [CompanionPowerPolicy] 使用，重新安排/取消时移除上一次回调。 */
+private class MainHandlerTimeoutScheduler(looper: Looper) : CompanionPowerPolicy.TimeoutScheduler {
+    private val handler = Handler(looper)
+    private val lock = Any()
+    private var pending: Runnable? = null
+
+    override fun schedule(delayMs: Long, task: () -> Unit) {
+        synchronized(lock) {
+            pending?.let { handler.removeCallbacks(it) }
+            val runnable = object : Runnable {
+                override fun run() {
+                    synchronized(lock) {
+                        if (pending === this) pending = null
+                    }
+                    task()
+                }
+            }
+            pending = runnable
+            handler.postDelayed(runnable, delayMs.coerceAtLeast(0L))
+        }
+    }
+
+    override fun cancel() {
+        synchronized(lock) {
+            pending?.let { handler.removeCallbacks(it) }
+            pending = null
+        }
     }
 }

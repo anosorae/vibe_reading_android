@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -19,6 +20,7 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -268,6 +270,12 @@ internal fun cursorDrawnCorrection(charStretchPx: FloatArray, offset: Int): Floa
 data class ParagraphKey(val chapterId: Long, val paraIndex: Int)
 
 /**
+ * 段落文本测量器：ReaderScreen 提供共享实例（与分页测量同源、复用缓存且内存有界）；
+ * 单独渲染段落组件的测试/场景未提供时回退局部 [rememberTextMeasurer]。
+ */
+internal val LocalParagraphTextMeasurer = compositionLocalOf<TextMeasurer?> { null }
+
+/**
  * 用 BreakIterator 找出包含 [offset]（UTF-16 索引）的词边界（对齐 Legado 选词逻辑）。
  * 返回半开区间 [start, end)；offset 落在空白/标点段时也返回该段，由调用方过滤。
  */
@@ -318,7 +326,8 @@ fun SelectableParagraphText(
     // Start 渲染，避免平台 inter-word justify 在 span 之上二次拉伸空格；未接管时回退平台
     // justify（无 CJK 文本先剥离非零字间距，规避 Android 15 平台回归），与
     // ChapterPaginator.measureLayout / renderPageBitmap 共用同一口径。
-    val justifyMeasurer = rememberTextMeasurer()
+    // 共享测量器避免每段各建一个 TextMeasurer（各自 8 条布局缓存），同时复用分页已测结果
+    val justifyMeasurer = LocalParagraphTextMeasurer.current ?: rememberTextMeasurer()
     val justifiedInfo = remember(text, style, contentWidthPx, justifyLastLine, justifyMeasurer) {
         if (contentWidthPx > 0) {
             CjkJustifier.annotateDetailed(text, style, contentWidthPx, justifyMeasurer, justifyLastLine)

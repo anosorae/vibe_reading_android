@@ -22,12 +22,12 @@ object AppLog {
 
     private const val MAX_SIZE = 100
 
+    private val logLock = Any()
     private val mLogs = arrayListOf<LogEntry>()
     private var nextId = 0L
 
     /** 只读快照，newest-first。与写入共用锁，避免并发写入时取到不一致快照。 */
-    @get:Synchronized
-    val logs: List<LogEntry> get() = mLogs.toList()
+    val logs: List<LogEntry> get() = synchronized(logLock) { mLogs.toList() }
 
     fun init(context: android.content.Context) {
         LogContext.init(context)
@@ -40,27 +40,28 @@ object AppLog {
     fun putNotSave(message: String?, throwable: Throwable? = null, toast: Boolean = false) =
         record(message, throwable, toast, persist = false)
 
-    @Synchronized
     private fun record(message: String?, throwable: Throwable?, toast: Boolean, persist: Boolean) {
         message ?: return
         if (toast) toastOnUi(message)
-        if (mLogs.size >= MAX_SIZE) mLogs.removeLastOrNull()
+        // 锁只包住内存环形缓冲写入，不把文件日志编码/入队放在锁内，避免多线程日志互相阻塞。
+        synchronized(logLock) {
+            if (mLogs.size >= MAX_SIZE) mLogs.removeLastOrNull()
+            mLogs.add(0, LogEntry(nextId++, System.currentTimeMillis(), message, throwable))
+        }
         if (persist) {
             LogUtils.d(
                 "AppLog",
                 if (throwable == null) message else "$message\n${throwable.stackTraceToString()}"
             )
         }
-        mLogs.add(0, LogEntry(nextId++, System.currentTimeMillis(), message, throwable))
         if (com.vibereading.app.BuildConfig.DEBUG) {
             val caller = Thread.currentThread().stackTrace.elementAtOrNull(3)?.className ?: "AppLog"
             android.util.Log.e(caller, message, throwable)
         }
     }
 
-    @Synchronized
     fun clear() {
-        mLogs.clear()
+        synchronized(logLock) { mLogs.clear() }
     }
 
     private fun toastOnUi(message: String) {

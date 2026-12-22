@@ -346,7 +346,7 @@ internal object LlmProviderData {
                 m("deepseek-ai/DeepSeek-V4-Pro", "deepseek-ai/DeepSeek-V4-Pro", 1049000, 393000, true, false, efforts = listOf(ReasoningEffort.HIGH, ReasoningEffort.MAX)),
                 m("Qwen/Qwen3.6-27B", "Qwen3.6 27B", 262144, 65536, true, true),
                 m("Pro/moonshotai/Kimi-K2.6", "Pro/moonshotai/Kimi-K2.6", 262000, 262000, true, false),
-                m("Qwen/Qwen3.6-35B-A3B", "Qwen/Qwen3.6-35B-A3B", 262144, 65536, false, false),
+                m("Qwen/Qwen3.6-35B-A3B", "Qwen/Qwen3.6-35B-A3B", 262144, 65536, true, true),
                 m("Qwen/Qwen3.5-4B", "Qwen/Qwen3.5-4B", 262144, 65536, true, true),
                 m("Qwen/Qwen3.5-27B", "Qwen/Qwen3.5-27B", 262144, 65536, true, true),
                 m("Qwen/Qwen3.5-9B", "Qwen/Qwen3.5-9B", 262144, 65536, true, true),

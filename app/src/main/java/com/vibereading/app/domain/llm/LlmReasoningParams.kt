@@ -26,9 +26,10 @@ object LlmReasoningParams {
         if (preset.protocol == LlmProtocol.ANTHROPIC_MESSAGES) return emptyMap()
         val rawCustom = customEffort.trim()
         if (rawCustom.isNotEmpty()) {
-            val known = reasoningOf(rawCustom)
+            val known = ReasoningEffort.fromInput(rawCustom)
             return if (known != null) {
-                fieldsForEffective(preset, model, modelInfo, known)
+                if (known == ReasoningEffort.DEFAULT) emptyMap()
+                else fieldsForEffective(preset, model, modelInfo, known)
             } else {
                 fieldsForRawCustom(preset, model, modelInfo, rawCustom)
             }
@@ -44,6 +45,7 @@ object LlmReasoningParams {
         modelInfo: LlmModelInfo?,
         effective: ReasoningEffort
     ): Map<String, Any> {
+        if (effective == ReasoningEffort.DEFAULT) return emptyMap()
         // GLM-5.3 系列强制思考，关闭时省略 thinking 字段；发 thinking.type=disabled 会被服务端拒绝。
         if (effective == ReasoningEffort.OFF && isAlwaysThinkingGlm(modelInfo?.id ?: model)) {
             return emptyMap()
@@ -95,10 +97,9 @@ object LlmReasoningParams {
     ): Map<String, Any> {
         val rawCustom = customEffort.trim()
         if (rawCustom.isNotEmpty()) {
-            val known = reasoningOf(rawCustom)
+            val known = ReasoningEffort.fromInput(rawCustom)
             if (known != null) return anthropicFieldsKnown(known)
             val lower = rawCustom.lowercase()
-            if (lower == "default") return emptyMap()
             val enabled = !isDisabledValue(lower)
             return if (!enabled) {
                 mapOf("thinking" to mapOf("type" to "disabled"))
@@ -134,7 +135,6 @@ object LlmReasoningParams {
         rawValue: String
     ): Map<String, Any> {
         val lower = rawValue.lowercase()
-        if (lower == "default") return emptyMap()
         val enabled = !isDisabledValue(lower)
         return when (resolveStyle(preset, model, modelInfo)) {
             LlmReasoningStyle.OPENAI_EFFORT ->
@@ -163,18 +163,11 @@ object LlmReasoningParams {
         }
     }
 
-    private fun reasoningOf(raw: String): ReasoningEffort? {
-        val normalized = raw.trim().lowercase()
-        return ReasoningEffort.entries.firstOrNull {
-            it.value == normalized || it.name.lowercase() == normalized
-        }
-    }
-
     private fun isDisabledValue(lower: String): Boolean =
-        lower == "none" || lower == "off" || lower == "disabled" || lower == "false"
+        lower == "none" || lower == "off" || lower == "disabled" || lower == "false" || lower == "关闭"
 
     private fun isEnabledOnlyValue(lower: String): Boolean =
-        lower == "on" || lower == "enabled" || lower == "true"
+        lower == "on" || lower == "enabled" || lower == "true" || lower == "开启"
 
     private fun isAlwaysThinkingGlm(modelId: String): Boolean =
         modelId.trim().lowercase().startsWith("glm-5.3")

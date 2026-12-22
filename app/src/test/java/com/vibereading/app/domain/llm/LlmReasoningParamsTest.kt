@@ -220,6 +220,36 @@ class LlmReasoningParamsTest {
                 preset("custom-openai"), "qwen3.6", null, ReasoningEffort.DEFAULT, "none"
             )
         )
+        // 中文/别名输入按语义映射；default/默认 不发送任何推理字段
+        assertEquals(
+            mapOf(
+                "enable_thinking" to false,
+                "chat_template_kwargs" to mapOf("enable_thinking" to false)
+            ),
+            LlmReasoningParams.fieldsFor(
+                preset("custom-openai"), "qwen3.6", null, ReasoningEffort.DEFAULT, "关闭"
+            )
+        )
+        assertTrue(
+            LlmReasoningParams.fieldsFor(
+                preset("custom-openai"), "qwen3.6", null, ReasoningEffort.DEFAULT, "默认"
+            ).isEmpty()
+        )
+        assertTrue(
+            LlmReasoningParams.fieldsFor(
+                preset("openai"), "gpt-5.4-mini", null, ReasoningEffort.DEFAULT, "default"
+            ).isEmpty()
+        )
+        // 强制思考模型手动填关闭同样省略字段
+        assertTrue(
+            LlmReasoningParams.fieldsFor(
+                preset("zhipu-coding-plan"),
+                "glm-5.3",
+                model("zhipu-coding-plan", "glm-5.3"),
+                ReasoningEffort.DEFAULT,
+                "none"
+            ).isEmpty()
+        )
         assertEquals(
             mapOf("thinking" to mapOf("type" to "adaptive"), "output_config" to mapOf("effort" to "ultra")),
             LlmReasoningParams.anthropicFields(null, ReasoningEffort.DEFAULT, "ultra")

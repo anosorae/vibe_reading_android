@@ -207,13 +207,15 @@ internal fun LlmOverviewSection(
             LlmManualReasoningField(
                 label = "翻译推理强度",
                 value = state.llmSettings.reasoningEffortCustom,
-                onValueChange = onUpdateReasoningEffortCustom
+                onValueChange = onUpdateReasoningEffortCustom,
+                choices = LlmProviderCatalog.manualReasoningChoicesFor(state.llmSettings.model)
             )
             SectionDivider()
             LlmManualReasoningField(
                 label = "解释推理强度",
                 value = state.llmSettings.explainReasoningEffortCustom,
-                onValueChange = onUpdateExplainReasoningEffortCustom
+                onValueChange = onUpdateExplainReasoningEffortCustom,
+                choices = LlmProviderCatalog.manualReasoningChoicesFor(state.llmSettings.model)
             )
         } else if (reasoningChoices.size > 1) {
             LlmChoiceRow(

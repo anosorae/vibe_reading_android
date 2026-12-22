@@ -2,8 +2,12 @@ package com.vibereading.app.ui.reader.components
 
 import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -134,11 +138,19 @@ class LlmSettingsSheetTest {
 
         compose.onNodeWithText("翻译推理强度").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("解释推理强度").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithContentDescription("翻译推理强度").performScrollTo()
-            .performTextReplacement("max")
-        compose.onNodeWithContentDescription("解释推理强度").performScrollTo()
+        compose.onNodeWithText("翻译推理强度").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNode(
+            hasText("关闭") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
+        ).performScrollTo().assertIsDisplayed().performClick()
+        assertEquals(listOf("none"), actions.customReasoningEfforts)
+
+        compose.onNodeWithText("解释推理强度").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("自定义…").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("解释推理强度（自定义原值）").performScrollTo()
             .performTextReplacement("low")
-        assertEquals(listOf("max"), actions.customReasoningEfforts)
         assertEquals(listOf("low"), actions.customExplainEfforts)
     }
 

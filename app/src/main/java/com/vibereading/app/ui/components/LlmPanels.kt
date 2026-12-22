@@ -559,13 +559,15 @@ fun LlmProfileEditor(
                     LlmManualReasoningField(
                         label = "翻译推理强度",
                         value = draft.reasoningEffortCustom,
-                        onValueChange = actions::updateReasoningEffortCustom
+                        onValueChange = actions::updateReasoningEffortCustom,
+                        choices = LlmProviderCatalog.manualReasoningChoicesFor(draft.model)
                     )
                     LlmRowDivider()
                     LlmManualReasoningField(
                         label = "解释推理强度",
                         value = draft.explainReasoningEffortCustom,
-                        onValueChange = actions::updateExplainReasoningEffortCustom
+                        onValueChange = actions::updateExplainReasoningEffortCustom,
+                        choices = LlmProviderCatalog.manualReasoningChoicesFor(draft.model)
                     )
                     if (showAutoTranslateNext) {
                         LlmRowDivider()
@@ -631,13 +633,15 @@ fun LlmProfileEditor(
                 LlmManualReasoningField(
                     label = "翻译推理强度",
                     value = draft.reasoningEffortCustom,
-                    onValueChange = actions::updateReasoningEffortCustom
+                    onValueChange = actions::updateReasoningEffortCustom,
+                    choices = LlmProviderCatalog.manualReasoningChoicesFor(draft.model)
                 )
                 LlmRowDivider()
                 LlmManualReasoningField(
                     label = "解释推理强度",
                     value = draft.explainReasoningEffortCustom,
-                    onValueChange = actions::updateExplainReasoningEffortCustom
+                    onValueChange = actions::updateExplainReasoningEffortCustom,
+                    choices = LlmProviderCatalog.manualReasoningChoicesFor(draft.model)
                 )
             }
         }
@@ -838,25 +842,168 @@ private fun LlmNavInfoRow(
     }
 }
 
-/** 未知模型的推理强度手动输入行：留空表示默认，不猜测模型档位。 */
+/**
+ * 未知模型的推理强度行（元数据无法确定，不猜测模型真实档位）：
+ * 展开提供模型名族推断档位或通用档位单选（含「关闭」「开启」与标准档位），并保留「自定义…」原值输入。
+ */
 @Composable
 fun LlmManualReasoningField(
     label: String,
     value: String,
     onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    choices: List<ReasoningEffort> = LlmProviderCatalog.manualReasoningChoices
 ) {
-    LlmFieldRow(
-        label = label,
-        value = value,
-        onValueChange = onValueChange,
-        modifier = modifier,
-        placeholder = "留空为默认，可填 low / high / max",
-        keyboardOptions = KeyboardOptions(
-            autoCorrectEnabled = false,
-            imeAction = ImeAction.Next
-        )
+    var expanded by remember { mutableStateOf(false) }
+    var customExpanded by remember { mutableStateOf(false) }
+    val matched = ReasoningEffort.fromInput(value)
+    val trimmed = value.trim()
+    val customSelected = trimmed.isNotEmpty() && matched == null
+    val displayLabel = ReasoningEffort.displayLabel(value)
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded || customExpanded) 90f else 0f,
+        label = "llmManualReasoningChevron"
     )
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clickable(role = Role.Button) {
+                    if (customExpanded) {
+                        customExpanded = false
+                    } else {
+                        expanded = !expanded
+                    }
+                }
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                label,
+                fontSize = 16.sp,
+                lineHeight = 21.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                displayLabel,
+                fontSize = 13.5.sp,
+                lineHeight = 18.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = if (expanded || customExpanded) "收起" else "展开",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                modifier = Modifier
+                    .rotate(chevronRotation)
+                    .size(18.dp)
+            )
+        }
+        AnimatedVisibility(visible = expanded) {
+            Column(modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+                choices.forEachIndexed { index, effort ->
+                    if (index > 0) {
+                        LlmRowDivider()
+                    }
+                    val isSelected = when {
+                        trimmed.isEmpty() -> effort == ReasoningEffort.DEFAULT
+                        else -> matched == effort
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .selectable(
+                                selected = isSelected,
+                                role = Role.RadioButton,
+                                onClick = {
+                                    onValueChange(if (effort == ReasoningEffort.DEFAULT) "" else effort.value)
+                                    expanded = false
+                                    customExpanded = false
+                                }
+                            )
+                            .padding(start = 24.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            effort.label,
+                            fontSize = 15.5.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Box(modifier = Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+                            if (isSelected) {
+                                Icon(
+                                    Icons.Filled.Check,
+                                    contentDescription = "已选择",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+                LlmRowDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .selectable(
+                            selected = customSelected,
+                            role = Role.RadioButton,
+                            onClick = {
+                                expanded = false
+                                customExpanded = true
+                            }
+                        )
+                        .padding(start = 24.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "自定义…",
+                        fontSize = 15.5.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = if (customSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Box(modifier = Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+                        if (customSelected) {
+                            Icon(
+                                Icons.Filled.Check,
+                                contentDescription = "已选择",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        AnimatedVisibility(visible = customExpanded) {
+            LlmFieldRow(
+                label = "$label（自定义原值）",
+                value = value,
+                onValueChange = onValueChange,
+                placeholder = "留空为默认，如 none / low / xhigh",
+                keyboardOptions = KeyboardOptions(
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Next
+                ),
+                supporting = "none / off 关闭思考；也可填 minimal / low / medium / high / xhigh / max 等服务商原值",
+                supportingMaxLines = 2
+            )
+        }
+    }
 }
 
 /** 分组内联输入行：小标签 + 16sp 输入值 + 可选尾部 48dp 图标/动态错误行（无描边输入框）。 */
@@ -871,6 +1018,7 @@ fun LlmFieldRow(
     visualTransformation: VisualTransformation = VisualTransformation.None,
     trailingIcon: (@Composable () -> Unit)? = null,
     supporting: String? = null,
+    supportingMaxLines: Int = 1,
     error: String? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -934,7 +1082,7 @@ fun LlmFieldRow(
                 fontSize = 12.5.sp,
                 lineHeight = 17.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = supportingMaxLines,
                 overflow = TextOverflow.Ellipsis
             )
         }

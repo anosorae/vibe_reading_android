@@ -59,12 +59,12 @@ data class LlmProfileDraft(
                 LlmProviderCatalog.normalizeEffort(info, explainReasoningEffort)
             },
             reasoningEffortCustom = if (LlmProviderCatalog.isReasoningUnknown(info)) {
-                reasoningEffortCustom.trim().lowercase()
+                ReasoningEffort.normalizeInput(reasoningEffortCustom)
             } else {
                 ""
             },
             explainReasoningEffortCustom = if (LlmProviderCatalog.isReasoningUnknown(info)) {
-                explainReasoningEffortCustom.trim().lowercase()
+                ReasoningEffort.normalizeInput(explainReasoningEffortCustom)
             } else {
                 ""
             },

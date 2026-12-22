@@ -320,13 +320,15 @@ fun LlmSettingsSheet(
                                     LlmManualReasoningField(
                                         label = "翻译推理强度",
                                         value = state.llmSettings.reasoningEffortCustom,
-                                        onValueChange = actions::updateActiveReasoningEffortCustom
+                                        onValueChange = actions::updateActiveReasoningEffortCustom,
+                                        choices = LlmProviderCatalog.manualReasoningChoicesFor(state.llmSettings.model)
                                     )
                                     LlmRowDivider()
                                     LlmManualReasoningField(
                                         label = "解释推理强度",
                                         value = state.llmSettings.explainReasoningEffortCustom,
-                                        onValueChange = actions::updateActiveExplainReasoningEffortCustom
+                                        onValueChange = actions::updateActiveExplainReasoningEffortCustom,
+                                        choices = LlmProviderCatalog.manualReasoningChoicesFor(state.llmSettings.model)
                                     )
                                 } else if (choices.size > 1) {
                                     LlmChoiceRow(

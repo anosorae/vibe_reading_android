@@ -99,6 +99,128 @@ class LlmProviderCatalogTest {
     }
 
     @Test
+    fun `reasoning effort input accepts aliases and normalizes`() {
+        assertEquals(ReasoningEffort.OFF, ReasoningEffort.fromInput("none"))
+        assertEquals(ReasoningEffort.OFF, ReasoningEffort.fromInput("关闭"))
+        assertEquals(ReasoningEffort.OFF, ReasoningEffort.fromInput("disabled"))
+        assertEquals(ReasoningEffort.ON, ReasoningEffort.fromInput("开启"))
+        assertEquals(ReasoningEffort.DEFAULT, ReasoningEffort.fromInput("默认"))
+        assertEquals(ReasoningEffort.HIGH, ReasoningEffort.fromInput(" High "))
+        assertEquals(null, ReasoningEffort.fromInput("ultra"))
+
+        assertEquals("none", ReasoningEffort.normalizeInput(" 关闭 "))
+        assertEquals("none", ReasoningEffort.normalizeInput(" OFF "))
+        assertEquals("", ReasoningEffort.normalizeInput("默认"))
+        assertEquals("high", ReasoningEffort.normalizeInput(" High "))
+        assertEquals("ultra", ReasoningEffort.normalizeInput(" ULTRA "))
+        assertEquals("关闭", ReasoningEffort.displayLabel("none"))
+        assertEquals("High", ReasoningEffort.displayLabel("high"))
+        assertEquals("默认", ReasoningEffort.displayLabel("  "))
+        assertEquals("ultra", ReasoningEffort.displayLabel("ultra"))
+    }
+
+    @Test
+    fun `unknown model manual reasoning choices include off and follow model family`() {
+        val generic = LlmProviderCatalog.manualReasoningChoices
+        assertEquals(
+            listOf(
+                ReasoningEffort.DEFAULT, ReasoningEffort.OFF, ReasoningEffort.ON,
+                ReasoningEffort.MINIMAL, ReasoningEffort.LOW, ReasoningEffort.MEDIUM,
+                ReasoningEffort.HIGH, ReasoningEffort.XHIGH, ReasoningEffort.MAX
+            ),
+            generic
+        )
+        // Qwen3.6 原生仅思考开关（enable_thinking），不虚构 Low/Medium/High 档位
+        assertEquals(
+            listOf(
+                ReasoningEffort.DEFAULT, ReasoningEffort.OFF, ReasoningEffort.ON
+            ),
+            LlmProviderCatalog.manualReasoningChoicesFor("Qwen3.6")
+        )
+        assertEquals(
+            listOf(
+                ReasoningEffort.DEFAULT, ReasoningEffort.OFF, ReasoningEffort.ON
+            ),
+            LlmProviderCatalog.manualReasoningChoicesFor("Qwen/Qwen3.6-35B-A3B")
+        )
+        // Qwen4 系列推断为可关闭 + Low/High/XHigh（与目录 qwen4-35b-a3b 一致）
+        assertEquals(
+            listOf(
+                ReasoningEffort.DEFAULT, ReasoningEffort.OFF,
+                ReasoningEffort.LOW, ReasoningEffort.HIGH, ReasoningEffort.XHIGH
+            ),
+            LlmProviderCatalog.manualReasoningChoicesFor("qwen4-35b-a3b")
+        )
+        assertEquals(
+            LlmProviderCatalog.manualReasoningChoices,
+            LlmProviderCatalog.manualReasoningChoicesFor("acme-private-model")
+        )
+    }
+
+    @Test
+    fun `reasoningChoices infers off and efforts for custom family models`() {
+        // 远程元数据只声明了档位、没声明 toggle：Qwen 模型仍应提供「关闭」
+        val qwenRemote = LlmModelInfo(
+            id = "qwen3.6",
+            reasoningSupported = true,
+            reasoningToggle = false,
+            efforts = listOf(ReasoningEffort.LOW, ReasoningEffort.HIGH, ReasoningEffort.MAX)
+        )
+        assertEquals(
+            listOf(
+                ReasoningEffort.DEFAULT, ReasoningEffort.OFF,
+                ReasoningEffort.LOW, ReasoningEffort.HIGH, ReasoningEffort.MAX
+            ),
+            LlmProviderCatalog.reasoningChoices(qwenRemote)
+        )
+
+        // 远程元数据未给出档位：Qwen3.6 只补原生思考开关（默认/关闭/开启）
+        val qwenBare = LlmModelInfo(id = "qwen3.6", reasoningSupported = true)
+        assertEquals(
+            listOf(
+                ReasoningEffort.DEFAULT, ReasoningEffort.OFF, ReasoningEffort.ON
+            ),
+            LlmProviderCatalog.reasoningChoices(qwenBare)
+        )
+        val qwen36Catalog = LlmProviderCatalog.findModel("alibaba-dashscope", "qwen3.6-plus")!!
+        assertEquals(
+            listOf(
+                ReasoningEffort.DEFAULT, ReasoningEffort.OFF, ReasoningEffort.ON
+            ),
+            LlmProviderCatalog.reasoningChoices(qwen36Catalog)
+        )
+        // Qwen3.6-35B-A3B 原生支持混合思考开关
+        val qwen36_35b = LlmProviderCatalog.findModel("siliconflow", "Qwen/Qwen3.6-35B-A3B")!!
+        assertEquals(true, qwen36_35b.reasoningSupported)
+        assertEquals(
+            listOf(
+                ReasoningEffort.DEFAULT, ReasoningEffort.OFF, ReasoningEffort.ON
+            ),
+            LlmProviderCatalog.reasoningChoices(qwen36_35b)
+        )
+
+        // 内置目录里已有的 qwen4-35b-a3b（通过自定义服务商匹配全局目录）：精确档位
+        val qwen4 = LlmProviderCatalog.findModel("custom-openai", "qwen4-35b-a3b")!!
+        assertEquals(
+            listOf(
+                ReasoningEffort.DEFAULT, ReasoningEffort.OFF,
+                ReasoningEffort.LOW, ReasoningEffort.HIGH, ReasoningEffort.XHIGH
+            ),
+            LlmProviderCatalog.reasoningChoices(qwen4)
+        )
+
+        // GLM-5.3 强制思考推断不补关闭
+        val glmBare = LlmModelInfo(id = "glm-5.3", reasoningSupported = true)
+        assertEquals(
+            listOf(
+                ReasoningEffort.DEFAULT,
+                ReasoningEffort.LOW, ReasoningEffort.HIGH, ReasoningEffort.MAX
+            ),
+            LlmProviderCatalog.reasoningChoices(glmBare)
+        )
+    }
+
+    @Test
     fun `unknown model reasoning uses manual custom value and known model clears it`() {
         val draft = LlmProfileDraft(
             providerId = "custom-openai",

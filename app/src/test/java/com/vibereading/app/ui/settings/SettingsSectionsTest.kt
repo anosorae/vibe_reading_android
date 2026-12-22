@@ -7,8 +7,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -415,15 +419,31 @@ class SettingsSectionsTest {
             }
         }
 
-        // 未知模型不展示猜测档位，改为可直接手改的输入行
+        // 未知模型按模型族给出档位（Qwen3.6 含「关闭」），并保留自定义原值输入
         compose.onNodeWithText("翻译推理强度").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("解释推理强度").performScrollTo().assertIsDisplayed()
-        compose.onAllNodesWithText("Low").assertCountEquals(0)
-        compose.onNodeWithContentDescription("翻译推理强度").performScrollTo()
+        compose.onAllNodesWithText("关闭").assertCountEquals(0)
+        compose.onNodeWithText("翻译推理强度").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNode(
+            hasText("关闭") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
+        ).performScrollTo().assertIsDisplayed().performClick()
+        assertEquals(listOf("none"), customReasoning)
+
+        compose.onNodeWithText("翻译推理强度").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("自定义…").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("翻译推理强度（自定义原值）").performScrollTo()
             .performTextReplacement("xhigh")
-        compose.onNodeWithContentDescription("解释推理强度").performScrollTo()
+        assertEquals(listOf("none", "xhigh"), customReasoning)
+
+        compose.onNodeWithText("解释推理强度").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("自定义…").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("解释推理强度（自定义原值）").performScrollTo()
             .performTextReplacement("none")
-        assertEquals(listOf("xhigh"), customReasoning)
         assertEquals(listOf("none"), customExplain)
     }
 
@@ -472,11 +492,19 @@ class SettingsSectionsTest {
 
         compose.onNodeWithText("翻译推理强度").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("解释推理强度").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithContentDescription("翻译推理强度").performScrollTo()
-            .performTextReplacement("max")
-        compose.onNodeWithContentDescription("解释推理强度").performScrollTo()
+        compose.onNodeWithText("翻译推理强度").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNode(
+            hasText("关闭") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
+        ).performScrollTo().assertIsDisplayed().performClick()
+        assertEquals("none", translateCustom)
+
+        compose.onNodeWithText("解释推理强度").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("自定义…").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("解释推理强度（自定义原值）").performScrollTo()
             .performTextReplacement("low")
-        assertEquals("max", translateCustom)
         assertEquals("low", explainCustom)
     }
 

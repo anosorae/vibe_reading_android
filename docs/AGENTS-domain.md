@@ -12,6 +12,13 @@
 - 规则变更指纹必须进入 `ReaderScreen.paginationFingerprint` 与 `rememberReaderScrollSession` 的 key，重建后按 `chapterId + offset` 恢复视觉页；入口在全局设置页与阅读器设置面板。
 - 不移植 Legado 的 `@js`/Rhino、超时重启与多分组归属。
 
+## TXT 导入与章节解析
+
+- 解码/分章门面 `TxtParser`；标题分类、卷归属、页间重复标题合并与段落装配在 `TxtChapterParser`（纯 Kotlin），段落仍复用 `ReadingContentParser.parseTxtParagraphs`。
+- 无分隔符、句号/问号收尾的显式「第N章」短标题经保守叙述性排除后识别为章名；数字标题尾段必须含文字字符（`138.......` 保留正文）。
+- 同卷内同编号单位、同章号且标题相同/前缀相容的重复标题行视为页间重复标题：丢弃标题行、仅从紧邻前一行末尾剥离声明的纯防盗标记，不拼接/改写其它正文；同章号不同标题、跨卷重编号、特殊章不合并；章号无法解析时仅比较规范化标题。
+- 合并只发生在导入期，已导入书不重解析；段落/`[N]` offset 契约不变。
+
 ## 原文语言与显示模式
 
 - 原文语言与显示模式分离（ADR-003）：`Book.sourceLanguage`（`zh`/`en`）是书的不变属性，决定翻译方向与段落插槽；`languageMode` 只是显示模式（默认=原文语言，按书持久化）。

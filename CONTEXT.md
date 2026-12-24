@@ -83,7 +83,7 @@
 | **模型拉取与元数据 (Model Fetch & Metadata)** | 通过服务商 `/models` 拉取模型（兼容 OpenAI / Anthropic / Google 原生格式与 OpenCode 富元数据），解析后与 `LlmProviderCatalog` 内置目录合并（上下文窗口、最大输出、推理支持与档位、temperature/top_p 支持）；填写 API Key 后防抖自动拉取，也可在编辑页或当前模型选择页手动刷新并持久化到 `llm_provider_models`。选中模型回填上下文/输出上限并校推理档位；手动输入未知模型时推理强度按模型名族推断展示可选档位（含「关闭」）并保留「自定义…」原值输入。内置服务商直接用服务商名（不显示名称输入，仅自定义 API URL/模型的自定义服务商在「服务商名称」行修改自定义服务商名，行尾「更换」可切换服务商）；新建服务商页只放服务商/模型、连接凭证、上下文与输出、测试连接，不出现翻译行为与高级参数 | 手填模型名猜参数、无模型列表、内置服务商改服务商名、单独的「配置名称」行 |
 | **上下文配置 (Context Window)** | 档案保存 `contextWindow`（tokens）；请求前由 `LlmTokenBudget` 估算输入 token（CJK 1 token/字、其余 4 字符/token）并预留协议安全余量：超出窗口直接失败并落日志，不静默截断章节；可用时把最大输出 Token 裁剪到剩余预算。模型元数据/拉取结果自动回填，也可手动调整 | 只靠单章字符数硬拒绝、忽略模型上下文 |
 | **应用日志 (App Log)** | 运行时事件日志：内存环形缓冲（`AppLog`，上限 100 条）+ 异步文件日志（`LogUtils`，`<externalCacheDir>/logs/`）；错误路径统一调用 `AppLog.put` 落日志，用户经「设置 → 调试 → 日志」查看 | 崩溃日志 |
-| **Web 伴读服务 (Web Companion)** | 手机 App 内嵌的局域网网页阅读服务：同一 WiFi 下的电脑浏览器可阅读手机库中的书籍（书架、双语正文、插图、封面），进度与手机共享；手机是唯一书库与配置源，伴读端不承担书籍导入、删除和翻译配置管理 | 多端账户同步 |
+| **Web 伴读服务 (Web Companion)** | 手机 App 内嵌的局域网网页阅读服务：同一 WiFi 下的电脑浏览器可阅读手机库中的书籍（书架、双语正文、插图、封面），进度与手机共享，也可在网页导入 TXT/EPUB 到手机书库（与 App 共用 `BookImportUseCase`）；手机是唯一书库与配置源，伴读端不承担删书和翻译配置管理 | 多端账户同步 |
 | **伴读 Token (Companion Token)** | 访问 Web 伴读服务的随机凭据，服务地址自带 Token；无 Token 的请求一律拒绝。首次开启生成后持久化，跨服务/进程重启保持不变；用户在设置页点「重新生成 Token」时才轮换，旧地址与浏览器 Cookie 立即失效 | 无鉴权（已否决，ADR-005） |
 | **段落展开原文 (Paragraph Expand Source)** | Web 伴读端的双语交互：点击正文段落在其下方展开该段中文侧文本（中文书=中文原文，英文书=中文译文），再次点击收起；替代 App 内的中文气泡弹窗，不实现气泡 | 中文气泡 |
 | **伴读进度共享 (Companion Progress Sync)** | Web 伴读端与 App 共享同一阅读位置（章节 + 原文偏移）：伴读端打开书籍时先定位到手机当前进度，阅读中按视口顶部段落的 `startOffset` 防抖回写；两端共享同一数据库，后写覆盖，无实时推送与合并 | 章节级粗粒度进度 |
@@ -107,6 +107,7 @@
 | 排版共享常量 | `ReaderMetrics` |
 | 章节翻译任务 | 以「书籍 + 章节」识别的共享任务集合；App 与 Web 伴读观察同一组任务状态 |
 | 内嵌 HTTP 服务 | `web/` 包（`CompanionServer` 路由 + `WebCompanionService` 前台服务托管）+ `assets/web/`（无构建单页前端） |
+| 书籍导入 | `BookImportUseCase`（书架「＋」/ 外部打开 / Web 伴读三条渠道的唯一导入入口：流式读入临时文件 → TXT 解码或 EPUB ZipFile 按需解析 → 原文语言判定 → 入库与失败清理）；无单本容量上限 |
 | 翻译网络服务 | `TranslationService` + `LlmModelsService`（`LlmApiService` 实现；OpenCode Go 订阅端点含稳定会话头与 User-Agent） |
 | 选词状态与分词 | `TextSelectionState` + `SelectableParagraphText` + `findWordBoundary` |
 | 书内搜索匹配与会话 | 纯匹配 `BookTextSearcher`（domain/parser）；命中模型、逐章扫描、跳转与恢复状态机 `BookSearchController` + `BookSearchHost`（ReaderViewModel 实现）；结果页 `BookSearchSheet`、搜索条 `ReaderSearchBar` |
@@ -144,7 +145,7 @@
 - **段落跨页续排**：段落放不下页面剩余空间时按行边界切分填满当前页（ADR-004），剩余文本续排到下一页且顶格无首行缩进；所有片段仍绑定同一个原文范围，双语对每个带译文的英文片段段尾都显示中文气泡，点任一气泡弹出整段中文侧文本。
 - **视觉叠加不参与排版**：中文气泡、Popup、状态提示等不能进入文本测量或改变分页；末段不渲染段距，排版器和真实页面/卷页位图必须保持同一高度口径。
 - **设置入口**：字体、字号、行距、段距、翻页类型、背景和高级排版参数的唯一入口是阅读器设置面板。高级选项包括页边距、字间距、首行缩进、两端对齐、页眉/页脚间距。全局设置页（`SettingsScreen`）只放主题、翻译配置、翻译参数、Web 伴读服务、调试（日志）和关于，不重复阅读排版项。
-- **Web 伴读定位**：伴读端只读书籍与共享进度，不提供导入、删书和 LLM 配置管理；翻译联动仅「开始/重试」单章，取消与流式译文显示只在 App 内。伴读端是滚动阅读，不移植分页引擎与 `CjkJustifier`（两端对齐用 CSS justify 表达）；双语交互用段落展开原文，不用气泡。所有伴读 HTTP 接口必须带 Token 校验。
+- **Web 伴读定位**：伴读端读书籍与共享进度，并可通过网页导入 TXT/EPUB 到手机书库（走 `BookImportUseCase`，与 App「＋」和「外部打开」同口径：流式读入、无单本容量上限、重复导入不判重仅提示同名）；不提供删书和 LLM 配置管理；翻译联动仅「开始/重试」单章，取消与流式译文显示只在 App 内。伴读端是滚动阅读，不移植分页引擎与 `CjkJustifier`（两端对齐用 CSS justify 表达）；双语交互用段落展开原文，不用气泡。所有伴读 HTTP 接口必须带 Token 校验，导入期间由 `CompanionPowerPolicy` 保持保活锁。
 - **书架版面只有一个度量来源**：页面留白、列/行间距、封面圆角与比例全取 `ShelfMetrics`。列数由可用宽度推（手机保底 3 列），封面高度按列宽 × 书封比例推出，**不按屏高反推**（那会让平板上的封面变成方块）。
 - **书架字号是局部刻度**：改书架字号动 `ShelfTypography`，不要动 `AppTypography` —— 后者是全局共享刻度，压小会连带缩小设置页分区标题、阅读器章节标签和各类对话框。
 - **「已读章节数」只有一个算法**：书架网格卡片「N/M 章」与统计页共用同一个派生函数（`readChapters`），不要在卡片内各算一遍；网格与列表的进度文案分别走 `gridProgressLabel` / `listProgressLabel`，不要在 Composable 里另拼字符串。

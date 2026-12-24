@@ -5,7 +5,12 @@ import com.vibereading.app.domain.parser.ChapterTitleRules.NUM
 import com.vibereading.app.domain.parser.ChapterTitleRules.UNIT_CH
 import com.vibereading.app.domain.parser.ChapterTitleRules.UNIT_SEC
 import com.vibereading.app.domain.parser.ChapterTitleRules.unwrapBrackets
-import java.nio.ByteBuffer
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.InputStreamReader
+import java.io.PushbackInputStream
+import java.io.Reader
 import java.nio.charset.Charset
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
@@ -264,15 +269,67 @@ object TxtParser {
             }
         }
         return try {
-            StandardCharsets.UTF_8.newDecoder()
-                .onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT)
-                .decode(ByteBuffer.wrap(bytes))
-                .toString()
+            readAll(InputStreamReader(ByteArrayInputStream(bytes), strictUtf8Decoder()))
         } catch (_: CharacterCodingException) {
             // log-check: ignore 严格 UTF-8 探测不匹配时尝试 GB18030，是正常编码回退
             String(bytes, Charset.forName("GB18030"))
         }
+    }
+
+    /**
+     * 与 [decodeBytes] 同一编码策略，但从文件流读入：不额外占一份整本字节数组。
+     * 严格 UTF-8 失败时重新从文件头按 GB18030 解码。
+     */
+    fun decodeFile(file: File): String {
+        FileInputStream(file).use { input ->
+            val pushback = PushbackInputStream(input, 3)
+            val head = ByteArray(3)
+            val read = pushback.read(head)
+            val len = if (read < 0) 0 else read
+            if (len >= 3 && head[0] == 0xEF.toByte() && head[1] == 0xBB.toByte() && head[2] == 0xBF.toByte()) {
+                return readAll(InputStreamReader(pushback, StandardCharsets.UTF_8))
+            }
+            if (len >= 2) {
+                when {
+                    head[0] == 0xFF.toByte() && head[1] == 0xFE.toByte() -> {
+                        pushback.unread(head, 0, len)
+                        readBom(pushback, 2) // 跳过 UTF-16LE BOM
+                        return readAll(InputStreamReader(pushback, StandardCharsets.UTF_16LE))
+                    }
+                    head[0] == 0xFE.toByte() && head[1] == 0xFF.toByte() -> {
+                        pushback.unread(head, 0, len)
+                        readBom(pushback, 2) // 跳过 UTF-16BE BOM
+                        return readAll(InputStreamReader(pushback, StandardCharsets.UTF_16BE))
+                    }
+                }
+            }
+            pushback.unread(head, 0, len)
+            return try {
+                readAll(InputStreamReader(pushback, strictUtf8Decoder()))
+            } catch (_: CharacterCodingException) {
+                // log-check: ignore 严格 UTF-8 探测不匹配时尝试 GB18030，是正常编码回退
+                FileInputStream(file).use { retry -> readAll(InputStreamReader(retry, Charset.forName("GB18030"))) }
+            }
+        }
+    }
+
+    private fun readBom(input: PushbackInputStream, count: Int) {
+        repeat(count) { input.read() }
+    }
+
+    private fun strictUtf8Decoder() = StandardCharsets.UTF_8.newDecoder()
+        .onMalformedInput(CodingErrorAction.REPORT)
+        .onUnmappableCharacter(CodingErrorAction.REPORT)
+
+    private fun readAll(reader: Reader): String {
+        val out = StringBuilder()
+        val buffer = CharArray(8192)
+        while (true) {
+            val n = reader.read(buffer)
+            if (n < 0) break
+            out.append(buffer, 0, n)
+        }
+        return out.toString()
     }
 
     /** 解析结果转 Chapter 领域对象。 */

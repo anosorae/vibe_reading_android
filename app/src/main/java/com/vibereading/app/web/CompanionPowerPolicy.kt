@@ -37,6 +37,7 @@ class CompanionPowerPolicy(
     private var destroyed = false
     private var held = false
     private var translationActive = false
+    private var importActive = false
     private var lastActivityMs = 0L
     private var lastLeaseRenewMs = 0L
     private var releasedByIdle = false
@@ -58,6 +59,7 @@ class CompanionPowerPolicy(
             val now = clockMs()
             lastActivityMs = now
             translationActive = hasRunningTranslations()
+            importActive = false
             val alreadyHeld = held
             if (!held) {
                 held = true
@@ -103,27 +105,41 @@ class CompanionPowerPolicy(
             if (destroyed) return
             val changed = translationActive != active
             translationActive = active
-            if (!started) return
-            val now = clockMs()
-            if (active) {
-                if (!held) {
-                    held = true
-                    acquireLocks()
-                    lastLeaseRenewMs = now
-                    if (releasedByIdle) {
-                        releasedByIdle = false
-                        log("Web 伴读服务：翻译任务运行，重新获取保活锁")
-                    }
-                } else if (changed && leaseRenewIntervalMs > 0L) {
-                    // 进入翻译保活时刷新一次系统租约，确保长翻译不依赖上一次空闲期的旧租约。
-                    renewLocks()
-                    lastLeaseRenewMs = now
+            applyTaskActivity(translationActive || importActive, changed, "翻译任务运行，重新获取保活锁")
+        }
+    }
+
+    /** 书籍导入活跃状态变化：大文件解析期间同样不按空闲释放锁。 */
+    fun onImportActivity(active: Boolean) {
+        synchronized(lock) {
+            if (destroyed) return
+            val changed = importActive != active
+            importActive = active
+            applyTaskActivity(translationActive || importActive, changed, "导入任务运行，重新获取保活锁")
+        }
+    }
+
+    private fun applyTaskActivity(active: Boolean, changed: Boolean, acquireLog: String) {
+        if (!started) return
+        val now = clockMs()
+        if (active) {
+            if (!held) {
+                held = true
+                acquireLocks()
+                lastLeaseRenewMs = now
+                if (releasedByIdle) {
+                    releasedByIdle = false
+                    log("Web 伴读服务：$acquireLog")
                 }
-                scheduleNextLocked(now)
-            } else {
-                if (changed) lastActivityMs = now
-                scheduleNextLocked(now)
+            } else if (changed && leaseRenewIntervalMs > 0L) {
+                // 进入任务保活时刷新一次系统租约，确保长任务不依赖上一次空闲期的旧租约。
+                renewLocks()
+                lastLeaseRenewMs = now
             }
+            scheduleNextLocked(now)
+        } else {
+            if (changed) lastActivityMs = now
+            scheduleNextLocked(now)
         }
     }
 
@@ -136,7 +152,7 @@ class CompanionPowerPolicy(
         synchronized(lock) {
             if (destroyed || !started || !held) return
             val now = clockMs()
-            if (!translationActive && now >= lastActivityMs + idleTimeoutMs) {
+            if (!translationActive && !importActive && now >= lastActivityMs + idleTimeoutMs) {
                 if (hasRunningTranslations()) {
                     translationActive = true
                     if (leaseRenewIntervalMs > 0L) {
@@ -164,6 +180,7 @@ class CompanionPowerPolicy(
             started = false
             scheduler.cancel()
             translationActive = false
+            importActive = false
             if (held) {
                 held = false
                 releaseLocks()
@@ -189,7 +206,7 @@ class CompanionPowerPolicy(
             scheduler.cancel()
             return
         }
-        val idleDelay = if (!translationActive) {
+        val idleDelay = if (!translationActive && !importActive) {
             (lastActivityMs + idleTimeoutMs - now).coerceAtLeast(0L)
         } else {
             null

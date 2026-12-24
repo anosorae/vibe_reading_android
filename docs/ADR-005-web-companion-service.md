@@ -72,6 +72,17 @@
 - Token 首次开启时生成并持久化到 DataStore（`web_companion_token`），跨服务重启、App 进程重启保持不变；地址仍为 `http://IP:9700/?token=xxx`。
 - 设置页提供「重新生成 Token」：新值落库后，运行中的服务通过 Token Flow 热切换到新值（`CompanionServer.updateToken()`，不重启服务器），旧地址与浏览器 Cookie 立即失效；服务未运行时下次开启生效。
 
+## 修订：网页导入书籍（2026-12-24）
+
+本节覆盖开头的「电脑端不导入」与第 7 节「只读书籍」边界；鉴权（Token 三通道）、不删书、不改 LLM 配置、滚动阅读与进度口径均不变。
+
+- **定位**：人在电脑前读到一半想导入新书时，不必回到手机操作。网页只增加「导入书籍」，不增加删书、分组或翻译配置管理。
+- **单一导入入口（长期结构成本）**：把原先写在 `BookshelfViewModel.uploadBook` 里的解析/判语言/落盘/回滚抽为 `domain/importer/BookImportUseCase`，书架「＋」、外部打开、Web 上传三条渠道全部调用它，不再出现第二套导入链路。
+- **流式读入、无单本容量上限**：导入先把输入流落到临时文件；TXT 流式严格解码（UTF-8 失败回退 GB18030），EPUB 由 `ZipFile` 按需读取条目，内存随单章/单图走而非随整书走。因此不设 100 MB 之类拍脑袋的单本上限，手机与网页规矩一致；只限制单批上传文件数（20）约束单次请求时长。
+- **协议**：`POST /api/import` 沿用 `multipart/form-data`（NanoHTTPD 原生解析为临时文件）；字段 `file0..fileN` 与 `name0..nameN` 一一对应传递原文件名（NanoHTTPD 不保留 Content-Disposition 的 filename）。逐本独立调用 `BookImportUseCase`、逐本返回结果（书名、章节数、原文语言或明确失败原因），请求结束后删除全部临时文件。
+- **保活**：导入期间 `CompanionServer` 通知 `CompanionPowerPolicy.onImportActivity(true/false)`，与翻译任务共用「活跃期间不按空闲释放锁」语义。
+- **判重口径**：与 App 外部打开导入一致——重复导入仍新建一本，同名仅给非阻断提示；未来若需真正判重，只在 `BookImportUseCase` 内增加内容哈希，三条渠道同步生效，不改 UI 与 HTTP 契约。
+
 ## 后果
 
 - 新增依赖仅 NanoHTTPD 一个；权限（INTERNET/WAKE_LOCK/前台服务）与 cleartext 已具备。

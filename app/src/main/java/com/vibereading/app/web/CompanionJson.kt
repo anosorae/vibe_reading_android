@@ -130,6 +130,18 @@ data class CompanionChapterContent(
     }
 }
 
+/** 网页导入单本结果：同批文件逐本独立报告，坏文件不影响其它文件。 */
+data class CompanionImportItem(
+    val fileName: String,
+    val ok: Boolean,
+    val bookId: Long? = null,
+    val title: String? = null,
+    val chapterCount: Int? = null,
+    val sourceLanguage: String? = null,
+    val format: String? = null,
+    val error: String? = null
+)
+
 /** 统一响应封装（对齐 legado ReturnData 的极简版）。 */
 data class CompanionResult(val ok: Boolean, val error: String? = null, val data: Any? = null) {
     companion object {

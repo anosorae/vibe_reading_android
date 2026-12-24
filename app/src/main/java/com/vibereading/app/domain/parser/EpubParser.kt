@@ -4,8 +4,10 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import org.jsoup.parser.Parser
 import java.io.ByteArrayInputStream
+import java.io.File
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
+import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 
 /** 结构占位标题：首个 TOC 条目前的 spine 页合并为「卷首」（ADR-002 D2）。 */
@@ -81,8 +83,21 @@ object EpubParser {
     fun parse(
         bytes: ByteArray,
         decodeSize: (ByteArray) -> Pair<Int, Int>? = { null }
+    ): EpubBook = parseEntries(readZip(bytes), decodeSize)
+
+    /**
+     * 从本地文件解析 EPUB：经 [ZipFile] 按需读取条目，不把整本 zip 驻留内存。
+     * 与 [parse] 共用同一套解析逻辑，仅条目来源不同。
+     */
+    fun parse(
+        file: File,
+        decodeSize: (ByteArray) -> Pair<Int, Int>? = { null }
+    ): EpubBook = ZipFile(file).use { zip -> parseEntries(LazyZipEntries(zip), decodeSize) }
+
+    private fun parseEntries(
+        entries: Map<String, ByteArray>,
+        decodeSize: (ByteArray) -> Pair<Int, Int>?
     ): EpubBook {
-        val entries = readZip(bytes)
         if (entries.containsKey(ENCRYPTION_XML)) {
             throw EpubDrmException("暂不支持加密（DRM）的 EPUB 书籍")
         }
@@ -123,10 +138,11 @@ object EpubParser {
         // 兜底：收录 zip 内存在但未在 manifest 声明的图片（盗版/转制 EPUB 常见，如 178.com 转制书
         // 的插图页只写 <img src> 不声明 manifest 项）。manifest 声明优先，扩展名白名单判定。
         val imageExts = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "svg")
-        entries.forEach { (href, bytes) ->
+        // 先按扩展名筛路径，再读条目：文件流来源下避免为扫描而解压整个 zip。
+        entries.keys.forEach { href ->
             if (href !in images) {
                 val ext = href.substringAfterLast('.', "").lowercase()
-                if (ext in imageExts) images[href] = bytes
+                if (ext in imageExts) entries[href]?.let { images[href] = it }
             }
         }
 
@@ -206,6 +222,26 @@ object EpubParser {
     private const val ENCRYPTION_XML = "meta-inf/encryption.xml"
 
     // ── zip 与 href ──
+
+    /** 按归一化路径随机读取 ZipFile 条目，对外呈现与 [readZip] 相同的 Map 契约。 */
+    private class LazyZipEntries(private val zip: ZipFile) : Map<String, ByteArray> {
+        private val byName: Map<String, java.util.zip.ZipEntry> =
+            zip.entries().asSequence().filter { !it.isDirectory }
+                .associateBy { normalize(it.name) }
+
+        override val size: Int get() = byName.size
+        override fun isEmpty(): Boolean = byName.isEmpty()
+        override val keys: Set<String> get() = byName.keys
+        override val values: Collection<ByteArray> get() = keys.map { get(it)!! }
+        override val entries: Set<Map.Entry<String, ByteArray>>
+            get() = keys.map { java.util.AbstractMap.SimpleEntry(it, get(it)!!) }.toSet()
+        override fun containsKey(key: String): Boolean = byName.containsKey(key)
+        override fun containsValue(value: ByteArray): Boolean = byName.keys.any { get(it)!!.contentEquals(value) }
+        override fun get(key: String): ByteArray? {
+            val entry = byName[key] ?: return null
+            return zip.getInputStream(entry).use { it.readBytes() }
+        }
+    }
 
     private fun readZip(bytes: ByteArray): Map<String, ByteArray> {
         val result = HashMap<String, ByteArray>()

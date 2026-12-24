@@ -303,6 +303,59 @@
   .dot.toolong { background: var(--dot-toolong); }
   @keyframes pulse { 50% { opacity: .35; } }
 
+  /* ── 网页导入（复用同一套背景派生令牌，不新增色相） ── */
+  .btn-import { font-size: 13px; padding: 5px 11px; color: var(--accent); border-color: var(--accent); }
+  .btn-primary { background: var(--accent); color: var(--on-accent, #fff);
+    border-color: var(--accent); font-size: 13px; font-weight: 600; padding: 7px 18px; }
+  #import-layer { display: none; }
+  #import-layer.open { display: block; }
+  .import-scrim, .drop-overlay {
+    position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .38);
+  }
+  .drop-overlay { background: var(--card); display: flex; padding: 18px; z-index: 55; }
+  .drop-frame { flex: 1; border: 2px dashed var(--accent); border-radius: 12px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
+  .drop-frame .dz-icon { width: 44px; height: 44px; color: var(--accent); }
+  .drop-frame .t { font-family: var(--font-display); font-size: 20px; font-weight: 700; }
+  .drop-frame .s { font-size: 12.5px; color: var(--muted); }
+  .import-dialog {
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 51;
+    width: min(440px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow-y: auto;
+    padding: 18px 20px 16px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, .16);
+  }
+  .import-dialog .head { display: flex; align-items: baseline; gap: 10px; }
+  .import-dialog .head .t {
+    font-family: var(--font-display); font-size: 18px; font-weight: 700; margin: 0; flex: 1;
+  }
+  .import-dialog .head .close {
+    border: 0; background: none; color: var(--muted); font-size: 18px; padding: 2px 6px; line-height: 1;
+  }
+  .import-dialog .sub { margin: 6px 0 16px; font-size: 12px; color: var(--muted); line-height: 1.6; }
+  .dropzone { border: 1.5px dashed var(--border); border-radius: 10px; padding: 30px 18px 26px;
+    text-align: center; background: var(--bg); }
+  .dropzone .dz-icon { width: 36px; height: 36px; margin: 0 auto 12px; color: var(--accent); }
+  .dropzone .dz-main { font-size: 14px; font-weight: 600; margin-bottom: 14px; }
+  .dropzone .dz-foot { font-size: 11.5px; color: var(--muted); margin-top: 14px; }
+  .import-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  .import-foot button { font-size: 12.5px; }
+  .file-list { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .file-row { display: flex; align-items: flex-start; gap: 10px; padding: 11px 13px; background: var(--bg); }
+  .file-row + .file-row { box-shadow: inset 0 1px 0 var(--border); }
+  .file-mark { width: 30px; flex: none; font: 600 10px var(--font-data); letter-spacing: .04em;
+    text-align: center; padding: 4px 0; border-radius: 5px; background: var(--expand-bg); color: var(--muted); }
+  .file-mark.epub { color: var(--accent); }
+  .file-body { flex: 1; min-width: 0; }
+  .file-name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file-meta { font-size: 11.5px; color: var(--muted); margin-top: 3px; line-height: 1.55; }
+  .file-meta.err { color: var(--dot-failed); }
+  .file-act { align-self: center; flex: none; }
+  .file-act button { font-size: 12px; padding: 5px 10px; color: var(--accent); border-color: var(--accent); }
+  .spin { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+    animation: pulse 1.2s ease-in-out infinite; margin-right: 5px; }
+  .empty .hint { margin-top: 20px; font-size: 11.5px; letter-spacing: .04em; }
+
   .toast {
     position: fixed; bottom: calc(24px + env(safe-area-inset-bottom)); left: 50%;
     transform: translateX(-50%) translateY(8px);
@@ -332,6 +385,7 @@
     <button type="button" data-mode="en">EN</button>
   </div>
   <button id="btn-catalog" style="display:none" aria-expanded="false">目录</button>
+  <button id="btn-import" class="btn-import" type="button" style="display:none">导入书籍</button>
   <button id="btn-settings" aria-expanded="false" aria-controls="settings-pop" title="阅读设置">Aa</button>
 </header>
 
@@ -380,6 +434,8 @@
   </div>
   <div class="list" id="catalog-list"></div>
 </aside>
+<div id="import-layer" aria-live="polite"></div>
+<input id="import-input" type="file" accept=".txt,.epub" multiple hidden>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
@@ -444,10 +500,10 @@ function withToken(path) {
 async function api(path, opts) {
   const res = await fetch(withToken(path), opts);
   const body = await res.json().catch(() => ({ ok: false, error: '响应解析失败' }));
-  // 401 单独给可操作的说法：Token 每次开启服务都会重新生成，用户最容易卡在这里
+  // 401 单独给可操作的说法：Token 持久不变，只有手动重新生成才会失效
   if (res.status === 401) {
-    throw new Error('访问 Token 无效或已失效。Token 每次在手机上开启 Web 伴读都会重新生成，' +
-      '请回到手机 App「设置 → Web 伴读」重新复制完整地址。');
+    throw new Error('访问 Token 无效或已失效。Token 只在手机 App「设置 → Web 伴读」点「重新生成 Token」时更换，' +
+      '请重新复制完整地址。');
   }
   if (!res.ok || !body.ok) throw new Error(body.error || ('HTTP ' + res.status));
   return body.data;
@@ -798,6 +854,8 @@ async function route() {
   stopPolling();
   closeSettings();
   closeCatalog();
+  if (importDialog) { importDialog = null; dragDepth = 0; renderImportLayer(); }
+  $('btn-import').style.display = 'none';
   const r = parseHash();
   if (!r) {
     state.view = 'shelf';
@@ -844,6 +902,7 @@ async function renderShelf() {
   $('btn-back').style.display = 'none';
   $('btn-catalog').style.display = 'none';
   $('mode-seg').style.display = 'none';
+  $('btn-import').style.display = '';
   $('page-title').textContent = '译读 · Web 伴读';
   main.classList.remove('reader');
   main.classList.add('shelf');
@@ -860,7 +919,12 @@ async function renderShelf() {
   if (!books.length) {
     const e = document.createElement('div');
     e.className = 'empty';
-    e.textContent = '书架还是空的，先在手机 App 里导入书籍吧。';
+    e.appendChild(el('p', '', '书架还是空的，把 TXT / EPUB 拖到这里，或点右上角「导入书籍」。'));
+    const pick = el('button', 'btn-import', '导入书籍');
+    pick.type = 'button';
+    pick.onclick = openImportDialog;
+    e.appendChild(pick);
+    e.appendChild(el('div', 'hint', '支持 .txt / .epub · 可多选'));
     main.appendChild(e);
     return;
   }
@@ -1500,8 +1564,214 @@ async function resumeFromHidden() {
   ensurePolling();
 }
 
+// ── 网页导入书籍（ADR-005 修订：与手机共用 BookImportUseCase）──
+const IMPORT_MAX_FILES = 20; // 单批文件数上限（约束单次请求时长，不是单本容量上限）
+const ICON_UPLOAD = '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" ' +
+  'stroke-linecap="round" stroke-linejoin="round"><path d="M24 33V11M24 11l-8 8M24 11l8 8"/>' +
+  '<path d="M9 31v5a3 3 0 0 0 3 3h24a3 3 0 0 0 3-3v-5"/></svg>';
+
+let importDialog = null;       // null | 'idle' | 'busy' | 'result'
+let importRows = [];           // 本批上传的 File
+let importItems = [];          // 服务端逐本返回结果
+let importTitleCounts = {};    // 书架现有书名计数（用于非阻断的同名提示）
+let importError = '';
+let dragDepth = 0;
+
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+function importIcon(cls) {
+  const wrap = document.createElement('div');
+  wrap.innerHTML = ICON_UPLOAD; // 仅静态图标常量，不含用户数据
+  const svg = wrap.firstElementChild;
+  svg.setAttribute('class', cls);
+  svg.setAttribute('aria-hidden', 'true');
+  return svg;
+}
+function renderImportLayer() {
+  const layer = $('import-layer');
+  layer.innerHTML = '';
+  const dropping = dragDepth > 0 && state.view === 'shelf';
+  if (importDialog) {
+    const scrim = el('div', 'import-scrim');
+    scrim.onclick = () => { if (importDialog !== 'busy') closeImportDialog(); };
+    layer.appendChild(scrim);
+    layer.appendChild(buildImportDialog());
+  }
+  if (dropping) {
+    const overlay = el('div', 'drop-overlay');
+    const frame = el('div', 'drop-frame');
+    frame.append(importIcon('dz-icon'), el('div', 't', '松手即可导入'),
+      el('div', 's', '释放后将上传到手机书库，逐本解析入库'));
+    overlay.appendChild(frame);
+    layer.appendChild(overlay);
+  }
+  layer.classList.toggle('open', importDialog != null || dropping);
+}
+function buildImportDialog() {
+  const dlg = el('div', 'import-dialog');
+  dlg.setAttribute('role', 'dialog');
+  dlg.setAttribute('aria-label', '导入书籍');
+  const head = el('div', 'head');
+  head.appendChild(el('h2', 't', '导入书籍'));
+  const close = el('button', 'close', '×');
+  close.type = 'button';
+  close.setAttribute('aria-label', '关闭');
+  close.disabled = importDialog === 'busy';
+  close.onclick = closeImportDialog;
+  head.appendChild(close);
+  dlg.append(head, el('p', 'sub', '导入到手机书库，阅读进度两端共享'));
+
+  if (importDialog === 'idle') {
+    const dz = el('div', 'dropzone');
+    dz.appendChild(importIcon('dz-icon'));
+    dz.appendChild(el('div', 'dz-main', '把 TXT / EPUB 拖到这里'));
+    const pick = el('button', 'btn-primary', '选择文件');
+    pick.type = 'button';
+    pick.onclick = () => $('import-input').click();
+    dz.append(pick, el('div', 'dz-foot', '支持 .txt / .epub · 可多选'));
+    dlg.appendChild(dz);
+  } else {
+    const list = el('div', 'file-list');
+    importRows.forEach((file, i) => {
+      const item = importItems[i];
+      const row = el('div', 'file-row');
+      const dot = file.name.lastIndexOf('.');
+      const ext = dot >= 0 ? file.name.slice(dot + 1).toLowerCase() : '';
+      const mark = el('span', 'file-mark' + (ext === 'epub' ? ' epub' : ''),
+        ext ? ext.toUpperCase() : '—');
+      const body = el('div', 'file-body');
+      body.appendChild(el('div', 'file-name', file.name));
+      const meta = el('div', 'file-meta');
+      if (!item) {
+        meta.appendChild(el('span', 'spin'));
+        meta.appendChild(document.createTextNode('上传并解析中…'));
+      } else if (item.ok) {
+        const lang = item.sourceLanguage === 'en' ? '英文原文 → 译为中文' : '中文原文 → 译为英文';
+        meta.appendChild(document.createTextNode(
+          '已导入 · ' + item.chapterCount + ' 章 · ' + lang));
+        if (importTitleCounts[item.title] > 1) {
+          meta.appendChild(el('br'));
+          meta.appendChild(document.createTextNode('书库中已有同名书籍'));
+        }
+      } else {
+        meta.className = 'file-meta err';
+        meta.textContent = '导入失败：' + (item.error || '未知原因');
+      }
+      body.appendChild(meta);
+      row.append(mark, body);
+      if (item && item.ok && item.bookId) {
+        const act = el('div', 'file-act');
+        const open = el('button', '', '开始阅读');
+        open.type = 'button';
+        open.onclick = () => { closeImportDialog(); location.hash = '#/book/' + item.bookId; };
+        act.appendChild(open);
+        row.appendChild(act);
+      }
+      list.appendChild(row);
+    });
+    dlg.appendChild(list);
+    if (importError) dlg.appendChild(el('div', 'status-tip', importError));
+  }
+
+  const foot = el('div', 'import-foot');
+  if (importDialog === 'busy') {
+    const busy = el('button', '', '导入中…');
+    busy.type = 'button';
+    busy.disabled = true;
+    foot.appendChild(busy);
+  } else if (importDialog === 'result') {
+    const again = el('button', '', '继续导入');
+    again.type = 'button';
+    again.onclick = () => { importRows = []; importItems = []; importError = ''; importDialog = 'idle'; renderImportLayer(); };
+    const done = el('button', 'btn-primary', '完成');
+    done.type = 'button';
+    done.onclick = closeImportDialog;
+    foot.append(again, done);
+  } else {
+    const cancel = el('button', '', '关闭');
+    cancel.type = 'button';
+    cancel.onclick = closeImportDialog;
+    foot.appendChild(cancel);
+  }
+  dlg.appendChild(foot);
+  return dlg;
+}
+function openImportDialog() {
+  importRows = []; importItems = []; importError = '';
+  importDialog = 'idle';
+  renderImportLayer();
+}
+function closeImportDialog() {
+  if (importDialog === 'busy') return;
+  importDialog = null;
+  renderImportLayer();
+}
+async function startImport(fileList) {
+  const files = Array.from(fileList || []);
+  if (!files.length) return;
+  importRows = files.slice(0, IMPORT_MAX_FILES);
+  if (files.length > IMPORT_MAX_FILES) toast('一次最多导入 ' + IMPORT_MAX_FILES + ' 本，其余请分批导入');
+  importItems = []; importTitleCounts = {}; importError = '';
+  importDialog = 'busy';
+  renderImportLayer();
+  const fd = new FormData();
+  // 文件统一用 `file` 字段（NanoHTTPD 2.3.1 会按序改名为 file/file1/...）；
+  // 文件名做 URI 编码，避开 multipart 文本字段默认按 ISO-8859-1 解码导致的中文乱码
+  importRows.forEach((f, i) => {
+    fd.append('file', f);
+    fd.append('name' + i, encodeURIComponent(f.name));
+  });
+  try {
+    const items = await api('/api/import', { method: 'POST', body: fd });
+    importItems = Array.isArray(items) ? items : [];
+    // 书架刷新与同名提示共用同一份 /api/books，不再另建查询
+    const allBooks = await api('/api/books');
+    importTitleCounts = {};
+    allBooks.forEach(b => { importTitleCounts[b.title] = (importTitleCounts[b.title] || 0) + 1; });
+    renderShelf();
+  } catch (e) {
+    importError = e.message || '导入失败';
+  }
+  importDialog = 'result';
+  renderImportLayer();
+}
+function dragHasFiles(ev) {
+  const types = ev.dataTransfer && ev.dataTransfer.types;
+  return !!types && Array.prototype.includes.call(types, 'Files');
+}
+document.addEventListener('dragenter', (ev) => {
+  if (state.view !== 'shelf' || !dragHasFiles(ev)) return;
+  ev.preventDefault();
+  dragDepth++;
+  renderImportLayer();
+});
+document.addEventListener('dragover', (ev) => {
+  if (state.view !== 'shelf' || !dragHasFiles(ev)) return;
+  ev.preventDefault();
+  if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'copy';
+});
+document.addEventListener('dragleave', (ev) => {
+  if (dragDepth === 0) return;
+  ev.preventDefault();
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (dragDepth === 0) renderImportLayer();
+});
+document.addEventListener('drop', (ev) => {
+  if (state.view !== 'shelf' || !ev.dataTransfer || !ev.dataTransfer.files.length) return;
+  ev.preventDefault();
+  dragDepth = 0;
+  renderImportLayer();
+  startImport(ev.dataTransfer.files);
+});
+
 // ── 交互绑定 ──
 $('btn-back').onclick = () => { flushProgress(); location.hash = '#/'; };
+$('btn-import').onclick = openImportDialog;
+$('import-input').onchange = (ev) => { startImport(ev.target.files); ev.target.value = ''; };
 document.querySelectorAll('#mode-seg button').forEach(btn => {
   btn.onclick = async () => {
     const next = btn.dataset.mode;
@@ -1520,6 +1790,8 @@ document.querySelectorAll('#mode-seg button').forEach(btn => {
 
 document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape') {
+    if (dragDepth > 0) { dragDepth = 0; renderImportLayer(); return; }
+    if (importDialog && importDialog !== 'busy') { closeImportDialog(); return; }
     if (state.catalogOpen) { closeCatalogAndSyncPolling(); $('btn-catalog').focus(); return; }
     if (settingsOpen) { closeSettings(); return; }
   }

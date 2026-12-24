@@ -1,7 +1,6 @@
 package com.vibereading.app.ui.bookshelf
 
 import android.content.Context
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
@@ -12,13 +11,10 @@ import com.vibereading.app.data.repository.BookGroupRepository
 import com.vibereading.app.data.repository.BookRepository
 import com.vibereading.app.data.repository.ChapterRepository
 import com.vibereading.app.data.repository.SettingsRepository
-import com.vibereading.app.domain.model.Book
+import com.vibereading.app.domain.importer.BookImportUseCase
 import com.vibereading.app.domain.model.BookGroup
 import com.vibereading.app.domain.model.BookShelfItem
 import com.vibereading.app.domain.model.ShelfGroupFilter
-import com.vibereading.app.domain.parser.EpubParser
-import com.vibereading.app.domain.parser.SourceLanguageDetector
-import com.vibereading.app.domain.parser.TxtParser
 import com.vibereading.app.log.AppLog
 import com.vibereading.app.ui.reader.TranslationCoordinator
 import java.io.File
@@ -76,7 +72,8 @@ class BookshelfViewModel(
     private val settingsRepo: SettingsRepository,
     private val translationCoordinator: TranslationCoordinator,
     /** 测试可关闭横幅自动收起，避免虚拟时间自动推进把待断言的瞬时消息清掉。 */
-    private val autoDismissMessages: Boolean = true
+    private val autoDismissMessages: Boolean = true,
+    private val bookImport: BookImportUseCase = BookImportUseCase(bookRepo, chapterRepo)
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(BookshelfUiState())
@@ -313,11 +310,8 @@ class BookshelfViewModel(
         }
     }
 
-    /** 导入结果：message 进书架横幅，bookId 供「外部打开」导入后自动跳转阅读器。 */
-    private data class ImportResult(val bookId: Long, val message: String)
-
     /**
-     * 上传/外部打开导入书籍。
+     * 上传/外部打开导入书籍：统一委托 [BookImportUseCase]。
      *
      * @param autoOpenAfterImport 外部应用「打开方式 / 分享」触发时置 true：
      *   成功后在 [BookshelfUiState.pendingOpenBookId] 标记新书，由书架 UI 自动打开。
@@ -330,14 +324,10 @@ class BookshelfViewModel(
             try {
                 val fileName = queryFileName(context, uri)
                 // 部分 provider 的显示名不带扩展名：用 MIME 兜底识别 EPUB
-                val isEpub = fileName.endsWith(".epub", ignoreCase = true) ||
-                    context.contentResolver.getType(uri) == "application/epub+zip"
-                // 解码/解析/落盘都在 IO 线程；Room suspend DAO 线程安全
-                val result = withContext(Dispatchers.IO) {
-                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                        ?: throw Exception("无法读取文件")
-                    if (isEpub) importEpub(bytes, fileName) else importTxt(bytes, fileName)
-                }
+                val isEpub = context.contentResolver.getType(uri) == "application/epub+zip"
+                val input = context.contentResolver.openInputStream(uri)
+                    ?: throw Exception("无法读取文件")
+                val result = bookImport.importStream(input, fileName, isEpubHint = isEpub)
                 _uiState.update {
                     it.copy(
                         isLoading = false,
@@ -363,99 +353,6 @@ class BookshelfViewModel(
                 _uiState.update { it.copy(isLoading = false) }
                 showMessage(ShelfMessage("上传失败: ${e.message}", isError = true))
             }
-        }
-    }
-
-    /** TXT 导入：解码 → 分章 → 判定原文语言 → 入库。 */
-    private suspend fun importTxt(bytes: ByteArray, fileName: String): ImportResult {
-        val text = TxtParser.decodeBytes(bytes)
-        val chapterDicts = TxtParser.parseText(text)
-        if (chapterDicts.isEmpty()) throw Exception("未识别到任何章节")
-
-        val title = fileName.removeSuffix(".txt").removeSuffix(".TXT")
-            .ifBlank { "未知书名" }
-        // 按章过滤空/短章后全书聚合判定（ADR-003）：前置下载站头部不能带偏中文正文
-        val sourceLanguage = SourceLanguageDetector.detectBook(chapterDicts.map { it.content })
-
-        val bookId = bookRepo.insert(
-            Book(
-                title = title,
-                totalChapters = chapterDicts.size,
-                sourceLanguage = sourceLanguage,
-                languageMode = sourceLanguage // 首开即原文模式（ADR-003）
-            )
-        )
-        return try {
-            chapterRepo.insertAll(TxtParser.toChapters(bookId, chapterDicts))
-            ImportResult(bookId, "「$title」上传成功，共 ${chapterDicts.size} 章")
-        } catch (e: Exception) {
-            AppLog.put("TXT 导入失败，回滚已写入数据 bookId=$bookId", e)
-            cleanupFailedImport(bookId)
-            throw e
-        }
-    }
-
-    /**
-     * EPUB 导入（ADR-002 D1）：一次性解包转换为纯文本章节入库，不保留原文件。
-     * 图片在导入期落盘私有目录（BookImageStore），封面写入 books.coverPath。
-     */
-    private suspend fun importEpub(bytes: ByteArray, fileName: String): ImportResult {
-        val parsed = EpubParser.parse(bytes) { imageBytes ->
-            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size, opts)
-            if (opts.outWidth > 0 && opts.outHeight > 0) opts.outWidth to opts.outHeight else null
-        }
-        if (parsed.chapters.isEmpty()) throw Exception("EPUB 没有可读章节")
-
-        val title = parsed.meta.title?.takeIf { it.isNotBlank() }
-            ?: fileName.removeSuffix(".epub").ifBlank { "未知书名" }
-        // 按章过滤空/纯封面章节后全书聚合判定（ADR-003）
-        val sourceLanguage = SourceLanguageDetector.detectBook(
-            EpubParser.chapterTextsForDetection(parsed)
-        )
-
-        val newBook = Book(
-            title = title,
-            totalChapters = parsed.chapters.size,
-            format = "epub",
-            sourceLanguage = sourceLanguage,
-            languageMode = sourceLanguage // 首开即原文模式（ADR-003）
-        )
-        val bookId = bookRepo.insert(newBook)
-        return try {
-            val nameByHref = BookImageStore.saveImages(bookId, parsed.images) { href ->
-                val ext = href.substringAfterLast('.', "")
-                if (ext.length in 1..5) ".$ext" else ".jpg"
-            }
-            parsed.coverBytes?.let { BookImageStore.saveEmbeddedCover(bookId, it) }?.let { coverPath ->
-                // 定向更新封面列，避免整行覆盖掉刚写入的字段
-                bookRepo.updateCoverPath(bookId, coverPath)
-            }
-            val dicts = EpubParser.toChapterDicts(bookId, parsed, { href -> nameByHref[href] }, sourceLanguage)
-            // 空章节（如纯封面页产生的空卷首）剔除后定向修正总章数
-            if (dicts.size != newBook.totalChapters) {
-                bookRepo.updateTotalChapters(bookId, dicts.size)
-            }
-            chapterRepo.insertAll(TxtParser.toChapters(bookId, dicts))
-            ImportResult(bookId, "「$title」导入成功，共 ${dicts.size} 章")
-        } catch (e: Exception) {
-            AppLog.put("EPUB 导入失败，回滚已写入数据 bookId=$bookId", e)
-            cleanupFailedImport(bookId)
-            throw e
-        }
-    }
-
-    /** 导入中途失败时清掉已插入的书籍记录与落盘的插图/封面，避免留下空书。 */
-    private suspend fun cleanupFailedImport(bookId: Long) {
-        try {
-            BookImageStore.deleteBookFiles(bookId)
-        } catch (e: Exception) {
-            AppLog.put("导入回滚清理图片失败 bookId=$bookId", e)
-        }
-        try {
-            bookRepo.delete(bookId)
-        } catch (e: Exception) {
-            AppLog.put("导入回滚删除书籍失败 bookId=$bookId", e)
         }
     }
 

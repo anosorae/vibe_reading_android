@@ -23,6 +23,7 @@ import com.vibereading.app.data.repository.BookRepository
 import com.vibereading.app.data.repository.ChapterRepository
 import com.vibereading.app.data.repository.LlmProfileRepository
 import com.vibereading.app.data.repository.SettingsRepository
+import com.vibereading.app.domain.importer.BookImportUseCase
 import com.vibereading.app.log.AppLog
 import com.vibereading.app.log.TranslationForegroundService
 import com.vibereading.app.log.createQuietNotificationChannel
@@ -154,17 +155,21 @@ class WebCompanionService : Service() {
         if (server != null) return true
         val app = applicationContext as VibeReadingApp
         val settings = SettingsRepository(app)
+        val bookRepo = BookRepository(app.database.bookDao())
+        val chapterRepo = ChapterRepository(app.database.chapterDao())
         val api = CompanionApi(
-            bookRepo = BookRepository(app.database.bookDao()),
-            chapterRepo = ChapterRepository(app.database.chapterDao()),
+            bookRepo = bookRepo,
+            chapterRepo = chapterRepo,
             llmProfileRepo = LlmProfileRepository(app.database.llmProfileDao(), app.database.llmCredentialDao(), app.database.llmModelDao()),
             coordinatorProvider = { TranslationCoordinatorProvider.get(app) },
-            settingsRepo = settings
+            settingsRepo = settings,
+            bookImport = BookImportUseCase(bookRepo, chapterRepo)
         )
         return try {
             val s = CompanionServer(DEFAULT_PORT, token, api, assets)
             // 每个通过 Token 校验的请求入口都会调用：刷新空闲计时并在空闲释放后重新获取锁。
             s.onRequestActivity = { powerPolicy?.onRequestActivity() }
+            s.onImportActivity = { powerPolicy?.onImportActivity(it) }
             s.start(SERVER_START_TIMEOUT_MS)
             server = s
             currentToken = token

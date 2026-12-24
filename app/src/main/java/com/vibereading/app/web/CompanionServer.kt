@@ -7,6 +7,8 @@ import com.vibereading.app.log.AppLog
 import fi.iki.elonen.NanoHTTPD
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
@@ -33,6 +35,10 @@ class CompanionServer(
     /** 每次已鉴权请求处理前回调（刷新电源锁空闲计时）。未鉴权请求不触发。 */
     @Volatile
     var onRequestActivity: (() -> Unit)? = null
+
+    /** 书籍导入任务活跃状态回调：大文件解析期间保持 WakeLock/WifiLock，避免空闲释放。 */
+    @Volatile
+    var onImportActivity: ((Boolean) -> Unit)? = null
 
     /**
      * 运行期可热更新（设置页「重新生成 Token」）：新 Token 立即生效，
@@ -146,6 +152,8 @@ class CompanionServer(
     }
 
     private suspend fun servePost(session: IHTTPSession, uri: String): Response {
+        // multipart 上传必须由 NanoHTTPD 解析出临时文件，不能走 readBody 的 JSON 路径
+        if (uri == URI_IMPORT) return importResponse(session)
         val body = readBody(session)
         val modeMatch = URI_MODE.matchEntire(uri)
         val translateMatch = URI_TRANSLATE.matchEntire(uri)
@@ -173,6 +181,80 @@ class CompanionServer(
             }
             else -> json(session, Response.Status.NOT_FOUND, CompanionResult.failure("未知路径"))
         }
+    }
+
+    /**
+     * 网页导入：multipart 中所有文件都用字段名 `file`，原文件名经 encodeURIComponent 后按序放在 `name0..nameN`；
+     * NanoHTTPD 2.3.1 会把多个文件字段改名为 `file` / `file1` / `file2`…，按序号归位即可。
+     * 不设单本容量上限，仅限制单批文件个数以约束单次请求时长。
+     * 临时文件由 NanoHTTPD 在请求结束时统一清理（execute 的 finally）。
+     */
+    private suspend fun importResponse(session: IHTTPSession): Response {
+        val files = HashMap<String, String>()
+        return try {
+            session.parseBody(files)
+            val paths = orderedUploads(files)
+            if (paths.isEmpty()) {
+                json(session, Response.Status.BAD_REQUEST, CompanionResult.failure("没有收到文件"))
+            } else {
+                val items = paths.mapIndexed { i, path ->
+                    val name = sanitizeImportName(session.parameters["name$i"]?.firstOrNull())
+                    File(path) to name
+                }
+                notifyImportActivity(true)
+                try {
+                    jsonOk(session, api.importFiles(items))
+                } finally {
+                    notifyImportActivity(false)
+                }
+            }
+        } catch (e: NanoHTTPD.ResponseException) {
+            AppLog.put("伴读导入请求体解析失败", e)
+            json(session, Response.Status.BAD_REQUEST, CompanionResult.failure("上传请求格式错误"))
+        }
+    }
+
+    /** 按 NanoHTTPD 的字段命名顺序还原上传文件列表。 */
+    private fun orderedUploads(files: Map<String, String>): List<String> = files.entries
+        .mapNotNull { (key, path) ->
+            val index = when {
+                key == "file" -> 0
+                key.startsWith("file") -> key.removePrefix("file").toIntOrNull()
+                else -> null
+            }
+            index?.let { it to path }
+        }
+        .sortedBy { it.first }
+        .take(MAX_IMPORT_FILES)
+        .map { it.second }
+
+    private fun notifyImportActivity(active: Boolean) {
+        val callback = onImportActivity ?: return
+        try {
+            callback(active)
+        } catch (e: Exception) {
+            AppLog.put("伴读导入活动回调失败", e)
+        }
+    }
+
+    /**
+     * NanoHTTPD 2.3.1 对 multipart 文本字段按 Content-Type 的 charset 解码，
+     * 浏览器 FormData 不声明 charset 时会退化成 ISO-8859-1；因此前端对文件名做
+     * encodeURIComponent，这里统一按 UTF-8 还原，避免中文书名乱码。
+     */
+    private fun sanitizeImportName(raw: String?): String {
+        val decoded = if (raw?.contains('%') == true) {
+            try {
+                URLDecoder.decode(raw, StandardCharsets.UTF_8.name())
+            } catch (e: Exception) {
+                AppLog.put("伴读导入文件名解码失败: $raw", e)
+                raw
+            }
+        } else {
+            raw.orEmpty()
+        }
+        return decoded.substringAfterLast('/').substringAfterLast('\\').trim()
+            .ifEmpty { "未命名.txt" }
     }
 
     // ── 响应构造 ──
@@ -408,6 +490,10 @@ class CompanionServer(
         private val URI_PROGRESS = Regex("^/api/progress$")
         private val URI_MODE = Regex("^/api/books/(\\d+)/mode$")
         private val URI_TRANSLATE = Regex("^/api/chapters/(\\d+)/translate$")
+        private const val URI_IMPORT = "/api/import"
+
+        /** 单次上传请求最多处理的文件数（约束请求时长，非单本容量限制）。 */
+        internal const val MAX_IMPORT_FILES = 20
 
         private const val MIME_HTML = "text/html; charset=utf-8"
         private const val MIME_JSON = "application/json"

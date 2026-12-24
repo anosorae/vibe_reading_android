@@ -266,4 +266,21 @@ class CompanionPowerPolicyTest {
         advanceBy(5_000L)
         assertEquals(1, released.size)
     }
+
+    @Test
+    fun `导入任务活跃期间不按空闲释放，结束后重新开始空闲计时`() {
+        val p = policy(idleTimeoutMs = 1_000L)
+        p.onServiceStarted()
+        p.onImportActivity(true)
+
+        advanceBy(5_000L)
+        assertTrue(p.isLockHeld)
+        assertEquals(0, released.size)
+
+        p.onImportActivity(false)
+        advanceBy(999L)
+        assertTrue(p.isLockHeld)
+        advanceBy(1L)
+        assertEquals(1, released.size)
+    }
 }

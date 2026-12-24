@@ -4,6 +4,7 @@ import com.vibereading.app.data.repository.BookRepository
 import com.vibereading.app.data.repository.ChapterRepository
 import com.vibereading.app.data.repository.LlmProfileRepository
 import com.vibereading.app.data.repository.SettingsRepository
+import com.vibereading.app.domain.importer.BookImportUseCase
 import com.vibereading.app.domain.model.Book
 import com.vibereading.app.domain.model.BookShelfItem
 import com.vibereading.app.domain.model.Chapter
@@ -16,6 +17,7 @@ import com.vibereading.app.ui.reader.TranslationLaunchResult
 import com.vibereading.app.ui.reader.TranslationTaskKey
 import com.vibereading.app.ui.reader.content.ReadingContent
 import com.vibereading.app.log.AppLog
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -25,7 +27,8 @@ import kotlinx.coroutines.sync.withLock
  * Web 伴读服务的业务处理层（ADR-005）：纯 suspend 函数，返回可 Gson 序列化的 DTO，
  * 由 [CompanionServer] 的阻塞线程经 runBlocking 桥接调用。
  *
- * 定位边界：只读书籍与共享进度 + 翻译「开始/重试」；不提供导入、删书和 LLM 配置管理。
+ * 定位边界：读书籍与共享进度、翻译「开始/重试」与网页导入书籍（复用 [BookImportUseCase]）；
+ * 不提供删书和 LLM 配置管理。
  */
 class CompanionApi(
     private val bookRepo: BookRepository,
@@ -33,6 +36,7 @@ class CompanionApi(
     private val llmProfileRepo: LlmProfileRepository,
     private val coordinatorProvider: () -> TranslationCoordinator,
     private val settingsRepo: SettingsRepository? = null,
+    private val bookImport: BookImportUseCase = BookImportUseCase(bookRepo, chapterRepo),
     /** 测试可注入时钟以验证规则缓存 TTL；运行时默认取系统时间。 */
     private val nowMs: () -> Long = { System.currentTimeMillis() },
     private val rulesCacheTtlMs: Long = DEFAULT_RULES_CACHE_TTL_MS
@@ -151,6 +155,38 @@ class CompanionApi(
         purifierState = fresh
         return fresh.purifiers.computeIfAbsent(bookTitle) { TextPurifier(rules, it) }
     }
+
+    // ── 网页导入（与 App 共用 BookImportUseCase，ADR-005 修订） ──
+
+    /**
+     * 逐本导入网页上传的文件；单本失败不影响同批其它文件，错误原因直接回给前端。
+     * 文件为 NanoHTTPD multipart 落盘的临时文件，由 [CompanionServer] 在请求结束后删除。
+     */
+    suspend fun importFiles(files: List<Pair<File, String>>): List<CompanionImportItem> =
+        files.map { (file, fileName) ->
+            val ext = fileName.substringAfterLast('.', "").lowercase()
+            if (ext.isNotEmpty() && ext != "txt" && ext != "epub") {
+                CompanionImportItem(fileName, ok = false, error = "仅支持 .txt / .epub 书籍")
+            } else if (file.length() == 0L) {
+                CompanionImportItem(fileName, ok = false, error = "文件为空")
+            } else {
+                try {
+                    val imported = bookImport.importFile(file, fileName)
+                    CompanionImportItem(
+                        fileName = fileName,
+                        ok = true,
+                        bookId = imported.bookId,
+                        title = imported.title,
+                        chapterCount = imported.chapterCount,
+                        sourceLanguage = imported.sourceLanguage,
+                        format = imported.format
+                    )
+                } catch (e: Exception) {
+                    AppLog.put("Web 伴读导入失败: $fileName", e)
+                    CompanionImportItem(fileName, ok = false, error = e.message ?: "导入失败")
+                }
+            }
+        }
 
     // ── 进度（伴读进度共享：后写覆盖，ADR-005） ──
 

@@ -60,9 +60,9 @@
 
 ## Web 伴读服务（ADR-005）
 
-- 局域网网页阅读手机书库：`CompanionServer.kt`（NanoHTTPD 内嵌服务器：路由分发、Token 校验、静态页与封面/插图二进制响应，suspend 业务经 `runBlocking` 桥接）、`CompanionApi.kt`（伴读业务：书架/章节/正文只读 + 进度回写 + `languageMode` 切换 + 翻译「开始/重试」触发，不提供导入删书与配置管理）、`CompanionJson.kt`（伴读 JSON DTO 与 `normalizeCompanionOffset` 规范化）、`WebCompanionService.kt`（伴读前台服务）、`app/src/main/assets/web/index.html`（无构建原生 JS 单页前端：书架/阅读/目录抽屉，点击段落展开另一侧文本，进度定位与防抖回写，翻译状态 4s 轮询）。
-- 所有 HTTP 接口必须带 Token（`?token=`/`X-Companion-Token`/Cookie 三通道任一）；伴读端只读书籍与共享进度 + 翻译「开始/重试」，不提供导入、删书、LLM 配置管理与 Web 端取消/流式译文。
-- App/Web 共用进程级多任务协调器，同章开始幂等、异章可并行，Web 仍通过 Room 轮询耐久状态；进度以「视口顶部段落 startOffset」回写，服务端 `normalizeCompanionOffset` 按章节内容长度规范化（半开区间）；段落 JSON 由 `ReadingContent.fromChapter()` 派生，offset 计算不由伴读前端承担。
+- 局域网网页阅读手机书库：`CompanionServer.kt`（NanoHTTPD 内嵌服务器：路由分发、Token 校验、静态页与封面/插图二进制响应、multipart 导入临时文件管理，suspend 业务经 `runBlocking` 桥接）、`CompanionApi.kt`（伴读业务：书架/章节/正文只读 + 进度回写 + `languageMode` 切换 + 翻译「开始/重试」触发 + 网页导入逐本编排，不提供删书与配置管理）、`CompanionJson.kt`（伴读 JSON DTO）、`CompanionPowerPolicy.kt`（锁与活跃任务策略）、`WebCompanionService.kt`（伴读前台服务）、`app/src/main/assets/web/index.html`（无构建原生 JS 单页前端：书架/阅读/目录抽屉 + 网页导入面板与拖放，点击段落展开另一侧文本，进度定位与防抖回写，翻译状态自适应轮询）。
+- 所有 HTTP 接口必须带 Token（`?token=`/`X-Companion-Token`/Cookie 三通道任一）；伴读端读书籍与共享进度、可翻译「开始/重试」、可导入 TXT/EPUB（`POST /api/import`，与 App 共用 `domain/importer/BookImportUseCase.kt`，流式读入、无单本容量上限、单批最多 20 本），不提供删书、LLM 配置管理与 Web 端取消/流式译文；导入期间由 `CompanionPowerPolicy.onImportActivity` 保持保活锁。
+- App/Web 共用进程级多任务协调器，同章开始幂等、异章可并行，Web 仍通过 Room 轮询耐久状态；进度以「视口顶部段落 startOffset」回写，服务端 `ReadingPosition.clampOffset` 按章节内容长度规范化（半开区间）；段落 JSON 由 `ReadingContent.fromChapter()` 派生，offset 计算不由伴读前端承担。
 - 保活与前台服务：伴读服务活跃时翻译跳过自身的 `TranslationForegroundService`（保活由伴读 WifiLock/WakeLock 覆盖），未开启时走原路径；`WebCompanionService` 端口 9700，通知栏展示含 Token 地址 + WakeLock/WifiLock，通知带「停止服务」动作；覆盖 `onTimeout` 处理 Android 15 `dataSync` 前台服务的每日时长上限，到点停服务并发一条可划掉的说明通知。
 - 开关持久化于 DataStore `web_companion_enabled`，但**不随 App 启动自动拉起**：每次启动 App 开关都归为关闭（`AppNavigation` 仅在服务未运行时清标志），由用户在设置页手动开启；开启时（Android 13+）先申请 `POST_NOTIFICATIONS` 再启服务，未授权则提示「服务照跑但通知栏不显示地址」。
 - Token 持久化于 DataStore `web_companion_token`（`CompanionPrefsStore.ensureToken/regenerateToken`）：首次开启生成后跨服务/进程重启保持不变；`WebCompanionService.start()` 经 `ensureToken()` 取得 Token 并通过 Intent 传入服务；设置页「重新生成 Token」手动轮换，运行中的服务经 token Flow 热更新 `CompanionServer.updateToken()` 并刷新通知，不重启服务器，旧地址与浏览器 Cookie 立即失效。

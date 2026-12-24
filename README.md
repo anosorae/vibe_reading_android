@@ -136,6 +136,14 @@ git tag v1.2.3
 
 tag 格式为 `v` + 语义版本号。构建时会自动将 `v1.2.3` 转为 `versionName = "1.2.3"`、`versionCode = 10203`。
 
+推送 tag 前先在本地跑完整门禁（含 Release 专属的 R8/ProGuard/lint/签名路径）：
+
+```bash
+python tools/ci_local.py --release
+```
+
+该脚本按 CI 顺序执行三项静态检查、检查器单测、Debug 构建、全量单测与 Release 构建；版本号由最近 git tag 推导，脚本会打印当前 tag 供核对。
+
 **4. 构建 Release APK**
 
 ```bash
@@ -167,7 +175,7 @@ python tools/check_theme_contrast.py
 python -B -m unittest discover -s tools -p 'test_check_*.py'
 ```
 
-CI（`.github/workflows/ci.yml`）在推送到 `main` 或 PR 时会依次运行三项静态检查、检查器单测、Debug 构建与全量单元测试；Release 由 tag 触发。
+CI（`.github/workflows/ci.yml`）在推送到 `main` 或 PR 时会依次运行三项静态检查、检查器单测、Debug 构建与全量单元测试；Release 由 tag 触发。本地可用 `python tools/ci_local.py` 一键复刻同一顺序，发版前加 `--release`。公开仓库日志需登录查看，workflow 失败时会把失败单测与 Release 构建日志尾部写成 check-run 注解，并支持在 Actions 页面手动重新触发 CI。本地与 CI 差异排查准则见 `docs/AGENTS-build.md`「本地与 CI 一致性」。
 
 <a id="tech"></a>
 ## 🛠️ 技术栈与架构

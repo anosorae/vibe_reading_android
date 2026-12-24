@@ -6,7 +6,7 @@ VibeReading 是双语 TXT/EPUB 阅读器：导入书籍后逐章调用 LLM（Dee
 
 1. **环境**：Windows 下使用 `./gradlew.bat`（`gradlew` 供 Unix/CI 使用）；`JAVA_HOME` 必须指向 JDK 17（例如 `C:\Program Files\Microsoft\jdk-17.0.20.8-hotspot`），不能用 Android Studio 自带 JBR/JDK 25。
 2. **改动闭环**：每次代码改动后必须构建 debug APK → 按 `app/build/outputs/apk/debug/output-metadata.json` 选择设备 ABI → 安装 → 启动；涉及 UI 改动必须安装到模拟器逐页截图验收（浅色 / 深色 × 一级 / 二级页面）。步骤见 `skills/android-verify/SKILL.md`。
-3. **提交前验证**：新增 `catch` / `runCatching` 跑 `python tools/check_log_convention.py`；改 App 侧 UI 跑 `python tools/check_ui_convention.py`；改 `ui/theme/` 配色跑 `python tools/check_theme_contrast.py`；改代码跑 `./gradlew.bat :app:testDebugUnitTest`。三项检查与检查器单测是 CI 门禁（`.github/workflows/ci.yml`）。豁免注释必须写理由，禁止整文件忽略。
+3. **提交前验证**：新增 `catch` / `runCatching` 跑 `python tools/check_log_convention.py`；改 App 侧 UI 跑 `python tools/check_ui_convention.py`；改 `ui/theme/` 配色跑 `python tools/check_theme_contrast.py`；改代码跑 `./gradlew.bat :app:testDebugUnitTest`。三项检查与检查器单测是 CI 门禁（`.github/workflows/ci.yml`）；可用 `python tools/ci_local.py` 一键复刻 CI（检查器 + Debug 构建 + 单测），发 Release tag 前必须跑 `python tools/ci_local.py --release` 覆盖 Release 专属路径。豁免注释必须写理由，禁止整文件忽略。
 4. **只读参考**：`reference_code/`（含 `legado-E/`）只作对照，禁止修改。
 5. **进度模型**：阅读位置唯一事实源是 `ReadingPosition(chapterId, offset)`（原文 UTF-16 半开区间）；运行时页码只可派生，禁止把 page index 写回 `BookEntity` / DAO / Room（进度 SQL 只更新章节 ID、原文 offset、时间）。窗口重建、样式 / 模式切换、译文更新必须按 `chapterId + offset` 恢复。
 6. **内容与排版单一源**：`ReadingContentParser` / `ReadingContent.fromChapter()` 是段落、标题、卷名、译文与原文范围的唯一来源；不得用 `split("\n\n")` 另建索引。五种翻页只负责移动方式，分页 / 滚动 / 渲染 / 位图共用 `PageStyle`、`ReaderMetrics`、`ReadingContentRenderer`、`BilingualParagraph`、`PageLayoutPlanner`、`CjkJustifier`。

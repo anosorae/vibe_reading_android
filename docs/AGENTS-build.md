@@ -10,6 +10,24 @@
 - 单元测试：`./gradlew.bat :app:testDebugUnitTest`。
 - 项目为单模块 `:app`，包名 `com.vibereading.app`，minSdk 26，target/compileSdk 35，Kotlin 2.1.0，Compose BOM 2026.06.01（compose 1.11.4 + material3 1.4.0；再往上的 BOM 映射 compose 1.12.x 需 compileSdk 37 + AGP 9.1，暂不跟），Gradle 8.11.1。
 - Release 构建与签名（密钥、`local.properties`、git tag 推导版本号）见 `README.md`。
+- 本地一键复刻 CI 门禁：`python tools/ci_local.py`（三项检查 + 检查器单测 + Debug 构建 + 全量单测）；发版前加 `--release` 额外跑 `:app:assembleRelease`。修改 CI 步骤时同步更新该脚本，保持顺序一致。
+
+## 本地与 CI 一致性（Windows 本地 vs GitHub Actions）
+
+本地通过不代表 CI 一定通过；差异来自真实环境不同，而不是「CI 玄学」：
+
+- **OS 差异**：CI 是 Linux（大小写敏感路径、LF、无盘符），本地 Windows 路径大小写不敏感；不要依赖 Windows 隐式大小写/分隔符，脚本与资源引用保持大小写精确，避免提交 CRLF 的 shell 脚本。
+- **Locale / 时区**：CI 默认 `en_US` / UTC，本地常见 `zh_CN` / Asia/Shanghai；测试与代码不得依赖默认 Locale/时区/系统当前日期，需要时显式传入 `Locale`、`ZoneId` 或注入时钟。
+- **冷缓存与网络依赖**：CI 每次冷启动；Robolectric `android-all` 已改由 `copyRobolectricDeps` 离线供给，`org.robolectric` 走 Google Maven 镜像避免 Maven Central 429（见 `settings.gradle.kts` 与 `app/build.gradle.kts`）；新增依赖时不要退回运行时在线拉取。
+- **Release 专属路径**：Debug 构建不经过 R8/ProGuard、lintVital、Release 签名和 tag 推导版本号；本地只跑 Debug 就推 tag 会漏掉整类失败。发 Release tag 前必须本地跑 `python tools/ci_local.py --release`，并确认 `git describe --tags --abbrev=0` 是目标版本、tag 落在 `main` 最新提交。
+- **时序与并发**：CI 负载下更容易暴露测试竞态（协程收尾、跨午夜日期快照、全局状态残留、Compose 冷启动 harness 等）；测试必须满足 `docs/AGENTS-testing.md` 的确定性约定。
+- **日志可见性与瞬时故障**：公开仓库 Actions 日志需要登录；workflow 在失败时已把失败单测（check-run 注解 + job summary）和 Release 构建日志尾部输出为注解，CI 支持 `workflow_dispatch` 手动重跑。**同一 SHA 先失败、重跑后通过且本地/ Linux 复跑通过 → 判为 flaky 或 CI 瞬时因素，不要改业务代码碰运气**；同一 SHA 稳定复现才按真实缺陷修。
+
+### CI 失败排查顺序
+
+1. 读 check-run annotations / job summary 定位失败测试或 Release 构建日志尾部；必要时拉取 `unit-test-reports` artifact。
+2. 同一 SHA 重跑一次（`workflow_dispatch` 或 Re-run jobs）：先排除测试 flaky 与 GitHub 网络/缓存瞬时故障；对照 `docs/AGENTS-testing.md` 找到竞态根因再修测试或实现，禁止用 retry 掩盖。
+3. 仍复现时再按顺序排查：本地 `python tools/ci_local.py --release` 是否通过（Release 专属问题）→ tag/全历史 checkout 是否正确（`fetch-depth: 0`）→ 路径大小写/CRLF/Locale/TZ → 依赖与 Robolectric 离线供给 → 最后才怀疑业务改动。
 
 ## 静态检查器
 

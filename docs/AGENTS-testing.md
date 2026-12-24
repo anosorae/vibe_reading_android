@@ -8,6 +8,17 @@
 - 解析器测试必须覆盖原文范围、空行/逐行输入、标记对齐和无效标记。
 - 改动排版/渲染前先跑 `PageGeometryConsistencyTest`：它是「Compose 渲染 vs 卷页位图」几何一致性的安全网。
 
+## 确定性与 CI 可重复性
+
+CI 是 Linux、`en_US` / UTC、冷缓存；本地 Windows 常是 `zh_CN` / Asia/Shanghai、热缓存。测试必须与机器时区、Locale、运行顺序和缓存状态无关：
+
+- 不依赖默认 Locale / TimeZone / 系统当前时间；需要时显式传 `Locale`、`ZoneId` 或注入时钟（沿用 `nowMs` / `clockMs` 等参数）。跨午夜、日期切换类断言等待目标状态（`withTimeout` + `first { ... }`），不要只等固定虚拟时间或直接读当前快照。
+- 异步/Flow/协程断言必须可观察地等待目标状态（`advanceUntilIdle` / `first { ... }`）；禁止固定 `Thread.sleep`；协程测试收尾统一走 `teardownRoomAndMain` 等夹具，不要在测试里并发 `resetMain`。
+- 隔离全局状态：`CrashHandler` 相关测试用 `withIsolatedExternalCacheDir` 并恢复全局默认处理器；临时文件、目录、端口用完清理；不要假设测试按固定顺序执行。
+- 不访问真实网络或外部服务；伴读测试用假 session / 本地 mock；Robolectric 依赖走 `copyRobolectricDeps` 离线供给，不依赖运行时从 Maven 拉取。
+- 不依赖路径大小写、换行格式或 Windows 盘符；测试路径用临时目录 + 相对路径拼接。
+- **禁止用 retry 掩盖 flaky**：同 SHA 重跑通过不代表可以忽略；出现偶发失败必须定位竞态/时序/全局状态根因并修复，修复后保留稳定断言或夹具（历史问题类型：协程收尾竞态、跨午夜日期快照、`CrashHandler` 全局处理器残留、Compose 冷启动 harness 不稳定）。
+
 ## 共用夹具与现有测试
 
 - `app/src/test/java/` 覆盖 LLM/SSE、迁移、DAO、设置仓库、解析器、阅读位置、分页窗口、仿真/手势、位图渲染、选词分词、词典查询、翻译状态机、阅读时长采集与伴读 JSON 层等单测。

@@ -49,25 +49,34 @@ jobs:
         run: ./gradlew testDebugUnitTest --stacktrace
 
       # 公开仓库的 Actions 日志需要登录才能看；失败时把失败用例写进 job summary，
-      # 未登录也能直接看到是哪条测试挂了。报告同时存档，便于本地排查。
+      # 同时输出为 check-run 注解（未登录也能通过 GitHub API 读取具体失败用例）。
       - name: Summarize unit test failures
         if: failure()
         run: |
-          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          python3 - <<'PY'
           import glob
+          import os
           import xml.etree.ElementTree as ET
 
           lines = []
+          annotations = []
           for path in sorted(glob.glob("app/build/test-results/testDebugUnitTest/*.xml")):
               root = ET.parse(path).getroot()
               for case in root.iter("testcase"):
                   for tag in ("failure", "error"):
                       for node in case.findall(tag):
                           message = (node.get("message") or tag).strip().splitlines()[0][:300]
-                          lines.append(f"- `{case.get('classname')}.{case.get('name')}`: {message}")
+                          name = f"{case.get('classname')}.{case.get('name')}"
+                          lines.append(f"- `{name}`: {message}")
+                          if len(annotations) < 20:
+                              annotations.append(f"::error title={name}::{message}")
 
-          print("## Unit test failures")
-          print("\n".join(lines) if lines else "No JUnit XML failures found; check the Run Unit Tests log.")
+          summary = "## Unit test failures\n" + (
+              "\n".join(lines) if lines else "No JUnit XML failures found; check the Run Unit Tests log."
+          )
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary_file:
+              summary_file.write(summary + "\n")
+          print("\n".join(annotations))
           PY
 
       - name: Upload unit test reports

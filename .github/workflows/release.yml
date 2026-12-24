@@ -39,7 +39,26 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew assembleRelease
+        run: |
+          set -o pipefail
+          ./gradlew assembleRelease 2>&1 | tee /tmp/release-build.log
+
+      # 公开仓库的 Actions 日志需要登录才能看；失败时把构建日志尾部输出为注解。
+      - name: Report release build failure
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import os
+          log = "/tmp/release-build.log"
+          if not os.path.exists(log):
+              raise SystemExit(0)
+          lines = open(log, encoding="utf-8", errors="replace").read().splitlines()
+          tail = [line[:500] for line in lines[-60:]]
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary_file:
+              summary_file.write("## Release build log tail\n```\n" + "\n".join(tail) + "\n```\n")
+          for line in tail:
+              print(f"::error::{line}")
+          PY
 
       - name: Run Unit Tests
         run: ./gradlew testDebugUnitTest --stacktrace

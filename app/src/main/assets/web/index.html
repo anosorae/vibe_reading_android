@@ -1,373 +1,461 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-view="shelf" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" id="meta-theme" content="#faf7f2">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%239a6b3f'/%3E%3Ctext x='16' y='23' font-size='20' text-anchor='middle' fill='%23faf7f2' font-family='serif'%3E译%3C/text%3E%3C/svg%3E">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIxOCAxOCA3MiA3MiIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KICAgIDxkZWZzPgogICAgICA8bGluZWFyR3JhZGllbnQgaWQ9ImJyYW5kQmciIHgxPSIwIiB5MT0iMCIgeDI9IjAiIHkyPSIxIj4KICAgICAgICA8c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiM0QUEzRkYiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMwQjZGREYiLz4KICAgICAgPC9saW5lYXJHcmFkaWVudD4KICAgICAgPGNsaXBQYXRoIGlkPSJicmFuZENsaXAiPjxyZWN0IHg9IjE4IiB5PSIxOCIgd2lkdGg9IjcyIiBoZWlnaHQ9IjcyIiByeD0iMTUuODQiLz48L2NsaXBQYXRoPgogICAgPC9kZWZzPgogICAgPGcgY2xpcC1wYXRoPSJ1cmwoI2JyYW5kQ2xpcCkiPgogICAgICA8cmVjdCB4PSIxOCIgeT0iMTgiIHdpZHRoPSI3MiIgaGVpZ2h0PSI3MiIgZmlsbD0idXJsKCNicmFuZEJnKSIvPgogICAgICA8cGF0aCBmaWxsPSIjRkZGRkZGIiBkPSJNMCw2NCBDMTgsNjQgMzgsNjguNSA1NCw3NCBDNzAsNjguNSA5MCw2NCAxMDgsNjQgTDEwOCwxMDggTDAsMTA4IFoiLz4KICAgICAgPHBhdGggZmlsbD0iIzA1MkE1RSIgZD0iTTQ1Ljc1LDM0LjUgSDYyLjI1IEM2Ny4yMiwzNC41IDcxLjI1LDM4LjUzIDcxLjI1LDQzLjUgVjQ5LjUgQzcxLjI1LDU0LjQ3IDY3LjIyLDU4LjUgNjIuMjUsNTguNSBINDUuNzUgQzQwLjc4LDU4LjUgMzYuNzUsNTQuNDcgMzYuNzUsNDkuNSBWNDMuNSBDMzYuNzUsMzguNTMgNDAuNzgsMzQuNSA0NS43NSwzNC41IFoiLz4KICAgICAgPHBhdGggZmlsbD0iI0ZGRkZGRiIgZD0iTTQ1Ljc1LDMzIEg2Mi4yNSBDNjcuMjIsMzMgNzEuMjUsMzcuMDMgNzEuMjUsNDIgVjQ4IEM3MS4yNSw1Mi45NyA2Ny4yMiw1NyA2Mi4yNSw1NyBINDUuNzUgQzQwLjc4LDU3IDM2Ljc1LDUyLjk3IDM2Ljc1LDQ4IFY0MiBDMzYuNzUsMzcuMDMgNDAuNzgsMzMgNDUuNzUsMzMgWiIvPgogICAgICA8cGF0aCBmaWxsPSIjRkZGRkZGIiBkPSJNNDQuMjUsNTUuNSBMMzkuNzUsNjMuNzUgTDUyLjUsNTYuMjUgWiIvPgogICAgICA8cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiMwQTZGREUiIHN0cm9rZS13aWR0aD0iMS45NSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBkPSJNNDYuMzUsMzkuMzggTDQ3LjQsNDEuNyBNNDEuNjIsNDMuNjUgTDUxLjM4LDQzLjY1IE00OS4yLDQzLjk1IEw0Mi4zLDUwLjYyIE00My44LDQzLjk1IEw1MC43LDUwLjYyIi8+CiAgICAgIDxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzBBNkZERSIgc3Ryb2tlLXdpZHRoPSIxLjk1IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIGQ9Ik02MS41LDM5LjYgTDU2LjcsNTAuNjIgTTYxLjUsMzkuNiBMNjYuMyw1MC42MiBNNTguMTIsNDcuNCBMNjQuODgsNDcuNCIvPgogICAgPC9nPgogIDwvc3ZnPg==">
 <title>译读 · Web 伴读</title>
 <style>
   /* ── 设计令牌 ──
-     色彩：五档背景继承 App ReaderBgPresets（跨设备一致是产品约束），
-           --card/--border/--expand-bg 由 bgFamily() 按底色明暗派生，
-           --accent 与四个章节状态色随预设深浅成套切换（见 JS BG_PRESETS）。
-     字体：chrome = 无衬线工具层；display = 衬线标题（书名的文学性）；
-           read = 用户选择的正文，只作用于正文与标题，不污染按钮/目录。
-     排版：正文尺寸走 --fs/--lh，标题与标签用 em 相对缩放，形成单一 type scale；
-           阅读栏宽按「每行多少字」表达（--measure-chars）。
-     签名：双语对照 —— 可展开的段落只靠指针形状示意（无悬浮提示），展开的另一种语言用
-           Markdown 引用块样式（左侧细线 + 弱化文字色）与正文区分。 */
+     壳层（书架/导入/空态/错误态）对齐 App 晴空 iOS 体系：冷白蓝底、白卡 24px 圆角、
+     系统蓝主色、低饱和功能色；深色壳层随深夜档整体切换（#101A20 / #80C9E8）。
+     阅读页是 App 阅读器的纸面世界：背景取 App ReaderBgPresets 五档真实值，
+     顶栏/章节胶囊/目录/阅读设置浮卡全部由 --paper-* 令牌派生（暖纸或深夜纸）。
+     两部分是两套变量，互不污染：壳层 token 只跟主题深浅走，纸面 token 只跟所选阅读背景走。 */
   :root {
-    --bg: #faf7f2; --card: #fffdf8; --text: #2c2825; --muted: #6b635b;
-    --border: #e5ddcc; --accent: #9a6b3f; --expand-bg: #efe9db; --quote-border: #d2cfca;
-    --dot-done: #6a9955; --dot-failed: #c25b4e; --dot-toolong: #d09a3e;
-    --font-chrome: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-    --font-display: Georgia, "Songti SC", "Source Han Serif SC", "Noto Serif CJK SC", SimSun, serif;
-    /* 数据面：只给数字用（进度百分比、已译/总数），等宽让同类数字上下对齐 */
-    --font-data: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --bg: #F6F9FC; --card: #FFFFFF; --surface-2: #EFF3F9; --surface-3: #E7EDF4;
+    --text: #101828; --text-2: #5C6F8F; --line: #E7EDF4; --outline: #667A99;
+    --primary: #0A6FDE; --primary-soft: #E8F2FF; --on-primary-soft: #0B3B66; --on-primary: #FFFFFF;
+    --green: #3E7C4F; --green-soft: #E4F0E7; --red: #B54842; --red-soft: #F9DEDB;
+    --dropzone-bg: #F9FBFE; --dash: #B9C9DC;
+    --glass: rgba(246, 249, 252, .82); --hairline: rgba(16, 24, 40, .07);
+    --shadow-card: 0 1px 2px rgba(16, 24, 40, .04), 0 8px 24px -12px rgba(16, 24, 40, .12);
+    --shadow-float: 0 2px 6px rgba(16, 24, 40, .06), 0 24px 48px -18px rgba(16, 24, 40, .24);
+    --dot-done: #56725A; --dot-failed: #B74D3C; --dot-toolong: #9C782B; --dot-doing: #5B7FA8;
+
+    /* 默认纸面（暖米，与 App ReaderBgPresets.WarmCream 一致；applyBg 会按所选档覆盖） */
+    --paper-bg: #E8E3D0; --paper-ink: #2C2825; --paper-title: #1A1714; --paper-muted: #6B635B;
+    --paper-line: rgba(44, 40, 37, .12); --paper-soft: rgba(255, 255, 255, .32);
+    --paper-expand-b: rgba(44, 40, 37, .22); --paper-glass: rgba(232, 227, 208, .82);
+    --paper-ctrl: rgba(255, 255, 255, .62); --paper-ctrl-b: rgba(44, 40, 37, .12);
+    --paper-sheet: #FFFDF9; --paper-sheet-text: #2C2825; --paper-sheet-muted: #6B635B;
+    --paper-sheet-line: rgba(44, 40, 37, .1); --paper-sheet-soft: #F3EDE4;
+
+    --font-chrome: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
     --font-read: var(--font-chrome);
-    --fs: 17px; --lh: 1.9; --measure-chars: 36;
-    --header-h: 56px;
+    --fs: 17px; --lh: 1.9; --indent: 2;
+    --header-h: 54px;
+  }
+  :root[data-theme="dark"] {
+    --bg: #101A20; --card: #151F25; --surface-2: #1B272E; --surface-3: #29373E;
+    --text: #E0F1F8; --text-2: #A9BCC7; --line: #2A373E; --outline: #8D9BA1;
+    --primary: #80C9E8; --primary-soft: #07506A; --on-primary-soft: #BDEAFF; --on-primary: #003548;
+    --green: #8AD3B0; --green-soft: #0B523D; --red: #FFB4AB; --red-soft: #93000A;
+    --dropzone-bg: #1B272E; --dash: #3D4F5C;
+    --glass: rgba(16, 26, 32, .78); --hairline: rgba(224, 241, 248, .08);
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, .3), 0 10px 28px -14px rgba(0, 0, 0, .5);
+    --shadow-float: 0 4px 10px rgba(0, 0, 0, .35), 0 24px 56px -18px rgba(0, 0, 0, .65);
+    --dot-done: #9DBFA3; --dot-failed: #E09A8C; --dot-toolong: #D3B265; --dot-doing: #93B4D6;
   }
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
   body {
     margin: 0; background: var(--bg); color: var(--text);
     font-family: var(--font-chrome); font-size: 16px;
+    -webkit-font-smoothing: antialiased;
     transition: background-color .2s ease, color .2s ease;
   }
-  a { color: var(--accent); }
-  button {
-    font: inherit; color: var(--text); background: var(--card);
-    border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px;
-    cursor: pointer; transition: border-color .15s, color .15s, background-color .15s;
-  }
-  button:hover { border-color: var(--accent); color: var(--accent); }
-  button:disabled { opacity: .45; cursor: default; pointer-events: none; }
-  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+  html[data-view="reader"] body { background: var(--paper-bg); color: var(--paper-ink); }
+  button { font: inherit; }
+  a { color: var(--primary); }
+  :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 8px; }
   .sr-only {
     position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
     overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
   }
 
-  /* ── 顶栏 ── */
+  /* ── 顶栏：壳层冷白玻璃；阅读页纸色玻璃 ── */
   header {
-    position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 6px;
-    padding: calc(9px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) 9px calc(14px + env(safe-area-inset-left));
-    background: var(--bg); /* 不支持 color-mix 的浏览器回退为不透明底色 */
-    border-bottom: 1px solid var(--border);
-    transition: transform .25s ease;
+    position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 10px;
+    min-height: calc(var(--header-h, 54px) + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) calc(18px + env(safe-area-inset-right)) 0 calc(18px + env(safe-area-inset-left));
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+    border-bottom: 1px solid var(--hairline);
+    transition: transform .25s ease, background-color .2s ease, border-color .2s ease;
   }
-  @supports (color: color-mix(in srgb, red, blue)) {
-    header {
-      background: color-mix(in srgb, var(--bg) 86%, transparent);
-      -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
-    }
-  }
+  html[data-view="reader"] header { background: var(--paper-glass); border-bottom-color: var(--paper-line); }
   header.hide { transform: translateY(-100%); }
-  header h1 {
-    font-size: 15px; font-weight: 600; margin: 0; flex: 1; min-width: 0;
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: .01em;
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    header { background: var(--bg); }
+    html[data-view="reader"] header { background: var(--paper-bg); }
   }
-  #btn-settings { padding: 5px 10px; font-size: 13px; letter-spacing: .02em; }
+  .brand { display: flex; align-items: center; gap: 9px; min-width: 0; flex: none; }
+  .brand-logo { width: 28px; height: 28px; flex: none; display: block; filter: drop-shadow(0 1px 2px rgba(16, 24, 40, .16)); }
+  .brand-name { font-size: 14.5px; font-weight: 700; letter-spacing: -.01em; }
+  .bar-title {
+    flex: 1; min-width: 0; margin: 0; text-align: center; font-size: 14px; font-weight: 650;
+    letter-spacing: -.005em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    color: var(--paper-ink);
+  }
+  .icon-btn {
+    width: 34px; height: 34px; padding: 0; border-radius: 50%; border: 1px solid var(--hairline);
+    background: var(--card); color: var(--text); display: inline-flex; align-items: center; justify-content: center;
+    flex: none; cursor: pointer; box-shadow: 0 1px 2px rgba(16, 24, 40, .06);
+    transition: border-color .15s, color .15s, background-color .15s, transform .1s;
+  }
+  .icon-btn svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .icon-btn:hover { border-color: var(--primary); color: var(--primary); }
+  .icon-btn:active { transform: scale(.96); }
+  .icon-btn.primary { background: var(--primary); border-color: transparent; color: var(--on-primary); box-shadow: 0 4px 12px -4px rgba(10, 111, 222, .5); }
+  .icon-btn.primary:hover { color: var(--on-primary); opacity: .92; }
+  #btn-import { margin-left: auto; }
+  html[data-view="reader"] .icon-btn {
+    background: var(--paper-ctrl); border-color: var(--paper-ctrl-b); color: var(--paper-ink);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .05);
+  }
+  html[data-view="reader"] .icon-btn:hover { border-color: var(--primary); color: var(--primary); }
+  html[data-view="reader"] .icon-btn.primary,
+  html[data-view="reader"] #btn-settings[aria-expanded="true"],
+  html[data-view="reader"] #btn-catalog[aria-expanded="true"] {
+    background: var(--primary); border-color: transparent; color: var(--on-primary);
+  }
 
-  /* 显示语言分段控件：当前语言可见，而不是一个会翻转的按钮文案 */
-  #mode-seg { display: none; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  /* 中英分段：选中态用主题蓝，未选中用纸面 muted */
+  #mode-seg { display: none; align-items: center; background: rgba(44, 40, 37, .09); border-radius: 999px; padding: 2px; }
+  :root[data-theme="dark"] #mode-seg { background: rgba(255, 255, 255, .1); }
   #mode-seg button {
-    border: 0; border-radius: 0; padding: 5px 8px; font-size: 12px;
-    background: transparent; color: var(--muted);
+    border: 0; background: transparent; color: var(--paper-muted); font-size: 11.5px; font-weight: 600;
+    padding: 4px 10px; border-radius: 999px; cursor: pointer;
   }
-  #mode-seg button:hover { color: var(--accent); }
-  #mode-seg button.on { background: var(--expand-bg); color: var(--accent); font-weight: 700; }
+  #mode-seg button.on { background: var(--primary); color: var(--on-primary); box-shadow: 0 1px 3px rgba(16, 24, 40, .18); }
 
-  /* ── 阅读设置面板 ── */
-  #settings-pop {
-    position: fixed; top: calc(var(--header-h, 56px) + 6px); right: 12px; z-index: 45;
-    width: min(320px, calc(100vw - 24px)); padding: 10px 14px;
-    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
-    box-shadow: 0 14px 36px rgba(0, 0, 0, .16); display: none;
+  /* ── 书架（冷白壳层）── */
+  main.shelf {
+    --list-action: 82px;
+    max-width: 900px; margin: 0 auto;
+    padding: 18px calc(24px + env(safe-area-inset-right)) calc(72px + env(safe-area-inset-bottom)) calc(24px + env(safe-area-inset-left));
   }
-  #settings-pop.open { display: block; }
-  .pop-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
-  .pop-row + .pop-row { border-top: 1px solid var(--border); }
-  .pop-label { width: 3em; flex: none; font-size: 12px; color: var(--muted); letter-spacing: .06em; }
-  #bg-picker { display: flex; gap: 8px; align-items: center; margin-left: auto; }
-  #bg-picker .dot {
-    width: 18px; height: 18px; padding: 0; border-radius: 50%;
-    border: 1px solid rgba(0, 0, 0, .18); flex: none;
+  .page-title { font-size: 32px; font-weight: 800; letter-spacing: -.025em; line-height: 1; margin: 6px 2px 16px; color: var(--text); }
+  .hero {
+    display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 16px;
+    background: var(--card); border-radius: 24px; padding: 14px 18px;
+    border: 1px solid var(--hairline); box-shadow: var(--shadow-card); margin-bottom: 20px;
+    cursor: pointer; transition: box-shadow .18s ease, transform .18s ease;
   }
-  #bg-picker .dot[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
-  #font-picker {
-    flex: 1; min-width: 0; font: inherit; font-size: 13px; color: var(--text);
-    background: var(--card); border: 1px solid var(--border); border-radius: 8px;
-    padding: 5px 6px; cursor: pointer;
+  .hero:hover { box-shadow: 0 2px 4px rgba(16, 24, 40, .05), 0 14px 30px -14px rgba(16, 24, 40, .2); }
+  .hero:active { transform: translateY(1px); }
+  .hero .cover { width: 56px; border-radius: 8px; box-shadow: 0 8px 18px -10px rgba(16, 24, 40, .4); }
+  .hero-body { min-width: 0; }
+  .hero-kicker { font-size: 11px; font-weight: 700; letter-spacing: .08em; color: var(--primary); margin-bottom: 5px; }
+  .hero-title { font-size: 20px; font-weight: 750; letter-spacing: -.015em; line-height: 1.25; margin-bottom: 5px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hero-sub { font-size: 12.5px; color: var(--text-2); margin-bottom: 10px; font-variant-numeric: tabular-nums;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .progress { height: 4px; border-radius: 999px; background: var(--surface-3); overflow: hidden; max-width: 320px; }
+  .progress i { display: block; height: 100%; border-radius: inherit; background: var(--primary); }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; white-space: nowrap;
+    border: 0; border-radius: 999px; background: var(--primary); color: var(--on-primary);
+    font: inherit; font-size: 13px; font-weight: 650; padding: 9px 18px; cursor: pointer;
+    box-shadow: 0 6px 14px -6px rgba(10, 111, 222, .5);
   }
-  .stepper { display: flex; align-items: center; gap: 4px; margin-left: auto; }
-  .stepper button { width: 32px; height: 30px; padding: 0; font-size: 15px; line-height: 1; }
-  .stepper .val {
-    min-width: 3.4em; text-align: center; font-size: 13px;
-    font-variant-numeric: tabular-nums; color: var(--text);
+  .btn-primary {
+    display: inline-flex; align-items: center; justify-content: center; white-space: nowrap;
+    border: 0; border-radius: 999px; background: var(--primary); color: var(--on-primary);
+    font: inherit; font-size: 13px; font-weight: 650; padding: 9px 20px; cursor: pointer;
   }
+  .btn-primary:disabled { opacity: .5; cursor: default; pointer-events: none; }
+  .sect-cap { font-size: 11.5px; font-weight: 600; color: var(--text-2); letter-spacing: .04em; margin: 0 2px 12px; }
+  .book-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(94px, 1fr)); gap: 20px 16px; }
+  .book {
+    appearance: none; -webkit-appearance: none; border: 0; background: none; padding: 0; margin: 0;
+    text-align: left; font: inherit; color: inherit; cursor: pointer; min-width: 0;
+  }
+  .book:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; border-radius: 10px; }
+  .cover {
+    position: relative; width: 100%; aspect-ratio: 108 / 152; border-radius: 10px; overflow: hidden;
+    background: var(--surface-2);
+    box-shadow: 0 2px 4px rgba(16, 24, 40, .08), 0 12px 22px -14px rgba(16, 24, 40, .35);
+  }
+  .cover img.cv { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+  .cover-fallback {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(155deg, var(--surface-2), var(--surface-3));
+  }
+  .cover-fallback .cf-t { font-weight: 700; font-size: 24px; color: var(--text-2); opacity: .62; line-height: 1; }
+  .book-title { font-size: 13.5px; font-weight: 600; margin-top: 9px; letter-spacing: -.005em;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .book-sub { font-size: 11.5px; color: var(--text-2); margin-top: 3px; font-variant-numeric: tabular-nums;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .book-sub b { color: var(--primary); font-weight: 600; }
 
-  /* ── 阅读页 ── */
-  main {
-    max-width: 42em; margin: 0 auto;
-    padding: 20px calc(18px + env(safe-area-inset-left)) calc(88px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-right));
+  .empty, .shelf-empty { text-align: center; color: var(--text-2); padding: 84px 20px; }
+  .empty p { margin: 0 0 14px; font-size: 14px; line-height: 1.7; }
+  .empty button {
+    border: 0; border-radius: 999px; background: var(--primary); color: var(--on-primary);
+    font: inherit; font-size: 13px; font-weight: 650; padding: 9px 20px; cursor: pointer;
   }
-  main.reader { max-width: calc(var(--measure-chars) * 1em); font-size: var(--fs); }
+  .shelf-empty .hint { margin-top: 14px; font-size: 11.5px; color: var(--text-2); }
+  html[data-view="reader"] .empty { color: var(--paper-muted); }
 
+
+  /* ── 书架列表视图（原首页结构：标题页续读 + 进度/已译两列清单，走晴空 token）── */
+  .shelf-page-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 2px 16px; }
+  .shelf-page-head .page-title { margin: 0; }
+  .view-pill {
+    width: var(--list-action, 82px); height: 28px; flex: none; padding: 0 6px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+    border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--text-2);
+    font: inherit; font-size: 11px; font-weight: 600; white-space: nowrap; cursor: pointer;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, .04);
+    transition: border-color .15s, color .15s, background-color .15s;
+  }
+  .view-pill svg { width: 12px; height: 12px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .view-pill:hover { border-color: var(--primary); color: var(--primary); }
+  .view-pill:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  .shelf-list { --list-pct: 62px; --list-cnt: 82px; }
+  .list-hero { padding: 4px 2px 18px; border-bottom: 1px solid var(--line); cursor: pointer; border-radius: 0; }
+  .list-hero:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; border-radius: 10px; }
+  .list-hero:hover .list-hero-title { color: var(--primary); }
+  .list-kicker { font-size: 11px; font-weight: 700; letter-spacing: .12em; color: var(--primary); margin-bottom: 8px; }
+  .list-hero-title { font-size: 26px; font-weight: 800; letter-spacing: -.02em; line-height: 1.25; margin-bottom: 14px; color: var(--text); }
+  .list-hero-foot { display: flex; align-items: flex-start; gap: 14px; }
+  .list-hero .cover { width: 48px; flex: none; border-radius: 8px; box-shadow: 0 6px 14px -10px rgba(16, 24, 40, .4); }
+  .list-hero-col { flex: 1; min-width: 0; }
+  .list-ledger { display: flex; align-items: baseline; gap: 14px; }
+  .list-ledger .where { flex: 1; min-width: 0; font-size: 12.5px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .list-num { flex: none; text-align: right; font-variant-numeric: tabular-nums; font-size: 12.5px; }
+  .list-num.pct { width: var(--list-pct); color: var(--primary); font-weight: 600; }
+  .list-num.pct.zero { color: var(--text-2); font-weight: 500; }
+  .list-num.cnt { width: var(--list-cnt); color: var(--text-2); }
+  .list-hero .btn { margin-top: 10px; padding: 7px 14px; font-size: 12.5px; box-shadow: none; }
+  .list-head { display: flex; align-items: baseline; gap: 14px; padding: 14px 2px 8px; border-bottom: 1px solid var(--line); }
+  .list-head .t { flex: 1; font-size: 11.5px; font-weight: 600; letter-spacing: .04em; color: var(--text-2); }
+  .list-head .col { flex: none; font-size: 11px; font-weight: 600; letter-spacing: .04em; color: var(--text-2); text-align: right; }
+  .list-head .col.pct { width: var(--list-pct); }
+  .list-head .col.cnt { width: var(--list-cnt); }
+  .list-rows { display: flex; flex-direction: column; }
+  .list-row {
+    appearance: none; -webkit-appearance: none; border: 0; background: none; padding: 12px 2px; margin: 0;
+    width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer;
+    display: flex; align-items: center; gap: 14px;
+  }
+  .list-row + .list-row { border-top: 1px solid var(--line); }
+  .list-row:hover .list-row-title { color: var(--primary); }
+  .list-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; border-radius: 8px; }
+  .list-row .cover { width: 40px; flex: none; border-radius: 6px; box-shadow: 0 4px 10px -6px rgba(16, 24, 40, .35); }
+  .list-row-body { flex: 1; min-width: 0; }
+  .list-row-title { font-size: 14.5px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: -.005em; }
+  .list-row-sub { font-size: 11.5px; color: var(--text-2); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* ── 阅读页（App 阅读器纸面世界）── */
+  main.reader {
+    max-width: 648px; margin: 0 auto; color: var(--paper-ink);
+    padding: 30px calc(28px + env(safe-area-inset-right)) calc(110px + env(safe-area-inset-bottom)) calc(28px + env(safe-area-inset-left));
+  }
   .section-label {
-    color: var(--muted); font-size: .78em; margin: 0 0 6px; letter-spacing: .1em;
+    margin: 0 0 12px; color: var(--paper-muted); font-size: 11.5px; letter-spacing: .14em;
     font-family: var(--font-read); text-indent: 0;
   }
   .chapter-title {
-    font-family: var(--font-display); font-size: 1.34em; line-height: 1.35;
-    font-weight: 700; margin: 0 0 12px; letter-spacing: .01em;
+    margin: 0 0 12px; color: var(--paper-title); font-family: var(--font-read);
+    font-size: 1.5em; font-weight: 750; letter-spacing: -.01em; line-height: 1.3;
   }
-  .chapter-rule { height: 1px; background: var(--border); margin: 0 0 26px; }
-
+  .chapter-rule { height: 1px; background: var(--paper-line); margin: 0 0 22px; }
   p.para {
-    margin: 0 0 1em; text-indent: calc(var(--indent, 2) * 1em); text-align: justify;
-    line-height: var(--lh); font-family: var(--font-read);
+    margin: 0 0 .9em; font-size: var(--fs, 17px); line-height: var(--lh, 1.9);
+    text-indent: calc(var(--indent, 2) * 1em); text-align: justify;
+    font-family: var(--font-read); color: var(--paper-ink);
     -webkit-hyphens: auto; hyphens: auto;
-    scroll-margin-top: calc(var(--header-h, 56px) + 12px);
+    scroll-margin-top: calc(var(--header-h, 54px) + 14px);
   }
-  /* 可展开的段落只留指针形状示意，不加底色与悬浮提示（触屏靠首访提示说明可点按） */
   p.para.has-other { cursor: pointer; }
-
-  /* 展开的另一种语言：Markdown 引用块样式——左侧细线 + 弱化文字色，不填底色 */
   .expand {
-    margin: 0 0 1.15em; padding: 2px 0 2px 1em;
-    border-left: 3px solid var(--quote-border);
-    color: var(--muted);
-    font-family: var(--font-read); font-size: .92em; line-height: var(--lh);
-    text-align: justify; -webkit-hyphens: auto; hyphens: auto;
-    animation: reveal .2s ease;
+    margin: 0 0 1.05em; padding: 8px 14px; border-left: 2px solid var(--paper-expand-b);
+    background: var(--paper-soft); color: var(--paper-muted); font-family: var(--font-read);
+    font-size: calc(var(--fs, 17px) * .875); line-height: var(--lh, 1.9);
+    text-align: justify; border-radius: 0 8px 8px 0; animation: reveal .2s ease;
   }
   @keyframes reveal { from { opacity: 0; transform: translateY(-3px); } }
-
-  figure.illus { margin: 1.4em 0; text-align: center; }
-  figure.illus img { display: block; margin: 0 auto; max-width: 100%; height: auto; border-radius: 8px; }
-
+  figure.illus { margin: 1.3em 0; text-align: center; }
+  figure.illus img { display: block; margin: 0 auto; max-width: 100%; height: auto; border-radius: 12px; }
   .status-tip {
-    margin: 22px 0 0; padding: 10px 12px; border-radius: 8px;
-    background: var(--expand-bg); color: var(--muted);
+    margin: 20px 0 0; padding: 10px 14px; border-radius: 14px;
+    background: var(--paper-soft); color: var(--paper-muted);
     font-family: var(--font-chrome); font-size: .84em; line-height: 1.7;
   }
-  .chapter-nav { display: flex; justify-content: space-between; margin-top: 36px; gap: 12px; }
-  .chapter-nav button { flex: 1; }
 
-  /* ── 书架 ──
-     一栏正文 + 一栏带表头的「页边注」：阅读进度与已译章节数右对齐进页边栏，用等宽字体排
-     （像书目卡上的编号），表头只印一次；英雄区不是卡片而是一个标题页，用同一套栏位，
-     所以整页是同一张表——留白不是空着，是一栏有标签的数据。
-     配色一律取自五档阅读底色派生的语义色，不额外引入色相：书架和阅读器必须像同一个产品。 */
-  main.shelf {
-    /* 一栏可读宽度：行宽跟着正文栏宽走（≈阅读器 36 字），否则每行被拉到千余像素，
-       中间全是撑出来的空白。 */
-    max-width: min(720px, 100%);
-    padding-top: 14px;
-    padding-bottom: calc(88px + env(safe-area-inset-bottom));
-    /* 行左右内缩：英雄区与列表行共用同一个值，页边栏的数字才能逐列对齐 */
-    --shelf-inset: 2px;
+  /* 底部章节胶囊 + 下方渐隐 */
+  #reader-fade {
+    display: none; position: fixed; left: 0; right: 0; bottom: 0; height: 92px; z-index: 34;
+    pointer-events: none; background: linear-gradient(to bottom, transparent, var(--paper-bg));
   }
-  .cover-box {
-    position: relative; width: 100%;
-    border-radius: var(--cover-r, 10px); overflow: hidden;
-    background: var(--expand-bg);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, .10), 0 8px 18px -10px rgba(0, 0, 0, .35);
+  html[data-view="reader"] #reader-fade { display: block; }
+  #reader-dock {
+    position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    width: max-content; max-width: calc(100vw - 24px); white-space: nowrap;
+    transition: transform .25s ease, opacity .2s ease;
+    z-index: 35; display: none; align-items: center; gap: 4px; padding: 4px 6px; border-radius: 999px;
+    background: var(--paper-glass); color: var(--paper-ink);
+    -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3);
+    border: 1px solid var(--paper-line); box-shadow: 0 8px 24px -12px rgba(0, 0, 0, .28);
   }
-  /* 3:4 撑高：百分比 padding 以「自身宽度」为参照（所以必须由伪元素撑，
-     不能在 .cover-box 上直接写 padding-top——那是按父元素宽度算的，
-     固定宽度封面（英雄区/列表行）会被撑成整页高）。 */
-  .cover-box::before { content: ''; display: block; padding-top: 133.333%; }
-  @supports (aspect-ratio: 3 / 4) {
-    .cover-box { aspect-ratio: 3 / 4; }
-    .cover-box::before { display: none; }
+  #reader-dock .navbtn {
+    flex: none; white-space: nowrap;
+    border: 0; background: transparent; color: inherit; font: inherit; font-size: 12.5px; font-weight: 600;
+    padding: 8px 12px; border-radius: 999px; cursor: pointer; display: flex; align-items: center; gap: 5px;
   }
-  .cover-box img.cv { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
-  /* 无封面：程序化「字母封面」——平色底 + accent 衬线首字（对齐 legado 默认封面的做法），
-     不做标题重复，也不用渐变。 */
-  .cover-fallback {
-    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-    background: var(--expand-bg);
-  }
-  .cover-fallback .cf-t {
-    font-family: var(--font-display); font-weight: 700; line-height: 1;
-    font-size: var(--fb-fs, 26px); color: var(--accent);
-  }
+  #reader-dock .navbtn svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  #reader-dock .navbtn:hover { background: var(--paper-soft); }
+  #reader-dock .navbtn:disabled { opacity: .35; cursor: default; pointer-events: none; }
+  #reader-dock .pos { font-size: 11.5px; color: var(--paper-muted); padding: 0 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #reader-dock.dock-hide { transform: translateX(-50%) translateY(calc(100% + 32px)); opacity: 0; pointer-events: none; }
 
-  /* 英雄区：标题页。大衬线书名占满正文栏，下面一行是「读到哪 + 页边数据」，再下面是行动 */
-  .shelf-hero { padding: 2px 0 18px; border-bottom: 1px solid var(--border); cursor: pointer; }
-  .shelf-kicker { font-size: 10.5px; letter-spacing: .3em; color: var(--muted); }
-  .shelf-title {
-    font-family: var(--font-display); font-size: 26px; font-weight: 700; line-height: 1.25;
-    margin-top: 10px; letter-spacing: .01em;
+  /* ── 阅读设置浮卡（暖纸皮肤，对齐阅读器弹窗）── */
+  #settings-pop {
+    position: fixed; top: calc(var(--header-h, 54px) + 8px); right: 14px; z-index: 45;
+    width: min(320px, calc(100vw - 24px)); max-height: calc(100dvh - 80px); overflow-y: auto;
+    padding: 18px; display: none; background: var(--paper-sheet); color: var(--paper-sheet-text);
+    border: 1px solid var(--paper-sheet-line); border-radius: 24px;
+    box-shadow: 0 2px 6px rgba(16, 24, 40, .06), 0 24px 48px -18px rgba(16, 24, 40, .3);
   }
-  .shelf-hero-foot {
-    display: flex; align-items: flex-start; gap: 14px; margin-top: 15px;
-    padding-right: var(--shelf-inset);   /* 与 .shelf-row 同栏位，数字列对齐 */
+  :root[data-theme="dark"] #settings-pop { box-shadow: 0 4px 10px rgba(0, 0, 0, .35), 0 24px 56px -18px rgba(0, 0, 0, .65); }
+  #settings-pop.open { display: block; }
+  .sheet-head h3 { margin: 0 0 4px; font-size: 16px; font-weight: 700; letter-spacing: -.01em; }
+  .sheet-head .sub { font-size: 12px; color: var(--paper-sheet-muted); margin-bottom: 12px; }
+  .pop-row { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+  .pop-row + .pop-row { border-top: 1px solid var(--paper-sheet-line); }
+  .pop-label { width: 2.9em; flex: none; font-size: 12.5px; color: var(--paper-sheet-muted); }
+  #bg-picker { display: flex; gap: 8px; margin-left: auto; }
+  #bg-picker .dot {
+    width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 0; flex: none; cursor: pointer;
+    box-shadow: inset 0 0 0 1px rgba(16, 24, 40, .18);
   }
-  .shelf-hero .cover-box {
-    width: 46px; flex: none; --cover-r: 4px; --fb-fs: 15px;
-    box-shadow: none; outline: 1px solid var(--border); outline-offset: -1px;
+  #bg-picker .dot[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--paper-sheet), 0 0 0 4px var(--primary); }
+  #font-picker {
+    flex: 1; min-width: 0; appearance: none; -webkit-appearance: none; font: inherit; font-size: 12.5px;
+    color: var(--paper-sheet-text); background: var(--paper-sheet-soft); border: 0; border-radius: 10px;
+    padding: 8px 10px; cursor: pointer;
   }
-  .shelf-hero-col { flex: 1; min-width: 0; }
-  /* 数字与「读到哪」按基线对齐，所以这里是 baseline 而不是 center */
-  .shelf-ledger { display: flex; align-items: baseline; gap: 14px; }
-  .shelf-ledger .where {
-    flex: 1; min-width: 0; font-size: 12.5px; color: var(--muted);
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  .stepper { display: flex; align-items: center; gap: 2px; margin-left: auto; background: var(--paper-sheet-soft); border-radius: 999px; padding: 2px; }
+  .stepper button {
+    width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: transparent;
+    color: var(--paper-sheet-text); font-size: 16px; line-height: 1; cursor: pointer;
   }
-  .shelf-cta {
-    display: inline-block; margin-top: 10px; padding: 7px 14px; border-radius: 8px;
-    background: var(--accent); color: var(--on-accent, #fff); font-size: 13px; font-weight: 600;
-  }
+  .stepper button:disabled { opacity: .35; cursor: default; pointer-events: none; }
+  .stepper .val { min-width: 46px; text-align: center; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
-  /* 表头：栏位宽度与每行、英雄区共用，表头只印一次 */
-  .shelf-head {
-    display: flex; align-items: baseline; gap: 14px;
-    padding: 13px var(--shelf-inset) 7px;   /* 左右内缩同 .shelf-row，页边栏右边界才对齐 */
-    border-bottom: 1px solid var(--border);
-  }
-  .shelf-head .t { flex: 1; font-size: 10.5px; letter-spacing: .3em; color: var(--muted); }
-  .shelf-col { flex: none; font-size: 10.5px; letter-spacing: .18em; color: var(--muted); text-align: right; }
-  .shelf-col.pct { width: 62px; }
-  .shelf-col.cnt { width: 82px; }
-  /* 页边栏的数字：等宽 + 右对齐 + 固定列宽，所以表头、英雄区、每一行都落在同一条竖线上 */
-  .shelf-num {
-    flex: none; font-family: var(--font-data); font-size: 12.5px;
-    text-align: right; font-variant-numeric: tabular-nums;
-  }
-  .shelf-num.pct { width: 62px; color: var(--text); }
-  .shelf-num.cnt { width: 82px; color: var(--muted); }
-
-  /* 列表行：封面 | 书名 + 读到哪 | 页边数据。行宽＝正文栏，不加卡片壳 */
-  .shelf-row {
-    display: flex; align-items: center; gap: 14px; width: 100%; text-align: left;
-    padding: 11px var(--shelf-inset); border: 0; background: none; border-radius: 10px;
-  }
-  .shelf-row + .shelf-row { box-shadow: inset 0 1px 0 var(--border); }  /* 发丝分隔线，不动圆角 */
-  .shelf-row:hover { background: var(--expand-bg); }
-  /* 列表里封面小，投影会糊成一团，改用 1px 内描边勾边 */
-  .shelf-row .cover-box {
-    width: 42px; flex: none; --cover-r: 4px; --fb-fs: 14px;
-    box-shadow: none; outline: 1px solid var(--border); outline-offset: -1px;
-  }
-  .shelf-row-body { flex: 1; min-width: 0; }
-  .shelf-row .shelf-row-title {
-    font-family: var(--font-display); font-size: 15px; font-weight: 700; color: var(--text);
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  }
-  .shelf-row:hover .shelf-row-title { color: var(--accent); }
-  .shelf-row-sub {
-    font-size: 11.5px; color: var(--muted); margin-top: 4px;
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  }
-  /* 窄屏：页边栏收窄，把宽度还给书名 */
-  @media (max-width: 520px) {
-    .shelf-head, .shelf-row, .shelf-ledger, .shelf-hero-foot { gap: 10px; }
-    .shelf-col.pct, .shelf-num.pct { width: 46px; }
-    .shelf-col.cnt, .shelf-num.cnt { width: 66px; }
-  }
-
-  /* ── 目录抽屉 ── */
-  #catalog-mask { position: fixed; inset: 0; background: rgba(0, 0, 0, .38); display: none; z-index: 40; }
+  /* ── 目录抽屉（阅读页纸色皮肤）── */
+  #catalog-mask { position: fixed; inset: 0; background: rgba(16, 24, 40, .38); display: none; z-index: 40; }
   #catalog {
-    position: fixed; top: 0; right: 0; width: min(420px, 90vw);
-    height: 100vh; height: 100dvh; z-index: 41;
+    position: fixed; top: 0; right: 0; width: min(360px, 88vw); height: 100vh; height: 100dvh; z-index: 41;
+    display: flex; flex-direction: column; background: var(--paper-sheet); color: var(--paper-sheet-text);
+    border-left: 1px solid var(--paper-sheet-line);
     padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);
-    background: var(--card); border-left: 1px solid var(--border);
     transform: translateX(100%); transition: transform .25s ease;
-    display: flex; flex-direction: column;
   }
   #catalog.open { transform: translateX(0); }
-  #catalog .head { padding: 14px 16px 10px; border-bottom: 1px solid var(--border); }
-  #catalog .head .t { font-weight: 700; font-size: 15px; }
-  #catalog .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: 11px; color: var(--muted); }
+  #catalog .head { padding: 16px 16px 12px; border-bottom: 1px solid var(--paper-sheet-line); }
+  #catalog .head .t { font-weight: 700; font-size: 15px; letter-spacing: -.01em; }
+  #catalog .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: 11px; color: var(--paper-sheet-muted); }
   #catalog .legend span { display: flex; align-items: center; gap: 5px; }
-  #catalog .list { overflow-y: auto; flex: 1; padding: 8px 8px 24px; overscroll-behavior: contain; }
-  .ch-row {
-    display: flex; align-items: center; gap: 8px; padding: 9px 10px;
-    border-radius: 8px; cursor: pointer; font-size: 14px;
-  }
-  .ch-row:hover { background: var(--expand-bg); }
-  .ch-row.current { background: var(--expand-bg); font-weight: 700; }
+  #catalog .list { overflow-y: auto; flex: 1; padding: 8px 8px 28px; overscroll-behavior: contain; scrollbar-width: thin; }
+  .ch-row { display: flex; align-items: center; gap: 8px; padding: 10px 10px; border-radius: 12px; cursor: pointer; font-size: 13.5px; }
+  .ch-row:hover { background: var(--paper-sheet-soft); }
+  .ch-row.current { background: var(--primary-soft); color: var(--on-primary-soft); font-weight: 650; }
   .ch-row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ch-row .btn-translate { padding: 3px 10px; font-size: 12px; border-radius: 6px; flex: none; }
-
-  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--border); }
+  .ch-row .btn-translate {
+    padding: 4px 10px; font-size: 11.5px; font-weight: 650; border: 0; border-radius: 999px;
+    background: var(--primary-soft); color: var(--on-primary-soft); cursor: pointer; flex: none;
+  }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--paper-line); }
+  .ch-row .dot { width: 7px; height: 7px; }
   .dot.done { background: var(--dot-done); }
-  .dot.doing { background: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
+  .dot.doing { background: var(--dot-doing); animation: pulse 1.2s ease-in-out infinite; }
   .dot.failed { background: var(--dot-failed); }
   .dot.toolong { background: var(--dot-toolong); }
   @keyframes pulse { 50% { opacity: .35; } }
 
-  /* ── 网页导入（复用同一套背景派生令牌，不新增色相） ── */
-  .btn-import { font-size: 13px; padding: 5px 11px; color: var(--accent); border-color: var(--accent); }
-  .btn-primary { background: var(--accent); color: var(--on-accent, #fff);
-    border-color: var(--accent); font-size: 13px; font-weight: 600; padding: 7px 18px; }
+  /* ── 导入弹窗（壳层白卡 24px）── */
   #import-layer { display: none; }
   #import-layer.open { display: block; }
-  .import-scrim, .drop-overlay {
-    position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .38);
+  .import-scrim { position: fixed; inset: 0; z-index: 50; background: rgba(16, 24, 40, .32); backdrop-filter: blur(2px); }
+  .drop-overlay { position: fixed; inset: 0; z-index: 55; display: flex; padding: 18px; background: var(--bg); }
+  .drop-frame {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+    border: 2px dashed var(--primary); border-radius: 24px; background: var(--card);
   }
-  .drop-overlay { background: var(--card); display: flex; padding: 18px; z-index: 55; }
-  .drop-frame { flex: 1; border: 2px dashed var(--accent); border-radius: 12px;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
-  .drop-frame .dz-icon { width: 44px; height: 44px; color: var(--accent); }
-  .drop-frame .t { font-family: var(--font-display); font-size: 20px; font-weight: 700; }
-  .drop-frame .s { font-size: 12.5px; color: var(--muted); }
   .import-dialog {
     position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 51;
-    width: min(440px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow-y: auto;
-    padding: 18px 20px 16px;
-    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
-    box-shadow: 0 14px 36px rgba(0, 0, 0, .16);
+    width: min(460px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow-y: auto;
+    padding: 24px; background: var(--card); color: var(--text);
+    border: 1px solid var(--hairline); border-radius: 24px; box-shadow: var(--shadow-float);
   }
-  .import-dialog .head { display: flex; align-items: baseline; gap: 10px; }
-  .import-dialog .head .t {
-    font-family: var(--font-display); font-size: 18px; font-weight: 700; margin: 0; flex: 1;
-  }
+  .import-dialog .head { display: flex; align-items: center; gap: 12px; }
+  .import-dialog .head .t { font-size: 17px; font-weight: 700; margin: 0; flex: 1; letter-spacing: -.01em; }
   .import-dialog .head .close {
-    border: 0; background: none; color: var(--muted); font-size: 18px; padding: 2px 6px; line-height: 1;
+    width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: transparent;
+    color: var(--text-2); font-size: 20px; line-height: 1; cursor: pointer; flex: none;
   }
-  .import-dialog .sub { margin: 6px 0 16px; font-size: 12px; color: var(--muted); line-height: 1.6; }
-  .dropzone { border: 1.5px dashed var(--border); border-radius: 10px; padding: 30px 18px 26px;
-    text-align: center; background: var(--bg); }
-  .dropzone .dz-icon { width: 36px; height: 36px; margin: 0 auto 12px; color: var(--accent); }
-  .dropzone .dz-main { font-size: 14px; font-weight: 600; margin-bottom: 14px; }
-  .dropzone .dz-foot { font-size: 11.5px; color: var(--muted); margin-top: 14px; }
-  .import-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
-  .import-foot button { font-size: 12.5px; }
-  .file-list { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
-  .file-row { display: flex; align-items: flex-start; gap: 10px; padding: 11px 13px; background: var(--bg); }
-  .file-row + .file-row { box-shadow: inset 0 1px 0 var(--border); }
-  .file-mark { width: 30px; flex: none; font: 600 10px var(--font-data); letter-spacing: .04em;
-    text-align: center; padding: 4px 0; border-radius: 5px; background: var(--expand-bg); color: var(--muted); }
-  .file-mark.epub { color: var(--accent); }
+  .import-dialog .head .close:hover { background: var(--surface-2); color: var(--text); }
+  .import-dialog .sub { margin: 4px 0 18px; font-size: 12.5px; color: var(--text-2); line-height: 1.6; }
+  .dropzone {
+    border: 1.5px dashed var(--dash); border-radius: 16px; padding: 26px 22px 22px;
+    text-align: center; background: var(--dropzone-bg);
+  }
+  .dropzone .dz-icon, .drop-frame .dz-icon {
+    width: 44px; height: 44px; padding: 10px; border-radius: 50%;
+    background: var(--primary-soft); color: var(--primary); margin: 0 auto 12px; display: block;
+  }
+  .drop-frame .dz-icon { width: 54px; height: 54px; padding: 12px; }
+  .dropzone .dz-main { font-size: 14px; font-weight: 600; margin-bottom: 12px; }
+  .dropzone .dz-foot { font-size: 11.5px; color: var(--text-2); margin-top: 12px; }
+  .drop-frame .t { font-size: 18px; font-weight: 750; letter-spacing: -.01em; }
+  .drop-frame .s { font-size: 12.5px; color: var(--text-2); }
+  .import-foot { display: flex; justify-content: flex-end; gap: 6px; margin-top: 16px; }
+  .import-foot button {
+    border: 0; background: transparent; color: var(--text-2); font: inherit; font-size: 13px; font-weight: 600;
+    padding: 9px 16px; border-radius: 999px; cursor: pointer;
+  }
+  .import-foot button.btn-primary { background: var(--primary); color: var(--on-primary); }
+  .import-foot button:disabled { opacity: .5; cursor: default; pointer-events: none; }
+  .file-list { border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  .file-row { display: flex; align-items: center; gap: 12px; padding: 11px 12px; background: transparent; }
+  .file-row + .file-row { border-top: 1px solid var(--line); }
+  .file-mark {
+    width: 34px; height: 34px; border-radius: 10px; flex: none; display: flex; align-items: center; justify-content: center;
+    font-size: 9.5px; font-weight: 700; letter-spacing: .04em;
+    background: var(--surface-2); color: var(--text-2);
+  }
+  .file-mark.epub { background: var(--primary-soft); color: var(--primary); }
   .file-body { flex: 1; min-width: 0; }
-  .file-name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .file-meta { font-size: 11.5px; color: var(--muted); margin-top: 3px; line-height: 1.55; }
-  .file-meta.err { color: var(--dot-failed); }
-  .file-act { align-self: center; flex: none; }
-  .file-act button { font-size: 12px; padding: 5px 10px; color: var(--accent); border-color: var(--accent); }
-  .spin { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
-    animation: pulse 1.2s ease-in-out infinite; margin-right: 5px; }
-  .empty .hint { margin-top: 20px; font-size: 11.5px; letter-spacing: .04em; }
+  .file-name { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file-meta { font-size: 11.5px; color: var(--text-2); margin-top: 3px; line-height: 1.55; }
+  .file-meta.err { color: var(--red); }
+  .file-meta .ok { color: var(--green); }
+  .file-act button {
+    border: 0; background: transparent; color: var(--primary); font: inherit; font-size: 12.5px; font-weight: 650;
+    padding: 7px 10px; border-radius: 10px; cursor: pointer;
+  }
+  .spin { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--primary); animation: pulse 1.2s ease-in-out infinite; margin-right: 5px; }
+  .import-dialog .status-tip { margin-top: 12px; border-radius: 12px; background: var(--surface-2); color: var(--text-2); }
 
   .toast {
-    position: fixed; bottom: calc(24px + env(safe-area-inset-bottom)); left: 50%;
-    transform: translateX(-50%) translateY(8px);
-    max-width: min(88vw, 420px); text-align: center;
-    background: var(--text); color: var(--bg); padding: 9px 18px; border-radius: 20px;
-    font-size: 13px; opacity: 0; transition: opacity .2s, transform .2s;
-    pointer-events: none; z-index: 99;
+    position: fixed; bottom: calc(26px + env(safe-area-inset-bottom)); left: 50%;
+    transform: translateX(-50%) translateY(8px); max-width: min(88vw, 420px); text-align: center;
+    background: var(--text); color: var(--bg); padding: 10px 18px; border-radius: 999px;
+    font-size: 13px; opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none; z-index: 99;
   }
-  .toast.show { opacity: .94; transform: translateX(-50%) translateY(0); }
-  .empty { text-align: center; color: var(--muted); padding: 56px 0; }
-  .empty p { margin: 0 0 14px; }
+  .toast.show { opacity: .96; transform: translateX(-50%) translateY(0); }
+  html[data-view="reader"] .toast { bottom: calc(78px + env(safe-area-inset-bottom)); }
 
+  @media (max-width: 560px) {
+    main.shelf { padding: 14px calc(18px + env(safe-area-inset-right)) calc(64px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left)); }
+    .page-title { font-size: 28px; }
+    .shelf-page-head { margin-bottom: 14px; }
+    .hero { grid-template-columns: 48px minmax(0, 1fr); gap: 12px; padding: 12px 14px; margin-bottom: 16px; }
+    .hero .cover { width: 48px; }
+    .hero .btn { grid-column: 2; justify-self: start; }
+    .book-grid { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 18px 12px; }
+    .shelf-list { --list-pct: 46px; --list-cnt: 66px; }
+    .view-pill { font-size: 10.5px; }
+    .list-hero-title { font-size: 22px; }
+    .list-head, .list-row, .list-ledger { gap: 10px; }
+    .list-num, .list-head .col { font-size: 11px; }
+    main.reader { padding: 24px calc(18px + env(safe-area-inset-right)) calc(104px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left)); }
+  }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
       animation-duration: .01ms !important; animation-iteration-count: 1 !important;
@@ -377,19 +465,50 @@
 </style>
 </head>
 <body>
-<header>
-  <button id="btn-back" style="display:none">书架</button>
-  <h1 id="page-title">译读 · Web 伴读</h1>
-  <div id="mode-seg" role="group" aria-label="显示语言">
+<header id="topbar">
+  <button id="btn-back" class="icon-btn" type="button" aria-label="返回书架" title="返回书架" style="display:none">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+  </button>
+  <div id="brand" class="brand">
+    <svg class="brand-logo" viewBox="18 18 72 72" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="brandBg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#4AA3FF"/><stop offset="1" stop-color="#0B6FDF"/>
+      </linearGradient>
+      <clipPath id="brandClip"><rect x="18" y="18" width="72" height="72" rx="15.84"/></clipPath>
+    </defs>
+    <g clip-path="url(#brandClip)">
+      <rect x="18" y="18" width="72" height="72" fill="url(#brandBg)"/>
+      <path fill="#FFFFFF" d="M0,64 C18,64 38,68.5 54,74 C70,68.5 90,64 108,64 L108,108 L0,108 Z"/>
+      <path fill="#052A5E" d="M45.75,34.5 H62.25 C67.22,34.5 71.25,38.53 71.25,43.5 V49.5 C71.25,54.47 67.22,58.5 62.25,58.5 H45.75 C40.78,58.5 36.75,54.47 36.75,49.5 V43.5 C36.75,38.53 40.78,34.5 45.75,34.5 Z"/>
+      <path fill="#FFFFFF" d="M45.75,33 H62.25 C67.22,33 71.25,37.03 71.25,42 V48 C71.25,52.97 67.22,57 62.25,57 H45.75 C40.78,57 36.75,52.97 36.75,48 V42 C36.75,37.03 40.78,33 45.75,33 Z"/>
+      <path fill="#FFFFFF" d="M44.25,55.5 L39.75,63.75 L52.5,56.25 Z"/>
+      <path fill="none" stroke="#0A6FDE" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" d="M46.35,39.38 L47.4,41.7 M41.62,43.65 L51.38,43.65 M49.2,43.95 L42.3,50.62 M43.8,43.95 L50.7,50.62"/>
+      <path fill="none" stroke="#0A6FDE" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" d="M61.5,39.6 L56.7,50.62 M61.5,39.6 L66.3,50.62 M58.12,47.4 L64.88,47.4"/>
+    </g>
+  </svg><span class="brand-name">译读</span>
+  </div>
+  <h1 id="page-title" class="bar-title" style="display:none">书架</h1>
+  <div id="mode-seg" class="seg" role="group" aria-label="显示语言" style="display:none">
     <button type="button" data-mode="zh">中</button>
     <button type="button" data-mode="en">EN</button>
   </div>
-  <button id="btn-catalog" style="display:none" aria-expanded="false">目录</button>
-  <button id="btn-import" class="btn-import" type="button" style="display:none">导入书籍</button>
-  <button id="btn-settings" aria-expanded="false" aria-controls="settings-pop" title="阅读设置">Aa</button>
+  <button id="btn-catalog" class="icon-btn" type="button" aria-label="章节目录" title="目录" aria-expanded="false" aria-controls="catalog" style="display:none">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>
+  </button>
+  <button id="btn-import" class="icon-btn primary" type="button" aria-label="导入书籍" title="导入书籍">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+  </button>
+  <button id="btn-settings" class="icon-btn" type="button" aria-label="阅读设置" title="阅读设置" aria-expanded="false" aria-controls="settings-pop" style="display:none">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V7a2 2 0 0 1 2-2h7M4 19h9m0-14 7 7m0 0v7a2 2 0 0 1-2 2H9"/><path d="M9.5 11h7M13 7.5v7"/></svg>
+  </button>
 </header>
 
 <div id="settings-pop" role="dialog" aria-label="阅读设置">
+  <div class="sheet-head">
+    <h3>阅读设置</h3>
+    <div class="sub">只作用于本机浏览器</div>
+  </div>
   <div class="pop-row"><span class="pop-label">背景</span><span id="bg-picker"></span></div>
   <div class="pop-row"><span class="pop-label">字体</span><select id="font-picker" aria-label="正文字体"></select></div>
   <div class="pop-row">
@@ -418,7 +537,16 @@
   </div>
 </div>
 
-<main id="main"><div class="empty">加载中…</div></main>
+<main id="main" class="shelf"><div class="empty">加载中…</div></main>
+
+<nav id="reader-dock" role="navigation" aria-label="章节导航" style="display:none">
+  <button id="dock-prev" class="navbtn" type="button">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>上一章
+  </button>
+  <span id="dock-pos" class="pos"></span>
+  <button id="dock-next" class="navbtn" type="button">下一章<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+</nav>
+<div id="reader-fade" aria-hidden="true"></div>
 
 <div id="catalog-mask"></div>
 <aside id="catalog" role="dialog" aria-modal="true" aria-label="章节目录" tabindex="-1">
@@ -659,35 +787,36 @@ function initFontPicker() {
 }
 
 // ── 背景预设（对齐 App ReaderBgPresets 五档与 ReaderPalette 正文色）──
-// accent 与状态色成套定义：青绿档用绿强调、深夜档整体提亮，避免暗底上棕字对比不足。
-// onAccent 是压在 accent 上的前景色（徽标、主按钮）——深夜档 accent 偏亮，须用深字。
+// 暖米 / 纸白 / 浅绿 / 浅蓝 / 深夜：色值来自 ui/theme/Color.kt 的 ReaderBgPresets，
+// 其余纸面令牌（正文、弱化、纸色玻璃、设置浮卡）成套派生，不再另写一套近似色。
+// 深夜档同时切到深色壳层（data-theme="dark"，#101A20 / #80C9E8），与 App 深色主题一致；
+// 浅色四档保持冷白壳层。
 const BG_PRESETS = [
-  { name: '暖白', bg: '#faf7f2', text: '#2c2825', muted: '#6b635b', accent: '#9a6b3f', onAccent: '#fff' },
-  { name: '米色', bg: '#f5f0e8', text: '#2c2825', muted: '#6b635b', accent: '#8d6238', onAccent: '#fff' },
-  { name: '青绿', bg: '#f0f4ee', text: '#2c2825', muted: '#5f6b5c', accent: '#4f7a5a', onAccent: '#fff' },
-  { name: '灰米', bg: '#eeece8', text: '#2c2825', muted: '#6b635b', accent: '#7d6a55', onAccent: '#fff' },
-  { name: '深夜', bg: '#2c2825', text: 'rgba(250,247,242,.92)', muted: '#b8afa3', accent: '#c99a6a', onAccent: '#2c2825' }
+  { name: '暖米', bg: '#E8E3D0', text: '#2C2825', title: '#1A1714', muted: '#6B635B',
+    line: 'rgba(44,40,37,.12)', soft: 'rgba(255,255,255,.32)', expandB: 'rgba(44,40,37,.22)',
+    ctrl: 'rgba(255,255,255,.62)', ctrlB: 'rgba(44,40,37,.12)',
+    sheet: '#FFFDF9', sheetText: '#2C2825', sheetMuted: '#6B635B', sheetLine: 'rgba(44,40,37,.10)', sheetSoft: '#F3EDE4', dark: false },
+  { name: '纸白', bg: '#F6F6F6', text: '#2C2825', title: '#1A1714', muted: '#6B635B',
+    line: 'rgba(44,40,37,.12)', soft: 'rgba(16,24,40,.035)', expandB: 'rgba(44,40,37,.22)',
+    ctrl: 'rgba(255,255,255,.72)', ctrlB: 'rgba(44,40,37,.12)',
+    sheet: '#FFFFFF', sheetText: '#2C2825', sheetMuted: '#6B635B', sheetLine: 'rgba(44,40,37,.10)', sheetSoft: '#F2F2F2', dark: false },
+  { name: '浅绿', bg: '#E7F0DB', text: '#2C2825', title: '#1A1714', muted: '#6B635B',
+    line: 'rgba(44,40,37,.12)', soft: 'rgba(255,255,255,.34)', expandB: 'rgba(44,40,37,.22)',
+    ctrl: 'rgba(255,255,255,.62)', ctrlB: 'rgba(44,40,37,.12)',
+    sheet: '#FBFDF8', sheetText: '#2C2825', sheetMuted: '#6B635B', sheetLine: 'rgba(44,40,37,.10)', sheetSoft: '#EDF4E5', dark: false },
+  { name: '浅蓝', bg: '#DAE4EE', text: '#2C2825', title: '#1A1714', muted: '#6B635B',
+    line: 'rgba(44,40,37,.12)', soft: 'rgba(255,255,255,.40)', expandB: 'rgba(44,40,37,.22)',
+    ctrl: 'rgba(255,255,255,.62)', ctrlB: 'rgba(44,40,37,.12)',
+    sheet: '#FBFCFF', sheetText: '#2C2825', sheetMuted: '#6B635B', sheetLine: 'rgba(44,40,37,.10)', sheetSoft: '#EBF1F8', dark: false },
+  { name: '深夜', bg: '#262626', text: 'rgba(250,247,242,.9)', title: 'rgba(250,247,242,.92)', muted: '#B8AFA3',
+    line: 'rgba(250,247,242,.12)', soft: 'rgba(255,255,255,.055)', expandB: 'rgba(250,247,242,.28)',
+    ctrl: 'rgba(255,255,255,.08)', ctrlB: 'rgba(255,255,255,.12)',
+    sheet: '#322E2B', sheetText: '#FAF7F2', sheetMuted: '#B8AFA3', sheetLine: 'rgba(255,255,255,.10)', sheetSoft: '#3A3531', dark: true }
 ];
-const STATUS_LIGHT = { done: '#6a9955', failed: '#c25b4e', toolong: '#d09a3e' };
-const STATUS_DARK = { done: '#8fbf78', failed: '#e0857a', toolong: '#e0b256' };
 
-function isDarkHex(hex) {
-  return (parseInt(hex.slice(1), 16) & 255) < 128;
-}
-// 由 bg 派生的配套色：卡片微亮、边框/展开块微暗（深夜档反向微亮）；
-// quoteBorder 是引用块左侧那道线的颜色，比 --border 更实一点才看得见。
-function bgFamily(hex) {
+function bgRgba(hex, alpha) {
   const n = parseInt(hex.slice(1), 16);
-  const clamp = (v) => Math.max(0, Math.min(255, v));
-  const dark = isDarkHex(hex);
-  const rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-  const fmt = (d) => '#' + rgb.map(v => clamp(v + d).toString(16).padStart(2, '0')).join('');
-  return {
-    card: fmt(dark ? 6 : 4),
-    border: fmt(dark ? 10 : -12),
-    expandBg: fmt(dark ? 14 : -22),
-    quoteBorder: fmt(dark ? 30 : -40)
-  };
+  return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + alpha + ')';
 }
 
 // 首次访问跟随系统深色偏好，而不是无条件给最亮的一档
@@ -699,26 +828,38 @@ let bgIndex = (() => {
   const n = parseInt(stored, 10);
   return (n >= 0 && n < BG_PRESETS.length) ? n : 0;
 })();
-function applyBg() {
-  const p = BG_PRESETS[bgIndex], fam = bgFamily(p.bg), st = isDarkHex(p.bg) ? STATUS_DARK : STATUS_LIGHT;
-  const root = document.documentElement.style;
-  root.setProperty('--bg', p.bg);
-  root.setProperty('--card', fam.card);
-  root.setProperty('--border', fam.border);
-  root.setProperty('--expand-bg', fam.expandBg);
-  root.setProperty('--quote-border', fam.quoteBorder);
-  root.setProperty('--text', p.text);
-  root.setProperty('--muted', p.muted);
-  root.setProperty('--accent', p.accent);
-  root.setProperty('--on-accent', p.onAccent || '#fff');
-  root.setProperty('--dot-done', st.done);
-  root.setProperty('--dot-failed', st.failed);
-  root.setProperty('--dot-toolong', st.toolong);
+
+function updateMetaTheme() {
   const meta = $('meta-theme');
-  if (meta) meta.setAttribute('content', p.bg);  // 移动端浏览器 UI 跟随阅读底色
+  if (!meta) return;
+  const p = BG_PRESETS[bgIndex];
+  const reading = document.documentElement.dataset.view === 'reader';
+  meta.setAttribute('content', reading ? p.bg : (p.dark ? '#101A20' : '#F6F9FC'));
+}
+
+function applyBg() {
+  const p = BG_PRESETS[bgIndex];
+  const root = document.documentElement, st = root.style;
+  st.setProperty('--paper-bg', p.bg);
+  st.setProperty('--paper-ink', p.text);
+  st.setProperty('--paper-title', p.title);
+  st.setProperty('--paper-muted', p.muted);
+  st.setProperty('--paper-line', p.line);
+  st.setProperty('--paper-soft', p.soft);
+  st.setProperty('--paper-expand-b', p.expandB);
+  st.setProperty('--paper-glass', bgRgba(p.bg, .82));
+  st.setProperty('--paper-ctrl', p.ctrl);
+  st.setProperty('--paper-ctrl-b', p.ctrlB);
+  st.setProperty('--paper-sheet', p.sheet);
+  st.setProperty('--paper-sheet-text', p.sheetText);
+  st.setProperty('--paper-sheet-muted', p.sheetMuted);
+  st.setProperty('--paper-sheet-line', p.sheetLine);
+  st.setProperty('--paper-sheet-soft', p.sheetSoft);
+  root.dataset.theme = p.dark ? 'dark' : 'light';
   lsSet('companion_bg', String(bgIndex));
   document.querySelectorAll('#bg-picker .dot').forEach((d, i) =>
     d.setAttribute('aria-pressed', i === bgIndex ? 'true' : 'false'));
+  updateMetaTheme();
 }
 function initBgPicker() {
   const picker = $('bg-picker');
@@ -820,7 +961,8 @@ const state = {
   pollUntil: 0,             // 宽限期内即使没有在译章节也不停表（刚触发翻译、DB 还没翻状态）
   saveTimer: null,
   lastProgressKey: null,    // 上次成功提交的进度（bookId:chapterId:offset），用于跳过重复 POST
-  hasOtherSide: false
+  hasOtherSide: false,
+  shelfBooks: null
 };
 
 // ── 双语插槽（与 App ReadingParagraph.chineseSide/englishSide 同语义）──
@@ -854,6 +996,8 @@ async function route() {
   stopPolling();
   closeSettings();
   closeCatalog();
+  header.classList.remove('hide');
+  $('reader-dock').classList.remove('dock-hide');
   if (importDialog) { importDialog = null; dragDepth = 0; renderImportLayer(); }
   $('btn-import').style.display = 'none';
   const r = parseHash();
@@ -895,15 +1039,46 @@ async function route() {
   }
 }
 
-// ── 书架 ──
-// 一栏正文 + 一栏带表头的「页边注」（设计定稿；曾经比较过的其它版式已删除）。
-// 数据源：/api/books（别名 → 进度摘要 + 封面 URL）。
-async function renderShelf() {
+// ── 书架（冷白壳层：宫格 / 列表两种视图，按钮切换并记忆）──
+const ICON_VIEW_LIST = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>';
+const ICON_VIEW_GRID = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></svg>';
+let shelfView = lsGet('companion_shelf_view', 'grid') === 'list' ? 'list' : 'grid';
+
+function toggleShelfView() {
+  shelfView = shelfView === 'grid' ? 'list' : 'grid';
+  lsSet('companion_shelf_view', shelfView);
+  if (state.shelfBooks) renderShelfBooks(state.shelfBooks);
+}
+/** “全部书籍”行右端的视图切换胶囊：带图标 + 当前可切换到的视图名，避免只靠图标猜。 */
+function buildViewButton() {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'view-pill';
+  const toList = shelfView === 'grid';
+  const label = toList ? '列表视图' : '宫格视图';
+  btn.innerHTML = (toList ? ICON_VIEW_LIST : ICON_VIEW_GRID) + '<span>' + label + '</span>';
+  btn.setAttribute('aria-label', '切换为' + label);
+  btn.title = '切换为' + label;
+  btn.onclick = toggleShelfView;
+  return btn;
+}
+
+function applyShelfHeader() {
+  document.documentElement.dataset.view = 'shelf';
+  $('brand').style.display = '';
   $('btn-back').style.display = 'none';
-  $('btn-catalog').style.display = 'none';
   $('mode-seg').style.display = 'none';
+  $('btn-catalog').style.display = 'none';
   $('btn-import').style.display = '';
-  $('page-title').textContent = '译读 · Web 伴读';
+  $('btn-settings').style.display = 'none';
+  $('page-title').style.display = 'none';
+  $('reader-dock').style.display = 'none';
+  updateMetaTheme();
+}
+
+async function renderShelf() {
+  applyShelfHeader();
+  const main = $('main');
   main.classList.remove('reader');
   main.classList.add('shelf');
   main.removeAttribute('lang');
@@ -917,10 +1092,9 @@ async function renderShelf() {
   }
   main.innerHTML = '';
   if (!books.length) {
-    const e = document.createElement('div');
-    e.className = 'empty';
-    e.appendChild(el('p', '', '书架还是空的，把 TXT / EPUB 拖到这里，或点右上角「导入书籍」。'));
-    const pick = el('button', 'btn-import', '导入书籍');
+    const e = el('div', 'shelf-empty');
+    e.appendChild(el('p', '', '书架还是空的，把 TXT / EPUB 拖到这里，或点右上角导入。'));
+    const pick = el('button', 'btn-primary', '导入书籍');
     pick.type = 'button';
     pick.onclick = openImportDialog;
     e.appendChild(pick);
@@ -928,22 +1102,90 @@ async function renderShelf() {
     main.appendChild(e);
     return;
   }
+  state.shelfBooks = books;
+  renderShelfBooks(books);
+}
+
+/** 按当前视图渲染书架主体（宫格 / 列表），切换视图时复用同一份数据不重新请求。 */
+function renderShelfBooks(books) {
+  const main = $('main');
+  main.innerHTML = '';
+  const pageHead = el('div', 'shelf-page-head');
+  pageHead.appendChild(el('div', 'page-title', '书架'));
+  pageHead.appendChild(buildViewButton());
+  main.appendChild(pageHead);
   const byRecent = books.slice().sort((a, b) => (b.lastReadAt || 0) - (a.lastReadAt || 0));
   const hero = byRecent.find(b => b.lastReadChapterId) || byRecent[0];
+  if (shelfView === 'list') {
+    main.appendChild(buildListHero(hero));
+    const rest = byRecent.filter(b => b.id !== hero.id);
+    if (rest.length) {
+      main.appendChild(buildListHead(rest.length));
+      const rows = el('div', 'list-rows');
+      rest.forEach(b => rows.appendChild(buildListRow(b)));
+      main.appendChild(rows);
+    }
+    return;
+  }
   main.appendChild(buildShelfHero(hero));
-  const rest = books.filter(b => b !== hero);
-  if (!rest.length) return;
-  main.appendChild(buildShelfHead(rest.length));
-  const list = document.createElement('div');
-  rest.forEach(b => list.appendChild(buildShelfRow(b)));
-  main.appendChild(list);
+  main.appendChild(el('div', 'sect-cap', '全部书籍 · ' + books.length));
+  const grid = el('div', 'book-grid');
+  byRecent.forEach(b => grid.appendChild(buildShelfBook(b)));
+  main.appendChild(grid);
+}
+
+// ── 列表视图构件（原首页结构）──
+function buildListHero(b) {
+  const wrap = clickable('list-hero', b);
+  wrap.appendChild(el('div', 'list-kicker', b.lastReadChapterId ? '最近在读' : '尚未开始'));
+  wrap.appendChild(el('div', 'list-hero-title', b.title));
+  const foot = el('div', 'list-hero-foot');
+  foot.appendChild(coverNode(b));
+  const col = el('div', 'list-hero-col');
+  const ledger = el('div', 'list-ledger');
+  const where = b.lastReadChapterTitle
+    ? '读到 ' + b.lastReadChapterTitle
+    : ((b.format === 'epub' ? 'EPUB' : 'TXT') + ' · 共 ' + b.totalChapters + ' 章');
+  ledger.appendChild(el('span', 'where', where));
+  const pct = readPct(b);
+  ledger.appendChild(el('span', 'list-num pct' + (pct === 0 ? ' zero' : ''), pct + '%'));
+  ledger.appendChild(el('span', 'list-num cnt', b.translatedCount + '/' + b.totalChapters));
+  col.appendChild(ledger);
+  col.appendChild(el('span', 'btn', b.lastReadChapterId ? '继续阅读 →' : '开始阅读 →'));
+  foot.appendChild(col);
+  wrap.appendChild(foot);
+  return wrap;
+}
+function buildListHead(n) {
+  const head = el('div', 'list-head');
+  head.appendChild(el('span', 't', '全部书籍 · ' + n));
+  const p = el('span', 'col pct', '进度');
+  const c = el('span', 'col cnt', '已译');
+  p.setAttribute('aria-hidden', 'true');
+  c.setAttribute('aria-hidden', 'true');
+  head.append(p, c);
+  return head;
+}
+function buildListRow(b) {
+  const row = document.createElement('button');
+  row.type = 'button';
+  row.className = 'list-row';
+  row.setAttribute('aria-label', shelfAria(b));
+  row.onclick = () => { location.hash = '#/book/' + b.id; };
+  row.appendChild(coverNode(b));
+  const body = el('div', 'list-row-body');
+  body.appendChild(el('div', 'list-row-title', b.title));
+  body.appendChild(el('div', 'list-row-sub', b.lastReadChapterTitle ? '读到 ' + b.lastReadChapterTitle : '未开始阅读'));
+  row.appendChild(body);
+  const pct = readPct(b);
+  row.appendChild(el('span', 'list-num pct' + (pct === 0 ? ' zero' : ''), pct + '%'));
+  row.appendChild(el('span', 'list-num cnt', b.translatedCount + '/' + b.totalChapters));
+  return row;
 }
 
 // ── 书架通用构件 ──
-/** 3:4 封面盒：有封面用封面，无封面用「字母封面」。 */
 function coverNode(b) {
-  const box = document.createElement('div');
-  box.className = 'cover-box';
+  const box = el('div', 'cover');
   if (b.hasCover) {
     const img = document.createElement('img');
     img.className = 'cv';
@@ -958,16 +1200,12 @@ function coverNode(b) {
   }
   return box;
 }
-/** 无封面时的程序化封面：平色底 + 衬线首字（不做标题重复，标题位置另有安排）。 */
+/** 无封面时的程序化封面：浅色底 + 首字，保持壳层内敛风格。 */
 function fallbackCover(b) {
-  const fb = document.createElement('div');
-  fb.className = 'cover-fallback';
+  const fb = el('div', 'cover-fallback');
   fb.setAttribute('role', 'img');
   fb.setAttribute('aria-label', b.title + ' 封面');
-  const t = document.createElement('span');
-  t.className = 'cf-t';
-  t.textContent = monogram(b.title);
-  fb.appendChild(t);
+  fb.appendChild(el('span', 'cf-t', monogram(b.title)));
   return fb;
 }
 function monogram(title) {
@@ -979,118 +1217,96 @@ function shelfAria(b) {
   return b.title + '，' + (b.lastReadChapterTitle ? '读到 ' + b.lastReadChapterTitle : '未开始阅读')
     + '，阅读进度 ' + readPct(b) + '%，已译 ' + b.translatedCount + '/' + b.totalChapters + ' 章';
 }
-function bookButton(cls, b) {
-  const el = document.createElement('button');
-  el.type = 'button';
-  el.className = cls;
-  el.setAttribute('aria-label', shelfAria(b));
-  el.onclick = () => { location.hash = '#/book/' + b.id; };
-  return el;
-}
-/** 整块可点的英雄区：div + role=button（里面要放块级内容，不能用 button 套 div），回车/空格同样可开。 */
 function clickable(cls, b) {
-  const el = document.createElement('div');
-  el.className = cls;
-  el.setAttribute('role', 'button');
-  el.tabIndex = 0;
-  el.setAttribute('aria-label', shelfAria(b));
-  el.onclick = () => { location.hash = '#/book/' + b.id; };
-  el.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); el.click(); }
+  const node = el('div', cls);
+  node.setAttribute('role', 'button');
+  node.tabIndex = 0;
+  node.setAttribute('aria-label', shelfAria(b));
+  node.onclick = () => { location.hash = '#/book/' + b.id; };
+  node.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); node.click(); }
   });
-  return el;
-}
-/** 页边栏的一格数据（等宽、右对齐、固定列宽）。kind 决定列宽与颜色：pct | cnt */
-function shelfNum(kind, text) {
-  const s = document.createElement('span');
-  s.className = 'shelf-num ' + kind;
-  s.textContent = text;
-  return s;
-}
-function whereLine(text) {
-  const s = document.createElement('span');
-  s.className = 'where';
-  s.textContent = text;
-  return s;
+  return node;
 }
 
-/** 英雄区：标题页。大书名 + 一行「读到哪 + 页边数据」+ 行动；栏位与列表行完全共用。 */
 function buildShelfHero(b) {
-  const wrap = clickable('shelf-hero', b);
-  const kicker = document.createElement('div');
-  kicker.className = 'shelf-kicker';
-  kicker.textContent = b.lastReadChapterId ? '最近在读' : '尚未开始';
-  const title = document.createElement('div');
-  title.className = 'shelf-title';
-  title.textContent = b.title;
-
-  const foot = document.createElement('div');
-  foot.className = 'shelf-hero-foot';
-  foot.appendChild(coverNode(b));
-  const col = document.createElement('div');
-  col.className = 'shelf-hero-col';
-  const ledger = document.createElement('div');
-  ledger.className = 'shelf-ledger';
-  ledger.append(
-    whereLine(b.lastReadChapterTitle ? '读到 ' + b.lastReadChapterTitle
-      : (b.format === 'epub' ? 'EPUB' : 'TXT') + ' · 共 ' + b.totalChapters + ' 章'),
-    shelfNum('pct', readPct(b) + '%'),
-    shelfNum('cnt', b.translatedCount + '/' + b.totalChapters));
-  const cta = document.createElement('span');
-  cta.className = 'shelf-cta';
-  cta.textContent = b.lastReadChapterId ? '继续阅读 →' : '开始阅读 →';
-  col.append(ledger, cta);
-  foot.appendChild(col);
-  wrap.append(kicker, title, foot);
+  const wrap = clickable('hero', b);
+  wrap.appendChild(coverNode(b));
+  const body = el('div', 'hero-body');
+  body.appendChild(el('div', 'hero-kicker', b.lastReadChapterId ? '继续阅读' : '尚未开始'));
+  body.appendChild(el('div', 'hero-title', b.title));
+  const parts = [];
+  if (b.lastReadChapterTitle) parts.push('读到 ' + b.lastReadChapterTitle);
+  parts.push('已读 ' + readPct(b) + '%');
+  parts.push('已译 ' + b.translatedCount + '/' + b.totalChapters + ' 章');
+  body.appendChild(el('div', 'hero-sub', parts.join(' · ')));
+  const prog = el('div', 'progress');
+  const fill = document.createElement('i');
+  fill.style.width = readPct(b) + '%';
+  prog.appendChild(fill);
+  body.appendChild(prog);
+  wrap.appendChild(body);
+  wrap.appendChild(el('span', 'btn', b.lastReadChapterId ? '继续阅读' : '开始阅读'));
   return wrap;
 }
 
-/** 表头：只印一次栏位名。栏名是纯视觉对齐用，逐行的 aria-label 已含完整信息，故对读屏隐藏。 */
-function buildShelfHead(n) {
-  const head = document.createElement('div');
-  head.className = 'shelf-head';
-  const t = document.createElement('span');
-  t.className = 't';
-  t.textContent = '全部书籍 · ' + n;
-  const p = document.createElement('span');
-  p.className = 'shelf-col pct';
-  p.textContent = '进度';
-  const c = document.createElement('span');
-  c.className = 'shelf-col cnt';
-  c.textContent = '已译';
-  p.setAttribute('aria-hidden', 'true');
-  c.setAttribute('aria-hidden', 'true');
-  head.append(t, p, c);
-  return head;
-}
-
-function buildShelfRow(b) {
-  const row = bookButton('shelf-row', b);
-  row.appendChild(coverNode(b));
-  const body = document.createElement('div');
-  body.className = 'shelf-row-body';
-  const title = document.createElement('div');
-  title.className = 'shelf-row-title';
-  title.textContent = b.title;
-  const sub = document.createElement('div');
-  sub.className = 'shelf-row-sub';
-  sub.textContent = b.lastReadChapterTitle ? '读到 ' + b.lastReadChapterTitle : '未开始阅读';
-  body.append(title, sub);
-  row.append(body, shelfNum('pct', readPct(b) + '%'), shelfNum('cnt', b.translatedCount + '/' + b.totalChapters));
-  return row;
+function buildShelfBook(b) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'book';
+  btn.setAttribute('aria-label', shelfAria(b));
+  btn.onclick = () => { location.hash = '#/book/' + b.id; };
+  btn.appendChild(coverNode(b));
+  btn.appendChild(el('div', 'book-title', b.title));
+  const sub = el('div', 'book-sub');
+  const pct = readPct(b);
+  if (pct > 0) {
+    const pctEl = document.createElement('b');
+    pctEl.textContent = pct + '%';
+    sub.appendChild(pctEl);
+    sub.appendChild(document.createTextNode(' · 已译 ' + b.translatedCount + '/' + b.totalChapters + ' 章'));
+  } else if (b.translatedCount > 0) {
+    sub.textContent = '已译 ' + b.translatedCount + '/' + b.totalChapters + ' 章';
+  } else {
+    sub.textContent = '共 ' + b.totalChapters + ' 章';
+  }
+  btn.appendChild(sub);
+  return btn;
 }
 
 // ── 阅读页 ──
 function renderReaderShell() {
+  document.documentElement.dataset.view = 'reader';
+  $('brand').style.display = 'none';
   $('btn-back').style.display = '';
   $('btn-catalog').style.display = '';
   $('mode-seg').style.display = 'flex';
+  $('btn-import').style.display = 'none';
+  $('btn-settings').style.display = '';
+  $('page-title').style.display = '';
   $('page-title').textContent = state.book.title;
   $('catalog-title').textContent = state.book.title + ' · 目录';
   main.classList.remove('shelf');
   main.classList.add('reader');
   syncModeSeg();
+  syncDock();
+  updateMetaTheme();
   main.innerHTML = '<div class="empty">加载中…</div>';
+}
+
+/** 底部章节胶囊：只在阅读页显示，与当前章节目录同步。 */
+function syncDock() {
+  const dock = $('reader-dock');
+  if (!dock) return;
+  const idx = state.chapters.findIndex(x => x.id === state.chapterId);
+  if (document.documentElement.dataset.view !== 'reader' || !state.book || idx < 0) {
+    dock.style.display = 'none';
+    return;
+  }
+  dock.style.display = 'flex';
+  $('dock-pos').textContent = (idx + 1) + ' / ' + state.chapters.length;
+  $('dock-prev').disabled = idx <= 0;
+  $('dock-next').disabled = idx >= state.chapters.length - 1;
 }
 
 /** 分段控件的选中态＝当前显示语言；同时给内容区打上 lang（影响断词与读屏发音）。 */
@@ -1188,20 +1404,7 @@ function renderContent() {
     main.appendChild(tip);
   }
 
-  const idx = state.chapters.findIndex(x => x.id === state.chapterId);
-  const nav = document.createElement('div');
-  nav.className = 'chapter-nav';
-  nav.setAttribute('aria-label', '章节导航');
-  const prev = document.createElement('button');
-  prev.type = 'button'; prev.textContent = '← 上一章';
-  const next = document.createElement('button');
-  next.type = 'button'; next.textContent = '下一章 →';
-  prev.disabled = idx <= 0;
-  next.disabled = idx < 0 || idx >= state.chapters.length - 1;
-  prev.onclick = () => goChapter(idx - 1);
-  next.onclick = () => goChapter(idx + 1);
-  nav.append(prev, next);
-  main.appendChild(nav);
+  syncDock();
 }
 
 function buildIllustration(p, chapterTitle) {
@@ -1337,8 +1540,22 @@ function flushProgress() {
 let lastScrollY = 0;
 window.addEventListener('scroll', () => {
   const y = window.scrollY;
-  if (y < 60 || y < lastScrollY - 4) header.classList.remove('hide');
-  else if (y > lastScrollY + 4) { header.classList.add('hide'); closeSettings(); }
+  const scrollingUp = y < lastScrollY - 4;
+  const scrollingDown = y > lastScrollY + 4;
+  const atBottom = state.view === 'reader' && !!state.content &&
+    (window.innerHeight + y >= document.documentElement.scrollHeight - 24);
+  if (y < 60 || scrollingUp) {
+    header.classList.remove('hide');
+    $('reader-dock').classList.remove('dock-hide');
+  } else if (atBottom) {
+    // 读到章节底部：顶栏与章节胶囊一起自动浮出，方便切章或返回
+    header.classList.remove('hide');
+    $('reader-dock').classList.remove('dock-hide');
+  } else if (scrollingDown) {
+    header.classList.add('hide');
+    $('reader-dock').classList.add('dock-hide');
+    closeSettings();
+  }
   lastScrollY = y;
 
   if (state.view !== 'reader' || !state.content) return;
@@ -1463,6 +1680,7 @@ async function refreshChapterList() {
   const changed = JSON.stringify(list.chapters) !== JSON.stringify(state.chapters);
   state.book = list.book;
   state.chapters = list.chapters;
+  syncDock();
   return changed;
 }
 
@@ -1770,6 +1988,14 @@ document.addEventListener('drop', (ev) => {
 
 // ── 交互绑定 ──
 $('btn-back').onclick = () => { flushProgress(); location.hash = '#/'; };
+$('dock-prev').onclick = () => {
+  const idx = state.chapters.findIndex(x => x.id === state.chapterId);
+  if (idx > 0) goChapter(idx - 1);
+};
+$('dock-next').onclick = () => {
+  const idx = state.chapters.findIndex(x => x.id === state.chapterId);
+  if (idx >= 0 && idx < state.chapters.length - 1) goChapter(idx + 1);
+};
 $('btn-import').onclick = openImportDialog;
 $('import-input').onchange = (ev) => { startImport(ev.target.files); ev.target.value = ''; };
 document.querySelectorAll('#mode-seg button').forEach(btn => {

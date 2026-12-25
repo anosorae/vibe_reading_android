@@ -54,10 +54,19 @@ object TxtChapterParser {
     )
 
     // 卷/部/篇/集/册（作为 section，不拆章）
+    // 卷号后只能是行尾或明确分隔（空白/冒号/装饰点/书名号等），避免目录枚举行
+    // 「第壹卷、第贰卷、…」被当成卷名，同时保留「第三卷《泱泱大唐》」等既有格式
+    private const val SECTION_SEPARATOR = """[\s\p{Zs}：:·・《【［〔〖（(]"""
+    private val SECTION_BODY = """第\s{0,4}$NUM\s{0,4}$UNIT_SEC(?:$SECTION_SEPARATOR[^\n]{1,30})?"""
     private val SECTION_PATTERNS = listOf(
-        Regex("""^\s{0,4}(第\s{0,4}$NUM\s{0,4}$UNIT_SEC[^\n]{0,30})$"""),
+        Regex("""^\s{0,4}($SECTION_BODY)$"""),
         Regex("""^\s{0,4}(卷\s{0,4}$NUM[^\n]{0,30})$""")
     )
+
+    // 装饰卷头「·第壹卷·」规范化成「第壹卷」；书名前缀卷头
+    // 「明朝那些事儿第壹卷·朱元璋篇」保留从「第X卷」开始的部分作为卷内分节名
+    private val DECORATIVE_SECTION = Regex("""^[·•・]\s*($SECTION_BODY)\s*[·•・]$""")
+    private val PREFIXED_SECTION = Regex("""^[^\s，。！？；：、,.!?;:]{1,12}($SECTION_BODY)$""")
 
     // 纯标记章节标题（如「第一章」无副标题）：需要 peek 下一行取副标题
     private val MARKER_ONLY = Regex(
@@ -183,7 +192,7 @@ object TxtChapterParser {
                 continue
             }
 
-            val sectionTitle = matchFirst(SECTION_PATTERNS, probe)
+            val sectionTitle = matchSection(probe)
 
             // 卷头判定：句末标点收尾的是正文语句（真实书例：「第一部天庭律法完成。」），
             // 不消费该行、回退为正文段落；「第N卷 完」这类卷尾分隔标记直接丢弃，
@@ -235,6 +244,12 @@ object TxtChapterParser {
             if (!g.isNullOrEmpty()) return g
         }
         return null
+    }
+
+    private fun matchSection(line: String): String? {
+        matchFirst(listOf(DECORATIVE_SECTION), line)?.let { return it }
+        matchFirst(listOf(PREFIXED_SECTION), line)?.let { return it }
+        return matchFirst(SECTION_PATTERNS, line)
     }
 
     /** 句末标点收尾、且标题标记后没有明确分隔的候选标题，按正文语句处理。 */
@@ -319,7 +334,7 @@ object TxtChapterParser {
             if (SENTENCE_END.containsMatchIn(nextLine)) return null
             val probe = unwrapBrackets(nextLine)
             if (matchChapter(probe) != null) return null
-            if (matchFirst(SECTION_PATTERNS, probe) != null) return null
+            if (matchSection(probe) != null) return null
             return nextLine to idx + 1
         }
         return null

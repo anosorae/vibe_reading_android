@@ -2,6 +2,7 @@ package com.vibereading.app.domain.parser
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -296,6 +297,92 @@ class TxtChapterParserTest {
         val outputText = chapters.joinToString("\n") { "${it.title}\n${it.content}" }
         listOf("第一段。", "138.......", "林北也意识", "到了后面。", "内容乙。").forEach {
             assertTrue("不得吞正文：$it", outputText.contains(it))
+        }
+    }
+
+    @Test
+    fun `卷目录枚举行不误判为卷名且保留正文`() {
+        val chapters = parse(
+            """
+            全书共七卷，目录如下：
+            　　第壹卷、第贰卷、第叁卷、第肆卷、第伍卷、第陆卷、第柒卷
+            第一章 童年
+            内容甲。
+            """
+        )
+        assertEquals(listOf("序章", "第一章 童年"), chapters.map { it.title })
+        assertTrue(chapters[0].content.contains("第壹卷、第贰卷、第叁卷、第肆卷、第伍卷、第陆卷、第柒卷"))
+        assertNull(chapters[1].section)
+        assertEquals("内容甲。", chapters[1].content)
+    }
+
+    @Test
+    fun `装饰卷头与书名前缀卷头可解析为卷名`() {
+        val chapters = parse(
+            """
+            ·第壹卷·
+            明朝那些事儿第壹卷
+            前言
+            内容甲。
+            明朝那些事儿第壹卷·朱元璋篇
+            第一章 童年
+            内容乙。
+            ·第贰卷·
+            明朝那些事儿第贰卷·朱棣篇
+            第一章 帝王的烦恼
+            内容丙。
+            """
+        )
+        assertEquals(listOf("前言", "第一章 童年", "第一章 帝王的烦恼"), chapters.map { it.title })
+        assertEquals(
+            listOf("第壹卷", "第壹卷·朱元璋篇", "第贰卷·朱棣篇"),
+            chapters.map { it.section }
+        )
+        assertEquals(listOf("内容甲。", "内容乙。", "内容丙。"), chapters.map { it.content })
+        val contentText = chapters.joinToString("\n") { it.content }
+        assertFalse(contentText.contains("·第壹卷·"))
+        assertFalse(contentText.contains("明朝那些事儿"))
+    }
+
+    @Test
+    fun `书名号结尾的合法卷名不回归`() {
+        val chapters = parse(
+            """
+            第三卷《泱泱大唐》
+            第一章 起
+            内容甲。
+            """
+        )
+        assertEquals("第三卷《泱泱大唐》", chapters.single().section)
+        assertEquals("第一章 起", chapters.single().title)
+        assertEquals("内容甲。", chapters.single().content)
+
+        val second = parse(
+            """
+            第五卷《只是情窦初开刚好遇到你》（2017——2018）
+            第一章 起
+            内容乙。
+            """
+        )
+        assertEquals("第五卷《只是情窦初开刚好遇到你》（2017——2018）", second.single().section)
+        assertEquals("内容乙。", second.single().content)
+    }
+
+    @Test
+    fun `卷尾说明与成就标题不再被误吞为卷名`() {
+        val chapter = parse(
+            """
+            第一卷 起
+            第一章 甲
+            内容甲。
+            （第一卷完）
+            第一卷已达成恋爱喜剧成就一览
+            内容乙。
+            """
+        ).single()
+        assertEquals("第一卷 起", chapter.section)
+        listOf("（第一卷完）", "第一卷已达成恋爱喜剧成就一览", "内容乙。").forEach {
+            assertTrue("不得吞正文：$it", chapter.content.contains(it))
         }
     }
 }
